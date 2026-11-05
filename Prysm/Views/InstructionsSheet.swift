@@ -11,8 +11,8 @@ import FoundationModels
 @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 struct InstructionsSheet: View {
     @Binding var isPresented: Bool
-    @AppStorage("customInstructions") private var customInstructions = ""
-    @AppStorage("useCustomInstructions") private var useCustomInstructions = false
+    @AppStorage("customInstructions", store: PrysmPreferences.store) private var customInstructions = ""
+    @AppStorage("useCustomInstructions", store: PrysmPreferences.store) private var useCustomInstructions = false
     @State private var editingInstructions = ""
     @FocusState private var isTextFieldFocused: Bool
 

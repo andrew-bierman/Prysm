@@ -12,7 +12,7 @@ struct ChatInputView: View {
     @Binding var messageText: String
     @Environment(ChatViewModel.self) var chatViewModel
     @FocusState.Binding var isTextFieldFocused: Bool
-    @AppStorage("useCustomInstructions") private var useCustomInstructions = false
+    @AppStorage("useCustomInstructions", store: PrysmPreferences.store) private var useCustomInstructions = false
 
     var body: some View {
         VStack(spacing: 0) {

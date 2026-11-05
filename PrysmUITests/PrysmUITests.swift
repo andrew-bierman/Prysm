@@ -140,6 +140,7 @@ final class ActiveGenerationCancellationTests: XCTestCase {
     @MainActor
     func testCloseAndSwipeCancelActiveGeneration() throws {
         continueAfterFailure = false
+        executionTimeAllowance = 120
         let app = XCUIApplication()
         app.launchArguments.append("--ui-test-generation-cancellation")
         XCUIDevice.shared.orientation = .portrait
@@ -171,6 +172,7 @@ final class ActiveGenerationCancellationTests: XCTestCase {
                 let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
                 start.press(forDuration: 0.1, thenDragTo: end)
             }
+            XCTAssertTrue(app.buttons["Close"].waitForNonExistence(timeout: 5), "The example sheet must actually dismiss")
             XCTAssertTrue(open.waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["Cancelled requests: \(attempt)"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["Provider idle"].exists)

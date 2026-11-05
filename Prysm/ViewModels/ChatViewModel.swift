@@ -25,14 +25,14 @@ final class ChatViewModel {
         var fullInstructions = ""
 
         // Only use base instructions if enabled
-        let useBaseInstructions = UserDefaults.standard.object(forKey: "useBaseInstructions") as? Bool ?? true
+        let useBaseInstructions = PrysmPreferences.store.object(forKey: "useBaseInstructions") as? Bool ?? true
         if useBaseInstructions {
             fullInstructions = baseInstructions
         }
 
         // Add custom instructions if enabled
-        if UserDefaults.standard.bool(forKey: "useCustomInstructions") {
-            if let customInstructions = UserDefaults.standard.string(forKey: "customInstructions"), !customInstructions.isEmpty {
+        if PrysmPreferences.store.bool(forKey: "useCustomInstructions") {
+            if let customInstructions = PrysmPreferences.store.string(forKey: "customInstructions"), !customInstructions.isEmpty {
                 if !fullInstructions.isEmpty {
                     fullInstructions += "\n\n"
                 }
@@ -60,7 +60,7 @@ final class ChatViewModel {
 
     /// Reads the current generation options from UserDefaults, matching keys set by GenerationOptionsView.
     private var generationOptions: GenerationOptions {
-        let defaults = UserDefaults.standard
+        let defaults = PrysmPreferences.store
 
         let temperature = defaults.object(forKey: "temperature") as? Double ?? 0.7
         let maxResponseTokens = defaults.object(forKey: "maxTokens") as? Int ?? 2048
@@ -73,19 +73,19 @@ final class ChatViewModel {
 
     /// Whether to stream responses (set in GenerationOptionsView).
     private var streamResponses: Bool {
-        let defaults = UserDefaults.standard
+        let defaults = PrysmPreferences.store
         return defaults.object(forKey: "streamResponses") as? Bool ?? true
     }
 
     /// Whether to auto-summarize when context window is exceeded (set in GenerationOptionsView).
     private var autoSummarize: Bool {
-        let defaults = UserDefaults.standard
+        let defaults = PrysmPreferences.store
         return defaults.object(forKey: "autoSummarize") as? Bool ?? true
     }
 
     /// Context window size for sliding window logic (set in GenerationOptionsView).
     private var contextWindowSize: Int {
-        let defaults = UserDefaults.standard
+        let defaults = PrysmPreferences.store
         let value = defaults.integer(forKey: "contextWindowSize")
         return value > 0 ? value : 4096
     }

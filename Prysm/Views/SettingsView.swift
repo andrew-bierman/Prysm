@@ -11,14 +11,14 @@ import FoundationModels
 @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 struct SettingsView: View {
     @Environment(ChatViewModel.self) private var chatViewModel
-    @AppStorage("enableHaptics") private var enableHaptics = true
-    @AppStorage("showWordCount") private var showWordCount = false
-    @AppStorage("appearanceMode") private var appearanceMode = "system"
-    @AppStorage("accentColor") private var accentColorName = "blue"
-    @AppStorage("enableNotifications") private var enableNotifications = true
-    @AppStorage("enableSoundEffects") private var enableSoundEffects = true
-    @AppStorage("fontSize") private var fontSize = "medium"
-    @AppStorage("useBaseInstructions") private var useBaseInstructions = true
+    @AppStorage("enableHaptics", store: PrysmPreferences.store) private var enableHaptics = true
+    @AppStorage("showWordCount", store: PrysmPreferences.store) private var showWordCount = false
+    @AppStorage("appearanceMode", store: PrysmPreferences.store) private var appearanceMode = "system"
+    @AppStorage("accentColor", store: PrysmPreferences.store) private var accentColorName = "blue"
+    @AppStorage("enableNotifications", store: PrysmPreferences.store) private var enableNotifications = true
+    @AppStorage("enableSoundEffects", store: PrysmPreferences.store) private var enableSoundEffects = true
+    @AppStorage("fontSize", store: PrysmPreferences.store) private var fontSize = "medium"
+    @AppStorage("useBaseInstructions", store: PrysmPreferences.store) private var useBaseInstructions = true
     @State private var showingResetAlert = false
     @State private var showingClearHistoryAlert = false
     @State private var showingAbout = false

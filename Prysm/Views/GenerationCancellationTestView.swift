@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import FoundationModels
 
 /// Opt-in UI-test host: no system-model query, session, network, or persisted settings.
 @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)

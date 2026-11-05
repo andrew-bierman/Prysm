@@ -10,11 +10,11 @@ import FoundationModels
 
 @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 struct GenerationOptionsView: View {
-    @AppStorage("temperature") private var temperature: Double = 0.7
-    @AppStorage("maxTokens") private var maxTokens: Int = 2048
-    @AppStorage("streamResponses") private var streamResponses: Bool = true
-    @AppStorage("autoSummarize") private var autoSummarize: Bool = true
-    @AppStorage("contextWindowSize") private var contextWindowSize: Int = 4096
+    @AppStorage("temperature", store: PrysmPreferences.store) private var temperature: Double = 0.7
+    @AppStorage("maxTokens", store: PrysmPreferences.store) private var maxTokens: Int = 2048
+    @AppStorage("streamResponses", store: PrysmPreferences.store) private var streamResponses: Bool = true
+    @AppStorage("autoSummarize", store: PrysmPreferences.store) private var autoSummarize: Bool = true
+    @AppStorage("contextWindowSize", store: PrysmPreferences.store) private var contextWindowSize: Int = 4096
 
     @State private var showingResetConfirmation = false
 
@@ -197,7 +197,7 @@ struct GenerationOptionsView: View {
         autoSummarize = true
         contextWindowSize = 4096
         // Clean up legacy topP key
-        UserDefaults.standard.removeObject(forKey: "topP")
+        PrysmPreferences.store.removeObject(forKey: "topP")
     }
 }
 

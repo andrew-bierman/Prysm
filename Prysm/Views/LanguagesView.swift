@@ -10,7 +10,7 @@ import FoundationModels
 
 @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 struct LanguagesView: View {
-    @AppStorage("selectedLanguageModel") private var selectedModel = "default"
+    @AppStorage("selectedLanguageModel", store: PrysmPreferences.store) private var selectedModel = "default"
     @State private var availableModels: [LanguageModelInfo] = []
     @State private var isCheckingModels = false
 

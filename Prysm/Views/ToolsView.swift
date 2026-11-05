@@ -11,7 +11,7 @@ struct ToolsView: View {
     private static let defaultTools: [String] = ["summarizer", "translator", "codeFormatter"]
 
     @State private var selectedCategory: ToolCategory = .productivity
-    @AppStorage("enabledToolsData") private var enabledToolsData: Data = {
+    @AppStorage("enabledToolsData", store: PrysmPreferences.store) private var enabledToolsData: Data = {
         return (try? JSONEncoder().encode(Self.defaultTools)) ?? Data()
     }()
 
@@ -30,16 +30,7 @@ struct ToolsView: View {
 
     /// Migrates legacy `enabledTools` array value to the new `enabledToolsData` JSON key.
     private func migrateIfNeeded() {
-        let defaults = UserDefaults.standard
-        if let legacy = defaults.array(forKey: "enabledTools") as? [String] {
-            // Only migrate when the new key is unset/empty to avoid overwriting existing data.
-            if defaults.data(forKey: "enabledToolsData") == nil {
-                if let data = try? JSONEncoder().encode(legacy.sorted()) {
-                    enabledToolsData = data
-                }
-            }
-            defaults.removeObject(forKey: "enabledTools")
-        }
+        PrysmPreferences.migrateEnabledTools(in: PrysmPreferences.store)
     }
 
     var body: some View {

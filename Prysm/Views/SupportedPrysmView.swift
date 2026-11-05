@@ -6,7 +6,7 @@ struct SupportedPrysmView: View {
     @State private var isModelAvailable = true
     @State private var unavailabilityReason: SystemLanguageModel.Availability.UnavailableReason?
     @State private var showModelUnavailableWarning = false
-    @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
+    @AppStorage("hasSeenWelcome", store: PrysmPreferences.store) private var hasSeenWelcome = false
     @State private var showWelcome = false
 
     var body: some View {

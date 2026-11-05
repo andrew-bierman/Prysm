@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct WelcomeView: View {
-    @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
+    @AppStorage("hasSeenWelcome", store: PrysmPreferences.store) private var hasSeenWelcome = false
     @Binding var isPresented: Bool
     @State private var currentPage = 0
 

@@ -11,8 +11,8 @@ import SwiftUI
 struct AssistantView: View {
     @Binding var selectedTab: Int
     let onEditInstructions: () -> Void
-    @AppStorage("useCustomInstructions") private var useCustomInstructions = false
-    @AppStorage("customInstructions") private var customInstructions = ""
+    @AppStorage("useCustomInstructions", store: PrysmPreferences.store) private var useCustomInstructions = false
+    @AppStorage("customInstructions", store: PrysmPreferences.store) private var customInstructions = ""
 
     var body: some View {
         VStack(spacing: 0) {

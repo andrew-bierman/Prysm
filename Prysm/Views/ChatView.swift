@@ -17,8 +17,8 @@ struct ChatView: View {
     @State private var showFeedbackSheet = false
     @State private var selectedEntryForFeedback: Transcript.Entry?
     @State private var showTokenCount = false
-    @AppStorage("useCustomInstructions") private var useCustomInstructions = false
-    @AppStorage("customInstructions") private var customInstructions = ""
+    @AppStorage("useCustomInstructions", store: PrysmPreferences.store) private var useCustomInstructions = false
+    @AppStorage("customInstructions", store: PrysmPreferences.store) private var customInstructions = ""
     @FocusState private var isTextFieldFocused: Bool
 
     var body: some View {
