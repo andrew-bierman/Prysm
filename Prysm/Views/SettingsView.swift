@@ -205,30 +205,27 @@ struct SettingsView: View {
                 }
             }
 
-            if let privacyURL = AppConfig.privacyURL {
-                Link(destination: privacyURL) {
-                    HStack {
-                        Label("Privacy Policy", systemImage: "hand.raised")
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "arrow.up.forward.square")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            if let supportURL = AppConfig.supportURL {
+                aboutLink("Support", systemImage: "questionmark.circle", destination: supportURL)
             }
-
+            if let privacyURL = AppConfig.privacyURL {
+                aboutLink("Privacy Policy", systemImage: "hand.raised", destination: privacyURL)
+            }
             if let termsURL = AppConfig.termsURL {
-                Link(destination: termsURL) {
-                    HStack {
-                        Label("Terms of Service", systemImage: "doc.text")
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "arrow.up.forward.square")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                aboutLink("Terms of Service", systemImage: "doc.text", destination: termsURL)
+            }
+        }
+    }
+
+    private func aboutLink(_ title: LocalizedStringKey, systemImage: String, destination: URL) -> some View {
+        Link(destination: destination) {
+            HStack {
+                Label(title, systemImage: systemImage)
+                    .foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "arrow.up.forward.square")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -349,6 +346,14 @@ struct AboutView: View {
 
                     // Credits
                     VStack(spacing: Spacing.small) {
+                        Text("Developed by \(AppConfig.developerName)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Text("Published by \(AppConfig.publisherName)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
                         Text("Built with SwiftUI and FoundationModels")
                             .font(.caption)
                             .foregroundStyle(.secondary)

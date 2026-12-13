@@ -35,6 +35,13 @@ struct SettingsTests {
         defaults.removeObject(forKey: "developerMode")
     }
 
+    @Test("Support and policy links use the public Prysm repository")
+    func testPublicLinks() {
+        #expect(AppConfig.supportURL?.absoluteString == "https://github.com/andrew-bierman/Prysm")
+        #expect(AppConfig.privacyURL?.absoluteString == "https://github.com/andrew-bierman/Prysm/blob/main/PRIVACY.md")
+        #expect(AppConfig.termsURL?.absoluteString == "https://github.com/andrew-bierman/Prysm/blob/main/TERMS.md")
+    }
+
     @Test("Language model selection persistence")
     func testLanguageModelPersistence() {
         defer { cleanup() }

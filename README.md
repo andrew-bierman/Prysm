@@ -119,8 +119,7 @@ Prysm/
     ├── generate_geometric_prism.py # Geometric prism icon
     ├── generate_icons.py           # Icon generation
     ├── generate_sf_icon.swift      # SF Symbol icon generation
-    ├── process_app_icon.py         # App icon processing
-    └── rebrand_app.py              # App rebranding script
+    └── process_app_icon.py         # App icon processing
 ```
 
 ## Getting Started

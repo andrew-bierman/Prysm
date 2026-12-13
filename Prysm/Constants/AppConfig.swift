@@ -25,8 +25,11 @@ enum AppConfig {
     /// Bundle identifier base (without platform suffix)
     static let bundleIdBase = "andrewbierman.prysm"
 
-    /// Company/Developer name
+    /// Developer name
     static let developerName = "Andrew Bierman"
+
+    /// Publisher name
+    static let publisherName = "Bierman Collective"
 
     // MARK: - AI Assistant Identity
 
@@ -176,14 +179,15 @@ enum AppConfig {
 
     // MARK: - URLs
 
-    /// Support URL
-    static let supportURL = URL(string: "https://github.com/\(developerName.lowercased().replacingOccurrences(of: " ", with: ""))/\(appShortName.lowercased())")
+    /// Canonical public repository and support destination
+    static let supportURL = URL(string: "https://github.com/andrew-bierman/Prysm")
 
-    /// Privacy policy URL
-    static let privacyURL = URL(string: "https://github.com/\(developerName.lowercased().replacingOccurrences(of: " ", with: ""))/\(appShortName.lowercased())/blob/main/PRIVACY.md")
+    private static let policyDirectoryURL = supportURL?
+        .appendingPathComponent("blob")
+        .appendingPathComponent("main")
 
-    /// Terms of service URL
-    static let termsURL = URL(string: "https://github.com/\(developerName.lowercased().replacingOccurrences(of: " ", with: ""))/\(appShortName.lowercased())/blob/main/TERMS.md")
+    static let privacyURL = policyDirectoryURL?.appendingPathComponent("PRIVACY.md")
+    static let termsURL = policyDirectoryURL?.appendingPathComponent("TERMS.md")
 
     // MARK: - Version Info
 
