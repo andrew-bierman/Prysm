@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Process the 1.png file and generate all required app icon sizes for iOS and macOS
-Then copy them to the Xcode assets catalog
+Generate iOS and macOS app icons from a local 1.png in the checkout root.
+The generated files go into the Prysm app icon asset catalog.
 """
 
 import os
@@ -159,13 +159,13 @@ def update_contents_json(assets_dir, generated_files):
     print(f"✅ Updated Contents.json")
 
 def main():
-    print("🎨 Processing App Icon for Prism...")
+    print("🎨 Processing App Icon for Prysm...")
     print("=" * 50)
 
     # Paths
-    project_root = Path("/Users/andrewbierman/Code/prism")
+    project_root = Path(__file__).resolve().parent.parent
     source_image = project_root / "1.png"
-    assets_dir = project_root / "Prism" / "Assets.xcassets" / "AppIcon.appiconset"
+    assets_dir = project_root / "Prysm" / "Assets.xcassets" / "AppIcon.appiconset"
 
     # Check if source exists
     if not source_image.exists():

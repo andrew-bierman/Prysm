@@ -7,10 +7,19 @@ import sys
 import re
 from pathlib import Path
 
+
+def replace_project_setting(content, setting, current_values, new_value):
+    values = [re.escape(value) for value in current_values]
+    alternatives = "|".join([*values, *(f'"{value}"' for value in values)])
+    pattern = rf'^(\s*{setting}\s*=\s*)(?:{alternatives})(?=;)'
+    return re.sub(pattern, lambda match: f'{match[1]}"{new_value}"', content, flags=re.MULTILINE)
+
+
 def update_app_name(new_name, new_short_name=None):
     """Update the app name in AppConfig.swift and Xcode project"""
 
-    config_path = Path("/Users/andrewbierman/Code/prism/Prysm/Constants/AppConfig.swift")
+    project_root = Path(__file__).resolve().parent.parent
+    config_path = project_root / "Prysm" / "Constants" / "AppConfig.swift"
 
     if not config_path.exists():
         print(f"❌ AppConfig.swift not found at {config_path}")
@@ -18,6 +27,9 @@ def update_app_name(new_name, new_short_name=None):
 
     with open(config_path, 'r') as f:
         content = f.read()
+
+    current_names = re.findall(r'static let app(?:Short)?Name = "([^"]*)"', content)
+    current_bundle_ids = re.findall(r'static let bundleIdBase = "([^"]*)"', content)
 
     # Update app name
     content = re.sub(
@@ -61,31 +73,20 @@ def update_app_name(new_name, new_short_name=None):
         f.write(content)
 
     # Also update the Xcode project file
-    project_path = Path("/Users/andrewbierman/Code/prism/Prysm.xcodeproj/project.pbxproj")
+    project_path = project_root / "Prysm.xcodeproj" / "project.pbxproj"
     if project_path.exists():
         with open(project_path, 'r') as f:
             project_content = f.read()
 
-        # Update PRODUCT_NAME
-        project_content = re.sub(
-            r'PRODUCT_NAME = "[^"]*"',
-            f'PRODUCT_NAME = "{new_name}"',
-            project_content
-        )
-
-        # Update CFBundleDisplayName
-        project_content = re.sub(
-            r'INFOPLIST_KEY_CFBundleDisplayName = "[^"]*"',
-            f'INFOPLIST_KEY_CFBundleDisplayName = "{new_name}"',
-            project_content
-        )
-
-        # Update PRODUCT_BUNDLE_IDENTIFIER
-        project_content = re.sub(
-            r'PRODUCT_BUNDLE_IDENTIFIER = "[^"]*"',
-            f'PRODUCT_BUNDLE_IDENTIFIER = "andrewbierman.{safe_bundle_name}"',
-            project_content
-        )
+        if current_names:
+            project_content = replace_project_setting(project_content, "PRODUCT_NAME", current_names, new_name)
+            project_content = replace_project_setting(
+                project_content, "INFOPLIST_KEY_CFBundleDisplayName", current_names, new_name
+            )
+        if current_bundle_ids:
+            project_content = replace_project_setting(
+                project_content, "PRODUCT_BUNDLE_IDENTIFIER", current_bundle_ids, f"andrewbierman.{safe_bundle_name}"
+            )
 
         # Update target names in comments (these show in Xcode UI)
         project_content = project_content.replace('/* Prism */', f'/* {new_name} */')
@@ -116,11 +117,9 @@ def main():
     if len(sys.argv) < 2:
         print("Usage: python3 change_app_name.py 'New App Name' [short_name]")
         print("\nExamples:")
-        print("  python3 change_app_name.py 'Luma AI'")
         print("  python3 change_app_name.py 'Spectrum AI' 'Spectrum'")
         print("  python3 change_app_name.py 'Prysm'")
         print("\nSuggested unique names:")
-        print("  • Luma AI")
         print("  • Prysm")
         print("  • Spectrum AI")
         print("  • Refract AI")

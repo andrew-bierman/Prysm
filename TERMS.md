@@ -83,7 +83,7 @@ These Terms shall be governed by the laws of the State of California, without re
 
 For questions about these Terms, please contact us:
 
-- GitHub Issues: https://github.com/andrewbierman/prysm/issues
+- GitHub Issues: https://github.com/andrew-bierman/Prysm/issues
 - Email: admin@biermancollective.com
 
 ## Severability
