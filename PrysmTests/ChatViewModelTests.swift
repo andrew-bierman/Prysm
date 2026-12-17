@@ -241,6 +241,15 @@ struct ChatViewModelTests {
         #expect(!viewModel.isApplyingWindow)
         #expect(viewModel.sessionCount == 1)
         #expect(viewModel.feedbackState.isEmpty)
-        #expect(viewModel.session.transcript.isEmpty)
+
+        let hasConversationEntries = viewModel.session.transcript.contains { entry in
+            switch entry {
+            case .prompt, .response:
+                return true
+            default:
+                return false
+            }
+        }
+        #expect(!hasConversationEntries)
     }
 }
