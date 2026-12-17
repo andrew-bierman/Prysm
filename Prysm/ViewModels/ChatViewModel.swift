@@ -21,6 +21,10 @@ final class ChatViewModel {
     var baseInstructions: String = AppConfig.assistantInstructions
 
     var instructions: String {
+        Self.resolveInstructions(baseInstructions: baseInstructions)
+    }
+
+    private static func resolveInstructions(baseInstructions: String) -> String {
         var fullInstructions = ""
 
         // Only use base instructions if enabled
@@ -98,10 +102,9 @@ final class ChatViewModel {
     // MARK: - Initialization
 
     init() {
+        let initialInstructions = Self.resolveInstructions(baseInstructions: AppConfig.assistantInstructions)
         self.session = LanguageModelSession(
-            instructions: Instructions(
-                AppConfig.assistantInstructions
-            )
+            instructions: Instructions(initialInstructions)
         )
     }
 
@@ -187,6 +190,25 @@ final class ChatViewModel {
         session = LanguageModelSession(
             instructions: Instructions(instructions)
         )
+    }
+
+    var hasConversationHistory: Bool {
+        session.transcript.contains { entry in
+            switch entry {
+            case .prompt, .response:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    @MainActor
+    @discardableResult
+    func applyInstructionsIfEmpty() -> Bool {
+        guard !hasConversationHistory else { return false }
+        refreshSession()
+        return true
     }
 
     @MainActor

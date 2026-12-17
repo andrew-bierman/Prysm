@@ -13,6 +13,8 @@ struct ChatView: View {
     @State private var scrollID: String?
     @State private var messageText = ""
     @State private var showInstructionsSheet = false
+    @State private var showInstructionsResetAlert = false
+    @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
     @State private var showFeedbackSheet = false
     @State private var selectedEntryForFeedback: Transcript.Entry?
     @State private var showTokenCount = false
@@ -69,13 +71,24 @@ struct ChatView: View {
         .sheet(isPresented: $showInstructionsSheet) {
             InstructionsSheet(isPresented: $showInstructionsSheet)
         }
-        .onChange(of: useCustomInstructions) { _, _ in
-            viewModel.refreshSession()
+        .onChange(of: showInstructionsSheet) { _, isShowing in
+            if isShowing {
+                instructionsSnapshotOnOpen = (useCustomInstructions, customInstructions)
+            } else if let snapshot = instructionsSnapshotOnOpen {
+                instructionsSnapshotOnOpen = nil
+                let didChange = snapshot.useCustom != useCustomInstructions || snapshot.text != customInstructions
+                if didChange && !viewModel.applyInstructionsIfEmpty() {
+                    showInstructionsResetAlert = true
+                }
+            }
         }
-        .onChange(of: customInstructions) { _, _ in
-            if useCustomInstructions {
+        .alert("Apply New Instructions?", isPresented: $showInstructionsResetAlert) {
+            Button("Keep Current Chat", role: .cancel) { }
+            Button("Start New Chat", role: .destructive) {
                 viewModel.refreshSession()
             }
+        } message: {
+            Text("Changing instructions requires starting a new chat. Keep your current conversation or start fresh with the updated instructions.")
         }
         .alert("Error", isPresented: $viewModel.showError) {
             Button("OK") {
