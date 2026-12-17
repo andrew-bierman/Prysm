@@ -251,5 +251,21 @@ struct ChatViewModelTests {
             }
         }
         #expect(!hasConversationEntries)
+    @Test("Initialization respects saved custom instructions")
+    func testInitRespectsSavedCustomInstructions() async {
+        UserDefaults.standard.set(true, forKey: "useBaseInstructions")
+        UserDefaults.standard.set(true, forKey: "useCustomInstructions")
+        UserDefaults.standard.set("Reply in haiku", forKey: "customInstructions")
+        defer {
+            UserDefaults.standard.removeObject(forKey: "useBaseInstructions")
+            UserDefaults.standard.removeObject(forKey: "useCustomInstructions")
+            UserDefaults.standard.removeObject(forKey: "customInstructions")
+        }
+
+        let viewModel = ChatViewModel()
+
+        #expect(viewModel.instructions.contains("Reply in haiku"))
+        #expect(!viewModel.hasConversationHistory)
+        #expect(viewModel.applyInstructionsIfEmpty())
     }
 }
