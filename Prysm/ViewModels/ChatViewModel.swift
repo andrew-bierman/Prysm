@@ -54,6 +54,7 @@ final class ChatViewModel {
 
     // MARK: - Sliding Window Configuration
     private let windowThreshold = 0.75
+    private var activeSessionGeneration: UInt64 = 0
 
     // MARK: - Generation Options (read from UserDefaults / @AppStorage)
 
@@ -108,14 +109,21 @@ final class ChatViewModel {
 
     @MainActor
     func sendMessage(_ content: String) async {
+        let generation = activeSessionGeneration
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            if activeSessionGeneration == generation {
+                isLoading = false
+            }
+        }
 
         do {
             // Check if we need to apply sliding window BEFORE sending
             if shouldApplyWindow() {
-                await applySlidingWindow()
+                await applySlidingWindow(for: generation)
             }
+
+            guard activeSessionGeneration == generation else { return }
 
             let options = generationOptions
 
@@ -124,7 +132,8 @@ final class ChatViewModel {
                 let responseStream = session.streamResponse(to: Prompt(content), options: options)
 
                 for try await _ in responseStream {
-                    // The streaming automatically updates the session transcript
+                    // Abort if the chat was cleared or refreshed mid-stream
+                    guard activeSessionGeneration == generation else { return }
                 }
             } else {
                 // Non-streaming: wait for the full response
@@ -132,10 +141,12 @@ final class ChatViewModel {
             }
 
         } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+            guard activeSessionGeneration == generation else { return }
             // Fallback: Handle context window exceeded by summarizing and creating new session
-            await handleContextWindowExceeded(userMessage: content)
+            await handleContextWindowExceeded(userMessage: content, generation: generation)
 
         } catch {
+            guard activeSessionGeneration == generation else { return }
             // Handle other errors by showing an error message
             errorMessage = handleFoundationModelsError(error)
             showError = true
@@ -158,6 +169,10 @@ final class ChatViewModel {
 
     @MainActor
     func clearChat() {
+        activeSessionGeneration &+= 1
+        isLoading = false
+        isSummarizing = false
+        isApplyingWindow = false
         sessionCount = 1
         feedbackState.removeAll()
         session = LanguageModelSession(
@@ -167,6 +182,7 @@ final class ChatViewModel {
 
     @MainActor
     func updateInstructions(_ newInstructions: String) {
+        activeSessionGeneration &+= 1
         baseInstructions = newInstructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)
@@ -175,6 +191,7 @@ final class ChatViewModel {
 
     @MainActor
     func refreshSession() {
+        activeSessionGeneration &+= 1
         // Refresh the session with potentially updated custom instructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)
@@ -188,8 +205,13 @@ final class ChatViewModel {
     }
 
     @MainActor
-    private func applySlidingWindow() async {
+    private func applySlidingWindow(for generation: UInt64) async {
         isApplyingWindow = true
+        defer {
+            if activeSessionGeneration == generation {
+                isApplyingWindow = false
+            }
+        }
 
         // Get entries that fit within our target window size
         let windowEntries = session.transcript.entriesWithinTokenBudget(targetWindowSize)
@@ -218,6 +240,8 @@ final class ChatViewModel {
             }
         }.joined(separator: "\n\n")
 
+        guard activeSessionGeneration == generation else { return }
+
         // Create new session with kept history embedded in instructions
         // so the model retains context from the recent conversation
         if conversationHistory.isEmpty {
@@ -237,8 +261,6 @@ final class ChatViewModel {
         }
 
         sessionCount += 1
-
-        isApplyingWindow = false
     }
 
     // MARK: - Private Methods (Existing)
@@ -256,29 +278,33 @@ final class ChatViewModel {
     }
 
     @MainActor
-    private func handleContextWindowExceeded(userMessage: String) async {
+    private func handleContextWindowExceeded(userMessage: String, generation: UInt64) async {
         if autoSummarize {
             isSummarizing = true
 
             do {
                 let summary = try await generateConversationSummary()
+                guard activeSessionGeneration == generation else { return }
                 createNewSessionWithContext(summary: summary)
                 isSummarizing = false
 
-                try await respondWithNewSession(to: userMessage)
+                try await respondWithNewSession(to: userMessage, generation: generation)
             } catch {
+                guard activeSessionGeneration == generation else { return }
                 handleSummarizationError(error)
                 errorMessage = handleFoundationModelsError(error)
                 showError = true
             }
         } else {
             // Without auto-summarize, just start a fresh session and retry
+            guard activeSessionGeneration == generation else { return }
             session = LanguageModelSession(instructions: Instructions(instructions))
             sessionCount += 1
 
             do {
-                try await respondWithNewSession(to: userMessage)
+                try await respondWithNewSession(to: userMessage, generation: generation)
             } catch {
+                guard activeSessionGeneration == generation else { return }
                 errorMessage = handleFoundationModelsError(error)
                 showError = true
             }
@@ -356,14 +382,15 @@ final class ChatViewModel {
     }
 
     @MainActor
-    private func respondWithNewSession(to userMessage: String) async throws {
+    private func respondWithNewSession(to userMessage: String, generation: UInt64) async throws {
+        guard activeSessionGeneration == generation else { return }
         let options = generationOptions
 
         if streamResponses {
             let responseStream = session.streamResponse(to: Prompt(userMessage), options: options)
 
             for try await _ in responseStream {
-                // The streaming automatically updates the session transcript
+                guard activeSessionGeneration == generation else { return }
             }
         } else {
             _ = try await session.respond(to: Prompt(userMessage), options: options)
