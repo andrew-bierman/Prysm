@@ -181,6 +181,10 @@ final class ChatViewModel {
         )
     }
 
+    func formattedTranscriptForExport() -> String {
+        createConversationText()
+    }
+
     // MARK: - Sliding Window Implementation
 
     private func shouldApplyWindow() -> Bool {

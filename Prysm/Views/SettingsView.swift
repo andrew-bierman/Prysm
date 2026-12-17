@@ -8,17 +8,41 @@
 import SwiftUI
 import FoundationModels
 
+enum CacheStorageCalculator {
+    static func currentCacheByteCount(
+        urlCache: URLCache = .shared,
+        temporaryDirectory: URL = FileManager.default.temporaryDirectory,
+        fileManager: FileManager = .default
+    ) -> Int64 {
+        var totalBytes = Int64(urlCache.currentDiskUsage)
+        if let enumerator = fileManager.enumerator(
+            at: temporaryDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for case let fileURL as URL in enumerator {
+                if let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                   values.isRegularFile == true,
+                   let fileSize = values.fileSize {
+                    totalBytes += Int64(fileSize)
+                }
+            }
+        }
+        return totalBytes
+    }
+
+    static func formattedByteCount(_ byteCount: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: max(0, byteCount), countStyle: .file)
+    }
+}
+
 struct SettingsView: View {
     @Environment(ChatViewModel.self) private var chatViewModel
-    @AppStorage("autoSaveConversations") private var autoSaveConversations = true
-    @AppStorage("enableHaptics") private var enableHaptics = true
-    @AppStorage("showWordCount") private var showWordCount = false
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("accentColor") private var accentColorName = "blue"
-    @AppStorage("enableNotifications") private var enableNotifications = true
-    @AppStorage("enableSoundEffects") private var enableSoundEffects = true
     @AppStorage("fontSize") private var fontSize = "medium"
     @AppStorage("useBaseInstructions") private var useBaseInstructions = true
+    @State private var cacheSizeText = CacheStorageCalculator.formattedByteCount(0)
     @State private var showingResetAlert = false
     @State private var showingClearHistoryAlert = false
     @State private var showingAbout = false
@@ -28,10 +52,11 @@ struct SettingsView: View {
             appearanceSection
             chatSection
             privacySection
-            accessibilitySection
-            notificationsSection
             dataSection
             aboutSection
+        }
+        .onAppear {
+            refreshCacheSize()
         }
         .navigationTitle("Settings")
 #if os(iOS)
@@ -95,10 +120,6 @@ struct SettingsView: View {
     private var chatSection: some View {
         Section {
             Toggle("Use Base System Instructions", isOn: $useBaseInstructions)
-            Toggle("Auto-save Conversations", isOn: $autoSaveConversations)
-            Toggle("Show Word Count", isOn: $showWordCount)
-            Toggle("Enable Haptic Feedback", isOn: $enableHaptics)
-            Toggle("Sound Effects", isOn: $enableSoundEffects)
 
             NavigationLink(destination: GenerationOptionsView()) {
                 Label("Generation Options", systemImage: "slider.horizontal.3")
@@ -143,32 +164,12 @@ struct SettingsView: View {
         }
     }
 
-    private var accessibilitySection: some View {
-        Section("Accessibility") {
-            Toggle("Reduce Motion", isOn: .constant(false))
-            Toggle("Increase Contrast", isOn: .constant(false))
-            Toggle("Voice Over Hints", isOn: .constant(true))
-        }
-    }
-
-    private var notificationsSection: some View {
-        Section("Notifications") {
-            Toggle("Enable Notifications", isOn: $enableNotifications)
-
-            if enableNotifications {
-                Toggle("Daily Tips", isOn: .constant(true))
-                Toggle("Feature Updates", isOn: .constant(true))
-                Toggle("Community Highlights", isOn: .constant(false))
-            }
-        }
-    }
-
     private var dataSection: some View {
         Section("Data & Storage") {
             HStack {
                 Text("Cache Size")
                 Spacer()
-                Text("124 MB")
+                Text(cacheSizeText)
                     .foregroundStyle(.secondary)
             }
 
@@ -176,11 +177,14 @@ struct SettingsView: View {
                 clearCache()
             }
 
-            HStack {
-                Text("Export Data")
-                Spacer()
-                Image(systemName: "square.and.arrow.up")
+            let exportText = chatViewModel.formattedTranscriptForExport()
+            if exportText.isEmpty {
+                Label("Export Conversation", systemImage: "square.and.arrow.up")
                     .foregroundStyle(.secondary)
+            } else {
+                ShareLink(item: exportText) {
+                    Label("Export Conversation", systemImage: "square.and.arrow.up")
+                }
             }
 
             Button("Reset All Settings") {
@@ -231,15 +235,15 @@ struct SettingsView: View {
     }
 
     private func resetAllSettings() {
-        autoSaveConversations = true
-        enableHaptics = true
-        showWordCount = false
         appearanceMode = "system"
         accentColorName = "blue"
-        enableNotifications = true
-        enableSoundEffects = true
         fontSize = "medium"
         useBaseInstructions = true
+    }
+
+    private func refreshCacheSize() {
+        let bytes = CacheStorageCalculator.currentCacheByteCount()
+        cacheSizeText = CacheStorageCalculator.formattedByteCount(bytes)
     }
 
     private func clearConversationHistory() {
@@ -263,6 +267,8 @@ struct SettingsView: View {
         URLCache.shared.diskCapacity = 50 * 1024 * 1024 // Reset to 50MB
         URLCache.shared.memoryCapacity = 0
         URLCache.shared.memoryCapacity = 10 * 1024 * 1024 // Reset to 10MB
+
+        refreshCacheSize()
     }
 }
 
