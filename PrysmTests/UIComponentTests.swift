@@ -209,5 +209,51 @@ extension UIComponentTests {
         #expect(coordinator.tabSelection == .settings)
         #expect(coordinator.splitViewSelection == .settings)
         #expect(didNotify.withLock { $0 })
+// MARK: - Markdown Rendering Tests
+
+extension UIComponentTests {
+
+    @Test("MarkdownRenderer parses inline formatting and preserves newlines")
+    func testMarkdownInlineAndNewlines() {
+        let input = "Line 1 **bold** and `code`\nLine 2 [link](https://example.com)"
+        let blocks = MarkdownRenderer.parseBlocks(from: input)
+        #expect(blocks == [.text(input)])
+
+        let attributed = MarkdownRenderer.parseInlineAttributedString(input)
+        let plain = String(attributed.characters)
+        #expect(plain.contains("Line 1 bold and code\nLine 2 link"))
+    }
+
+    @Test("MarkdownRenderer extracts fenced code blocks and handles unclosed streaming fences")
+    func testMarkdownFencedCodeBlocks() {
+        let input = """
+        Intro text
+        ```swift
+        let x = 1
+        ```
+        Outro text
+        """
+        let blocks = MarkdownRenderer.parseBlocks(from: input)
+        #expect(blocks == [
+            .text("Intro text"),
+            .codeBlock(language: "swift", code: "let x = 1"),
+            .text("Outro text")
+        ])
+
+        let streamingUnclosed = "Before\n```python\nprint(42)"
+        let streamingBlocks = MarkdownRenderer.parseBlocks(from: streamingUnclosed)
+        #expect(streamingBlocks == [
+            .text("Before"),
+            .codeBlock(language: "python", code: "print(42)")
+        ])
+    }
+
+    @Test("MarkdownRenderer handles empty, malformed, and Unicode content safely")
+    func testMarkdownEdgeCases() {
+        #expect(MarkdownRenderer.parseBlocks(from: "").isEmpty)
+
+        let malformed = "Unclosed **bold and [broken(link 🚀"
+        let attributed = MarkdownRenderer.parseInlineAttributedString(malformed)
+        #expect(String(attributed.characters) == malformed)
     }
 }
