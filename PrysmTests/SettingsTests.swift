@@ -300,4 +300,49 @@ extension SettingsTests {
         #expect(defaults.string(forKey: "selectedLanguageModel") == nil) // Default string
         #expect(defaults.data(forKey: "enabledToolsData") == nil) // Default data
     }
+
+    @Test("AppAppearanceSettings maps theme, accent color, and font size")
+    func testAppAppearanceSettingsMapping() {
+        #expect(AppAppearanceSettings.colorScheme(for: "light") == .light)
+        #expect(AppAppearanceSettings.colorScheme(for: "dark") == .dark)
+        #expect(AppAppearanceSettings.colorScheme(for: "system") == nil)
+
+        #expect(AppAppearanceSettings.tintColor(for: "purple") == .purple)
+        #expect(AppAppearanceSettings.tintColor(for: "pink") == .pink)
+        #expect(AppAppearanceSettings.tintColor(for: "green") == .green)
+        #expect(AppAppearanceSettings.tintColor(for: "orange") == .orange)
+        #expect(AppAppearanceSettings.tintColor(for: "blue") == .blue)
+
+        #expect(AppAppearanceSettings.dynamicTypeSize(for: "small") == .small)
+        #expect(AppAppearanceSettings.dynamicTypeSize(for: "medium") == .medium)
+        #expect(AppAppearanceSettings.dynamicTypeSize(for: "large") == .large)
+        #expect(AppAppearanceSettings.dynamicTypeSize(for: "xlarge") == .xLarge)
+    }
+
+    @Test("CacheStorageCalculator measures directory bytes and formats output")
+    func testCacheStorageCalculator() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PrysmCacheTest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let payload = Data(repeating: 0xAB, count: 2048)
+        let sampleFile = tempRoot.appendingPathComponent("sample.bin")
+        try payload.write(to: sampleFile)
+
+        let emptyCache = URLCache(memoryCapacity: 0, diskCapacity: 0)
+        let measured = CacheStorageCalculator.currentCacheByteCount(
+            urlCache: emptyCache,
+            temporaryDirectory: tempRoot
+        )
+        #expect(measured == 2048)
+        #expect(!CacheStorageCalculator.formattedByteCount(measured).isEmpty)
+        #expect(!CacheStorageCalculator.formattedByteCount(-10).isEmpty)
+    }
+
+    @Test("Empty ChatViewModel transcript exports empty string")
+    func testEmptyTranscriptExport() {
+        let viewModel = ChatViewModel()
+        #expect(viewModel.formattedTranscriptForExport().isEmpty)
+    }
 }
