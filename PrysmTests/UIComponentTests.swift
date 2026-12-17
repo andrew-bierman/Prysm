@@ -8,6 +8,7 @@
 import Testing
 import Foundation
 import Observation
+import os
 import SwiftUI
 @testable import Prysm
 
@@ -195,18 +196,18 @@ extension UIComponentTests {
 
         coordinator.navigate(to: .chat)
 
-        var didNotify = false
+        let didNotify = OSAllocatedUnfairLock(initialState: false)
         withObservationTracking {
             _ = coordinator.tabSelection
             _ = coordinator.splitViewSelection
         } onChange: {
-            didNotify = true
+            didNotify.withLock { $0 = true }
         }
 
         coordinator.navigate(to: .settings)
 
         #expect(coordinator.tabSelection == .settings)
         #expect(coordinator.splitViewSelection == .settings)
-        #expect(didNotify)
+        #expect(didNotify.withLock { $0 })
     }
 }
