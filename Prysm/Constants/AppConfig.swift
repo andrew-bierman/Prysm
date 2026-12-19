@@ -110,14 +110,11 @@ enum AppConfig {
 
     /// What's New text for updates
     static let whatsNew = """
-    Version 1.0 - Initial Release
-    • Beautiful native interface for iOS, iPadOS, and macOS
-    • Smart conversation management with context awareness
-    • Creative content generation tools
-    • Complete privacy with on-device processing
-    • Customizable themes and settings
-    • Example prompts library
-    • No subscription required
+    Version 1.0.1
+    • Updated age rating to 17+ (18+ on OS 26+) per App Store Review guidelines
+    • Cross-platform Markdown rendering with fenced code blocks
+    • Custom instructions preservation and streaming session guards
+    • On-device privacy manifest and export compliance updates
     """
 
     /// App category
@@ -126,8 +123,8 @@ enum AppConfig {
     /// Secondary category
     static let secondaryCategory = "Utilities"
 
-    /// Content rating
-    static let contentRating = "4+"
+    /// Content rating (17+ for App Store Review; maps to 18+ on OS 26+ global rating scale)
+    static let contentRating = "17+"
 
     /// Copyright text
     static var copyright: String {

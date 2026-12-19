@@ -364,4 +364,9 @@ extension SettingsTests {
         let collected = try #require(plist["NSPrivacyCollectedDataTypes"] as? [Any])
         #expect(collected.isEmpty)
     }
+
+    @Test("AppConfig declares 17+ content rating for App Store Review")
+    func testAppContentRating() {
+        #expect(AppConfig.contentRating == "17+")
+    }
 }
