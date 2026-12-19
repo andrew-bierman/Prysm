@@ -17,6 +17,7 @@ private struct MockTool: Tool {
     }
 }
 
+@MainActor
 struct FoundationModelsErrorTests {
 
     @Test("FoundationModelsError provides expected localized descriptions")

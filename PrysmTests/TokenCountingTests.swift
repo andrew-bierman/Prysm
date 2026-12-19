@@ -8,6 +8,7 @@ import Foundation
 import FoundationModels
 @testable import Prysm
 
+@MainActor
 struct TokenCountingTests {
 
     @Test("estimateTokens returns 0 for empty string")
