@@ -35,10 +35,10 @@ struct SettingsTests {
         defaults.removeObject(forKey: "developerMode")
     }
 
-    @Test("Support and policy links use the public Prysm repository")
+    @Test("Support and policy links use canonical destinations")
     func testPublicLinks() {
-        #expect(AppConfig.supportURL?.absoluteString == "https://github.com/andrew-bierman/Prysm")
-        #expect(AppConfig.privacyURL?.absoluteString == "https://github.com/andrew-bierman/Prysm/blob/main/PRIVACY.md")
+        #expect(AppConfig.supportURL?.absoluteString == "https://github.com/andrew-bierman/Prysm/issues")
+        #expect(AppConfig.privacyURL?.absoluteString == "https://biermancollective.com/privacy-policy")
         #expect(AppConfig.termsURL?.absoluteString == "https://github.com/andrew-bierman/Prysm/blob/main/TERMS.md")
     }
 
@@ -344,5 +344,24 @@ extension SettingsTests {
     func testEmptyTranscriptExport() {
         let viewModel = ChatViewModel()
         #expect(viewModel.formattedTranscriptForExport().isEmpty)
+    }
+
+    @Test("App bundle declares export compliance and Data Not Collected privacy manifest")
+    func testAppComplianceMetadata() throws {
+        let info = try #require(Bundle.main.infoDictionary)
+        let usesNonExemptEncryption = info["ITSAppUsesNonExemptEncryption"] as? Bool
+        #expect(usesNonExemptEncryption == false)
+
+        let privacyManifestURL = try #require(
+            Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy")
+        )
+        let manifestData = try Data(contentsOf: privacyManifestURL)
+        let plist = try #require(
+            PropertyListSerialization.propertyList(from: manifestData, format: nil) as? [String: Any]
+        )
+
+        #expect(plist["NSPrivacyTracking"] as? Bool == false)
+        let collected = try #require(plist["NSPrivacyCollectedDataTypes"] as? [Any])
+        #expect(collected.isEmpty)
     }
 }

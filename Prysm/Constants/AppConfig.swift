@@ -179,15 +179,14 @@ enum AppConfig {
 
     // MARK: - URLs
 
-    /// Canonical public repository and support destination
-    static let supportURL = URL(string: "https://github.com/andrew-bierman/Prysm")
+    /// Canonical support destination
+    static let supportURL = URL(string: "https://github.com/andrew-bierman/Prysm/issues")
 
-    private static let policyDirectoryURL = supportURL?
-        .appendingPathComponent("blob")
-        .appendingPathComponent("main")
+    /// Canonical privacy policy destination
+    static let privacyURL = URL(string: "https://biermancollective.com/privacy-policy")
 
-    static let privacyURL = policyDirectoryURL?.appendingPathComponent("PRIVACY.md")
-    static let termsURL = policyDirectoryURL?.appendingPathComponent("TERMS.md")
+    /// Canonical terms of service destination
+    static let termsURL = URL(string: "https://github.com/andrew-bierman/Prysm/blob/main/TERMS.md")
 
     // MARK: - Version Info
 

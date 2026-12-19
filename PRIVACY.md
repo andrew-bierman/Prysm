@@ -1,63 +1,39 @@
 # Privacy Policy
 
-**Last updated:** March 8, 2026
+**Last updated:** December 19, 2026
+
+Canonical URL: https://biermancollective.com/privacy-policy
 
 ## Introduction
 
-Prysm AI ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy explains how we handle your information when you use our app.
+Prysm AI ("we," "our," or "us") is committed to protecting your privacy. Prysm is built for on-device AI assistance and follows a **Data Not Collected** model.
 
-## Information We Collect
+## Data Not Collected
 
-### Information You Provide
-- **Conversations**: Chat messages and interactions with the AI assistant
-- **Preferences**: App settings, themes, and customization choices
-- **Examples**: Custom prompts and templates you create
+Prysm does **not** collect, transmit, sell, or share personal data, usage analytics, device identifiers, diagnostics, or crash telemetry:
+- **No Analytics or Tracking**: We do not use third-party analytics, advertising SDKs, or tracking domains.
+- **On-Device Processing**: All AI conversations and structured generation run locally on your device using Apple's Foundation Models framework.
+- **Local Storage Only**: Conversations, preferences, and custom instructions remain on your device via local storage (`UserDefaults`).
+- **No Cloud Sync or External Servers**: Prysm does not transmit prompts, responses, or user preferences to our servers or third parties.
 
-### Information Automatically Collected
-- **Usage Data**: App launch counts, feature usage (for review prompt timing only)
-- **Device Info**: Device type (iPhone, iPad, Mac) for platform-specific optimizations
-- **Crash Data**: Anonymous crash reports (if enabled on your device)
+## Your Controls
 
-## How We Use Your Information
-
-- To provide and improve the AI assistant functionality
-- To save your preferences across app sessions
-- To generate appropriate review prompts
-- To diagnose and fix technical issues
-
-## Data Storage and Security
-
-- **On-Device Processing**: All AI conversations are processed locally on your device using Apple's Foundation Models framework
-- **Local Storage**: Your data is stored only on your device using SwiftData and UserDefaults
-- **No Cloud Sync**: We do not transmit your conversations to external servers
-- **No Third-Party Access**: We do not share your data with third parties
-
-## Your Rights
-
-You have the right to:
-- Delete all app data by uninstalling the app
-- Export your conversations (feature coming soon)
-- Control app permissions through iOS/macOS settings
+You can:
+- Clear your current conversation at any time in the app.
+- Export your conversation transcript locally from **Settings → Export**.
+- Delete all stored preferences and app data by uninstalling the app.
 
 ## Children's Privacy
 
-Our app is not intended for children under 13. We do not knowingly collect data from children under 13.
+Our app is not intended for children under 13, and we do not knowingly collect data from children under 13.
 
 ## Changes to This Policy
 
-We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new policy in the app.
+We may update this Privacy Policy from time to time. Updates will be published at https://biermancollective.com/privacy-policy and in this repository.
 
 ## Contact Us
 
 If you have any questions about this Privacy Policy, please contact us:
 
-- GitHub Issues: https://github.com/andrew-bierman/Prysm/issues
+- Support & Issues: https://github.com/andrew-bierman/Prysm/issues
 - Email: admin@biermancollective.com
-
-## California Privacy Rights
-
-California residents have additional rights under the CCPA. Please contact us for more information.
-
-## GDPR Compliance
-
-For users in the European Union, we comply with GDPR requirements. You have the right to access, rectify, or erase your personal data.
