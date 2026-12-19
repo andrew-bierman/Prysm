@@ -51,14 +51,26 @@ enum AppAppearanceSettings {
 
 @main
 struct PrysmApp: App {
-    @State private var isModelAvailable = true
-    @State private var unavailabilityReason: SystemLanguageModel.Availability.UnavailableReason?
-    @State private var showModelUnavailableWarning = false
+    private enum ActiveSheet: Identifiable, Equatable {
+        case welcome
+        case modelUnavailable(SystemLanguageModel.Availability.UnavailableReason)
+
+        var id: String {
+            switch self {
+            case .welcome:
+                return "welcome"
+            case .modelUnavailable(let reason):
+                return "modelUnavailable-\(String(describing: reason))"
+            }
+        }
+    }
+
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var activeSheet: ActiveSheet?
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("accentColor") private var accentColorName = "blue"
     @AppStorage("fontSize") private var fontSize = "medium"
-    @State private var showWelcome = false
 
     var body: some Scene {
         WindowGroup {
@@ -71,15 +83,31 @@ struct PrysmApp: App {
             .dynamicTypeSize(AppAppearanceSettings.dynamicTypeSize(for: fontSize))
             .onAppear {
                 checkModelAvailability()
-                if !hasSeenWelcome {
-                    showWelcome = true
+                if activeSheet == nil && !hasSeenWelcome {
+                    activeSheet = .welcome
                 }
             }
-            .sheet(isPresented: $showModelUnavailableWarning) {
-                ModelUnavailableView(reason: unavailabilityReason)
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    checkModelAvailability()
+                }
             }
-            .sheet(isPresented: $showWelcome) {
-                WelcomeView(isPresented: $showWelcome)
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .modelUnavailable(let reason):
+                    ModelUnavailableView(reason: reason)
+                case .welcome:
+                    WelcomeView(
+                        isPresented: Binding(
+                            get: { activeSheet == .welcome },
+                            set: { isPresented in
+                                if !isPresented && activeSheet == .welcome {
+                                    activeSheet = nil
+                                }
+                            }
+                        )
+                    )
+                }
             }
         }
 #if os(macOS)
@@ -91,12 +119,11 @@ struct PrysmApp: App {
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available:
-            isModelAvailable = true
-            showModelUnavailableWarning = false
+            if case .modelUnavailable = activeSheet {
+                activeSheet = !hasSeenWelcome ? .welcome : nil
+            }
         case .unavailable(let reason):
-            isModelAvailable = false
-            unavailabilityReason = reason
-            showModelUnavailableWarning = true
+            activeSheet = .modelUnavailable(reason)
         }
     }
 }
