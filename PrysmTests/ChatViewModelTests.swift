@@ -251,6 +251,8 @@ struct ChatViewModelTests {
             }
         }
         #expect(!hasConversationEntries)
+    }
+
     @Test("Initialization respects saved custom instructions")
     func testInitRespectsSavedCustomInstructions() async {
         UserDefaults.standard.set(true, forKey: "useBaseInstructions")
@@ -268,5 +270,4 @@ struct ChatViewModelTests {
         #expect(!viewModel.hasConversationHistory)
         #expect(viewModel.applyInstructionsIfEmpty())
     }
-}
 }
