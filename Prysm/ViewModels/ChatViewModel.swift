@@ -112,6 +112,8 @@ final class ChatViewModel {
 
     @MainActor
     func sendMessage(_ content: String) async {
+        guard !isLoading, !isApplyingWindow, !isSummarizing else { return }
+
         let generation = activeSessionGeneration
         isLoading = true
         defer {
@@ -143,6 +145,8 @@ final class ChatViewModel {
                 _ = try await session.respond(to: Prompt(content), options: options)
             }
 
+        } catch is CancellationError {
+            return
         } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
             guard activeSessionGeneration == generation else { return }
             // Fallback: Handle context window exceeded by summarizing and creating new session
@@ -186,6 +190,9 @@ final class ChatViewModel {
     @MainActor
     func updateInstructions(_ newInstructions: String) {
         activeSessionGeneration &+= 1
+        isLoading = false
+        isSummarizing = false
+        isApplyingWindow = false
         baseInstructions = newInstructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)
@@ -214,6 +221,9 @@ final class ChatViewModel {
     @MainActor
     func refreshSession() {
         activeSessionGeneration &+= 1
+        isLoading = false
+        isSummarizing = false
+        isApplyingWindow = false
         // Refresh the session with potentially updated custom instructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)
@@ -307,6 +317,11 @@ final class ChatViewModel {
     private func handleContextWindowExceeded(userMessage: String, generation: UInt64) async {
         if autoSummarize {
             isSummarizing = true
+            defer {
+                if activeSessionGeneration == generation {
+                    isSummarizing = false
+                }
+            }
 
             do {
                 let summary = try await generateConversationSummary()
@@ -315,9 +330,10 @@ final class ChatViewModel {
                 isSummarizing = false
 
                 try await respondWithNewSession(to: userMessage, generation: generation)
+            } catch is CancellationError {
+                return
             } catch {
                 guard activeSessionGeneration == generation else { return }
-                handleSummarizationError(error)
                 errorMessage = handleFoundationModelsError(error)
                 showError = true
             }
@@ -329,6 +345,8 @@ final class ChatViewModel {
 
             do {
                 try await respondWithNewSession(to: userMessage, generation: generation)
+            } catch is CancellationError {
+                return
             } catch {
                 guard activeSessionGeneration == generation else { return }
                 errorMessage = handleFoundationModelsError(error)
