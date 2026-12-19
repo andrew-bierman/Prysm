@@ -58,16 +58,9 @@ struct ExamplesView: View {
     }
 
     private var adaptiveGridColumns: [GridItem] {
-#if os(iOS)
-        return [
-            GridItem(.flexible(minimum: 150), spacing: Spacing.medium),
-            GridItem(.flexible(minimum: 150), spacing: Spacing.medium)
+        [
+            GridItem(.adaptive(minimum: 150, maximum: 280), spacing: Spacing.medium)
         ]
-#else
-        return [
-            GridItem(.adaptive(minimum: 200, maximum: 300), spacing: Spacing.large)
-        ]
-#endif
     }
 
     private var loadingView: some View {
@@ -224,26 +217,24 @@ struct ExampleDetailView: View {
                 .font(.headline)
                 .padding(.horizontal)
 
-            ScrollView {
-                // Display based on type
-                if let recipe = viewModel.generatedRecipe {
-                    RecipeResultView(recipe: recipe)
-                } else if let book = viewModel.generatedBook {
-                    BookResultView(book: book)
-                } else if let itinerary = viewModel.generatedItinerary {
-                    TravelResultView(itinerary: itinerary)
-                } else if let story = viewModel.generatedStory {
-                    StoryResultView(story: story)
-                } else if let business = viewModel.generatedBusiness {
-                    BusinessResultView(business: business)
-                } else if let email = viewModel.generatedEmail {
-                    EmailResultView(email: email)
-                } else if let review = viewModel.generatedReview {
-                    ReviewResultView(review: review)
-                } else if let text = viewModel.lastGeneratedContent as? String {
-                    Text(text)
-                        .padding()
-                }
+            // Display based on type
+            if let recipe = viewModel.generatedRecipe {
+                RecipeResultView(recipe: recipe)
+            } else if let book = viewModel.generatedBook {
+                BookResultView(book: book)
+            } else if let itinerary = viewModel.generatedItinerary {
+                TravelResultView(itinerary: itinerary)
+            } else if let story = viewModel.generatedStory {
+                StoryResultView(story: story)
+            } else if let business = viewModel.generatedBusiness {
+                BusinessResultView(business: business)
+            } else if let email = viewModel.generatedEmail {
+                EmailResultView(email: email)
+            } else if let review = viewModel.generatedReview {
+                ReviewResultView(review: review)
+            } else if let text = viewModel.lastGeneratedContent as? String {
+                Text(text)
+                    .padding()
             }
             .textSelection(.enabled)
         }

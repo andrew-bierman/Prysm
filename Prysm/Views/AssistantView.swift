@@ -127,8 +127,7 @@ struct AssistantView: View {
                             .font(.headline)
 
                         LazyVGrid(columns: [
-                            GridItem(.flexible()),
-                            GridItem(.flexible())
+                            GridItem(.adaptive(minimum: 150, maximum: 280), spacing: Spacing.medium)
                         ], spacing: Spacing.medium) {
                             ForEach(instructionTemplates, id: \.name) { template in
                                 Button {
