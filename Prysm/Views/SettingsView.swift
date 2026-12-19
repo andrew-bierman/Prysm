@@ -147,11 +147,10 @@ struct SettingsView: View {
                 }
             }
 
-            Button {
+            Button(role: .destructive) {
                 showingClearHistoryAlert = true
             } label: {
                 Label("Clear Conversation History", systemImage: "trash")
-                    .foregroundStyle(.red)
             }
             .alert("Clear Conversation History?", isPresented: $showingClearHistoryAlert) {
                 Button("Cancel", role: .cancel) { }
@@ -187,10 +186,9 @@ struct SettingsView: View {
                 }
             }
 
-            Button("Reset All Settings") {
+            Button("Reset All Settings", role: .destructive) {
                 showingResetAlert = true
             }
-            .foregroundStyle(.red)
         }
     }
 
@@ -274,6 +272,7 @@ struct SettingsView: View {
 
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animateGradient = false
 
     var body: some View {
@@ -284,7 +283,7 @@ struct AboutView: View {
                     VStack(spacing: Spacing.medium) {
                         ZStack {
                             LinearGradient(
-                                colors: [.blue, .purple, .pink],
+                                colors: [.accentColor, .purple, .pink],
                                 startPoint: animateGradient ? .topLeading : .bottomTrailing,
                                 endPoint: animateGradient ? .bottomTrailing : .topLeading
                             )
@@ -295,6 +294,7 @@ struct AboutView: View {
                             .frame(width: 100, height: 100)
                         }
                         .onAppear {
+                            guard !reduceMotion else { return }
                             withAnimation(.easeInOut(duration: 3).repeatForever(autoreverses: true)) {
                                 animateGradient.toggle()
                             }
@@ -331,7 +331,7 @@ struct AboutView: View {
                         ForEach(features, id: \.title) { feature in
                             HStack(alignment: .top, spacing: Spacing.medium) {
                                 Image(systemName: feature.icon)
-                                    .foregroundStyle(.blue)
+                                    .foregroundStyle(.tint)
                                     .frame(width: 24)
 
                                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
@@ -383,6 +383,9 @@ struct AboutView: View {
                 }
             }
         }
+#if os(macOS)
+        .frame(minWidth: 420, minHeight: 500)
+#endif
     }
 
     private var features: [(title: String, description: String, icon: String)] {
