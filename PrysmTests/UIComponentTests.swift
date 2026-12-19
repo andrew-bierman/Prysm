@@ -209,6 +209,9 @@ extension UIComponentTests {
         #expect(coordinator.tabSelection == .settings)
         #expect(coordinator.splitViewSelection == .settings)
         #expect(didNotify.withLock { $0 })
+    }
+}
+
 // MARK: - Markdown Rendering Tests
 
 extension UIComponentTests {
