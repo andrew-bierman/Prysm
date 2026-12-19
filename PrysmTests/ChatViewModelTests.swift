@@ -269,3 +269,4 @@ struct ChatViewModelTests {
         #expect(viewModel.applyInstructionsIfEmpty())
     }
 }
+}
