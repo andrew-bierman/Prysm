@@ -61,8 +61,10 @@ struct ChatView: View {
                         Label(showTokenCount ? "Hide Token Count" : "Show Token Count", systemImage: "number")
                     }
                     Divider()
-                    Button("Clear Chat", role: .destructive) {
+                    Button(role: .destructive) {
                         viewModel.clearChat()
+                    } label: {
+                        Label("Clear Chat", systemImage: "trash")
                     }
                     .disabled(viewModel.session.transcript.isEmpty || viewModel.isLoading || viewModel.isSummarizing || viewModel.isApplyingWindow)
                 } label: {

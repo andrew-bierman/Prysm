@@ -25,7 +25,7 @@ struct ModelView: View {
             case 0:
                 LanguagesView()
             case 1:
-                GenerationOptionsView()
+                GenerationOptionsView(showsNavigationTitle: false)
             default:
                 LanguagesView()
             }

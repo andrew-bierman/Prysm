@@ -55,10 +55,6 @@ struct ToolsView: View {
             }
             .padding()
         }
-        .navigationTitle("Tools & Integrations")
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
-#endif
         .onAppear { migrateIfNeeded() }
     }
 

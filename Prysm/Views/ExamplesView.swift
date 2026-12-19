@@ -23,10 +23,6 @@ struct ExamplesView: View {
             }
             .padding()
         }
-        .navigationTitle("Examples")
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
-#endif
         .sheet(item: $selectedExample) { example in
             ExampleDetailView(exampleType: example, viewModel: viewModel)
         }
