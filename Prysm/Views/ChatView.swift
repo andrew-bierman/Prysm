@@ -60,7 +60,7 @@ struct ChatView: View {
                     Button("Clear Chat", role: .destructive) {
                         viewModel.clearChat()
                     }
-                    .disabled(viewModel.session.transcript.isEmpty)
+                    .disabled(viewModel.session.transcript.isEmpty || viewModel.isLoading || viewModel.isSummarizing || viewModel.isApplyingWindow)
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }

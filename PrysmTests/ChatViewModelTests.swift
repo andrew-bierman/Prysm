@@ -224,4 +224,32 @@ struct ChatViewModelTests {
         #expect(viewModel.feedbackState.isEmpty)
         #expect(viewModel.sessionCount == 1)
     }
+
+    @Test("Clear chat during active loading/summarizing/windowing resets flags safely")
+    func testClearChatDuringActiveGenerationResetsFlags() async {
+        let viewModel = ChatViewModel()
+
+        viewModel.isLoading = true
+        viewModel.isSummarizing = true
+        viewModel.isApplyingWindow = true
+        viewModel.sessionCount = 4
+
+        viewModel.clearChat()
+
+        #expect(!viewModel.isLoading)
+        #expect(!viewModel.isSummarizing)
+        #expect(!viewModel.isApplyingWindow)
+        #expect(viewModel.sessionCount == 1)
+        #expect(viewModel.feedbackState.isEmpty)
+
+        let hasConversationEntries = viewModel.session.transcript.contains { entry in
+            switch entry {
+            case .prompt, .response:
+                return true
+            default:
+                return false
+            }
+        }
+        #expect(!hasConversationEntries)
+    }
 }
