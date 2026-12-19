@@ -9,8 +9,8 @@ import SwiftUI
 import FoundationModels
 
 struct ExamplesView: View {
-    @State private var viewModel = ContentViewModel()
-    @State private var selectedExample: ExampleType?
+    let viewModel: ContentViewModel
+    @Binding var selectedExample: ExampleType?
 
     var body: some View {
         ScrollView {
@@ -570,6 +570,6 @@ struct ReviewResultView: View {
 
 #Preview {
     NavigationStack {
-        ExamplesView()
+        ExamplesView(viewModel: ContentViewModel(), selectedExample: .constant(nil))
     }
 }

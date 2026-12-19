@@ -10,9 +10,9 @@ import FoundationModels
 
 struct ChatView: View {
     @Binding var viewModel: ChatViewModel
+    @Binding var messageText: String
+    @Binding var showInstructionsSheet: Bool
     @State private var scrollID: String?
-    @State private var messageText = ""
-    @State private var showInstructionsSheet = false
     @State private var showInstructionsResetAlert = false
     @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
     @State private var showTokenCount = false
@@ -283,6 +283,10 @@ struct ChatView: View {
 
 #Preview {
     NavigationStack {
-        ChatView(viewModel: .constant(ChatViewModel()))
+        ChatView(
+            viewModel: .constant(ChatViewModel()),
+            messageText: .constant(""),
+            showInstructionsSheet: .constant(false)
+        )
     }
 }
