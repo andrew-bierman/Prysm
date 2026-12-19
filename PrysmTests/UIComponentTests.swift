@@ -7,6 +7,8 @@
 
 import Testing
 import Foundation
+import Observation
+import os
 import SwiftUI
 @testable import Prysm
 
@@ -175,5 +177,37 @@ extension UIComponentTests {
         #expect(!proTools.isEmpty)
         #expect(!freeTools.isEmpty)
         #expect(freeTools.count > proTools.count) // Most tools should be free
+    }
+}
+
+// MARK: - NavigationCoordinator Tests
+
+extension UIComponentTests {
+
+    @Test("NavigationCoordinator updates selections and notifies @Observable observers")
+    func testNavigationCoordinatorObservation() {
+        let coordinator = NavigationCoordinator.shared
+        let initialTab = coordinator.tabSelection
+        let initialSplit = coordinator.splitViewSelection
+        defer {
+            coordinator.tabSelection = initialTab
+            coordinator.splitViewSelection = initialSplit
+        }
+
+        coordinator.navigate(to: .chat)
+
+        let didNotify = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = coordinator.tabSelection
+            _ = coordinator.splitViewSelection
+        } onChange: {
+            didNotify.withLock { $0 = true }
+        }
+
+        coordinator.navigate(to: .settings)
+
+        #expect(coordinator.tabSelection == .settings)
+        #expect(coordinator.splitViewSelection == .settings)
+        #expect(didNotify.withLock { $0 })
     }
 }

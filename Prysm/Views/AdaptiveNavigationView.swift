@@ -12,28 +12,28 @@ struct AdaptiveNavigationView: View {
     @State private var chatViewModel = ChatViewModel()
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    private let navigationCoordinator = NavigationCoordinator.shared
+    @State private var navigationCoordinator = NavigationCoordinator.shared
 
     var body: some View {
+        Group {
 #if os(iOS)
-        if horizontalSizeClass == .compact {
-            // iPhone or iPad in compact width
-            tabBasedNavigation
-        } else {
-            // iPad in regular width
-            splitViewNavigation
-        }
+            if horizontalSizeClass == .compact {
+                // iPhone or iPad in compact width
+                tabBasedNavigation
+            } else {
+                // iPad in regular width
+                splitViewNavigation
+            }
 #else
-        // macOS always uses split view
-        splitViewNavigation
+            // macOS always uses split view
+            splitViewNavigation
 #endif
+        }
+        .environment(navigationCoordinator)
     }
 
     private var tabBasedNavigation: some View {
-        TabView(selection: .init(
-            get: { navigationCoordinator.tabSelection },
-            set: { navigationCoordinator.tabSelection = $0 }
-        )) {
+        TabView(selection: $navigationCoordinator.tabSelection) {
             NavigationStack {
                 ChatView(viewModel: $chatViewModel)
             }
@@ -79,10 +79,7 @@ struct AdaptiveNavigationView: View {
         NavigationSplitView(
             columnVisibility: $columnVisibility
         ) {
-            SidebarView(selection: .init(
-                get: { navigationCoordinator.splitViewSelection },
-                set: { navigationCoordinator.splitViewSelection = $0 }
-            ))
+            SidebarView(selection: $navigationCoordinator.splitViewSelection)
         } detail: {
             detailView
         }
