@@ -18,7 +18,7 @@ Prysm is a chat app that runs on Apple's on-device Foundation Models. No account
 
 - Xcode 26 or later (Swift 6.0)
 - Device with Apple Intelligence support
-- Deployment targets: iOS / iPadOS 18.0+, macOS 26.0+, visionOS 2.0+
+- Deployment targets: iOS / iPadOS 26.0+, macOS 26.0+, visionOS 26.0+
 
 ## Build
 
