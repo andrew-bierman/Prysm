@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct AssistantView: View {
+    @Environment(ChatViewModel.self) private var chatViewModel
     @State private var selectedTab = 0
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
@@ -42,6 +43,14 @@ struct AssistantView: View {
 #endif
         .sheet(isPresented: $showingInstructionsSheet) {
             InstructionsSheet(isPresented: $showingInstructionsSheet)
+        }
+        .onChange(of: useCustomInstructions) { _, _ in
+            chatViewModel.applyInstructionsIfEmpty()
+        }
+        .onChange(of: showingInstructionsSheet) { _, isShowing in
+            if !isShowing {
+                chatViewModel.applyInstructionsIfEmpty()
+            }
         }
     }
 
@@ -123,6 +132,7 @@ struct AssistantView: View {
                                 Button {
                                     customInstructions = template.instructions
                                     useCustomInstructions = true
+                                    chatViewModel.applyInstructionsIfEmpty()
                                 } label: {
                                     VStack(alignment: .leading, spacing: Spacing.small) {
                                         Label(template.name, systemImage: template.icon)
@@ -200,4 +210,5 @@ let instructionTemplates = [
     NavigationStack {
         AssistantView()
     }
+    .environment(ChatViewModel())
 }

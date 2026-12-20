@@ -191,6 +191,9 @@ struct ExampleDetailView: View {
 #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
 #endif
+        .onAppear {
+            viewModel.clearResults()
+        }
     }
 
     private var placeholderText: String {
