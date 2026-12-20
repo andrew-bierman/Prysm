@@ -10,6 +10,13 @@ import FoundationModels
 
 struct AdaptiveNavigationView: View {
     @State private var chatViewModel = ChatViewModel()
+    @State private var messageText = ""
+    @State private var showChatInstructionsSheet = false
+    @State private var assistantSelectedTab = 0
+    @State private var modelSelectedTab = 0
+    @State private var showingInstructionsSheet = false
+    @State private var selectedExample: ExampleType?
+    @State private var examplesViewModel = ContentViewModel()
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationCoordinator = NavigationCoordinator.shared
@@ -17,12 +24,12 @@ struct AdaptiveNavigationView: View {
     var body: some View {
         Group {
 #if os(iOS)
-            if horizontalSizeClass == .compact {
-                // iPhone or iPad in compact width
-                tabBasedNavigation
-            } else {
-                // iPad in regular width
+            if horizontalSizeClass == .regular {
+                // iPad or unfolded inner display in regular width
                 splitViewNavigation
+            } else {
+                // iPhone or compact width
+                tabBasedNavigation
             }
 #else
             // macOS always uses split view
@@ -52,40 +59,43 @@ struct AdaptiveNavigationView: View {
 
     private var tabBasedNavigation: some View {
         TabView(selection: $navigationCoordinator.tabSelection) {
-            NavigationStack {
-                ChatView(viewModel: $chatViewModel)
+            Tab(TabSelection.chat.displayName, systemImage: TabSelection.chat.systemImage, value: TabSelection.chat) {
+                NavigationStack {
+                    ChatView(
+                        viewModel: $chatViewModel,
+                        messageText: $messageText,
+                        showInstructionsSheet: $showChatInstructionsSheet
+                    )
+                }
             }
-            .tabItem {
-                Label(TabSelection.chat.displayName, systemImage: TabSelection.chat.systemImage)
-            }
-            .tag(TabSelection.chat)
 
-            NavigationStack {
-                AssistantView()
+            Tab(TabSelection.assistant.displayName, systemImage: TabSelection.assistant.systemImage, value: TabSelection.assistant) {
+                NavigationStack {
+                    AssistantView(
+                        selectedTab: $assistantSelectedTab,
+                        showingInstructionsSheet: $showingInstructionsSheet,
+                        selectedExample: $selectedExample,
+                        examplesViewModel: examplesViewModel
+                    )
+                }
+                .environment(chatViewModel)
             }
-            .environment(chatViewModel)
-            .tabItem {
-                Label(TabSelection.assistant.displayName, systemImage: TabSelection.assistant.systemImage)
-            }
-            .tag(TabSelection.assistant)
 
-            NavigationStack {
-                ModelView()
+            Tab(TabSelection.model.displayName, systemImage: TabSelection.model.systemImage, value: TabSelection.model) {
+                NavigationStack {
+                    ModelView(selectedTab: $modelSelectedTab)
+                }
             }
-            .tabItem {
-                Label(TabSelection.model.displayName, systemImage: TabSelection.model.systemImage)
-            }
-            .tag(TabSelection.model)
 
-            NavigationStack {
-                SettingsView()
+            Tab(TabSelection.settings.displayName, systemImage: TabSelection.settings.systemImage, value: TabSelection.settings) {
+                NavigationStack {
+                    SettingsView()
+                }
+                .environment(chatViewModel)
             }
-            .environment(chatViewModel)
-            .tabItem {
-                Label(TabSelection.settings.displayName, systemImage: TabSelection.settings.systemImage)
-            }
-            .tag(TabSelection.settings)
         }
+        .tabViewStyle(.sidebarAdaptable)
+        .adaptableSidebarTabBarPlacement()
         .onChange(of: navigationCoordinator.tabSelection) { _, newValue in
             navigationCoordinator.splitViewSelection = newValue
         }
@@ -112,16 +122,25 @@ struct AdaptiveNavigationView: View {
         switch navigationCoordinator.splitViewSelection ?? .chat {
         case .chat:
             NavigationStack {
-                ChatView(viewModel: $chatViewModel)
+                ChatView(
+                    viewModel: $chatViewModel,
+                    messageText: $messageText,
+                    showInstructionsSheet: $showChatInstructionsSheet
+                )
             }
         case .assistant:
             NavigationStack {
-                AssistantView()
+                AssistantView(
+                    selectedTab: $assistantSelectedTab,
+                    showingInstructionsSheet: $showingInstructionsSheet,
+                    selectedExample: $selectedExample,
+                    examplesViewModel: examplesViewModel
+                )
             }
             .environment(chatViewModel)
         case .model:
             NavigationStack {
-                ModelView()
+                ModelView(selectedTab: $modelSelectedTab)
             }
         case .settings:
             NavigationStack {
@@ -129,6 +148,22 @@ struct AdaptiveNavigationView: View {
             }
             .environment(chatViewModel)
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func adaptableSidebarTabBarPlacement() -> some View {
+        // Swift 6.3 (Xcode 26.6) has no defaultTabBarPlacement. `#available` still type-checks the call.
+#if os(iOS) && compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            self.defaultTabBarPlacement(.sidebar)
+        } else {
+            self
+        }
+#else
+        self
+#endif
     }
 }
 

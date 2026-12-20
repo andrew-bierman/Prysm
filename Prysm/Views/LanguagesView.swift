@@ -30,10 +30,6 @@ struct LanguagesView: View {
             }
             .padding()
         }
-        .navigationTitle("Language Models")
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
-#endif
         .task {
             await checkAvailableModels()
         }

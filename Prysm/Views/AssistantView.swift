@@ -9,10 +9,12 @@ import SwiftUI
 
 struct AssistantView: View {
     @Environment(ChatViewModel.self) private var chatViewModel
-    @State private var selectedTab = 0
+    @Binding var selectedTab: Int
+    @Binding var showingInstructionsSheet: Bool
+    @Binding var selectedExample: ExampleType?
+    let examplesViewModel: ContentViewModel
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
-    @State private var showingInstructionsSheet = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,13 +30,13 @@ struct AssistantView: View {
             // Content based on selection
             switch selectedTab {
             case 0:
-                ExamplesView()
+                ExamplesView(viewModel: examplesViewModel, selectedExample: $selectedExample)
             case 1:
                 ToolsView()
             case 2:
                 instructionsView
             default:
-                ExamplesView()
+                ExamplesView(viewModel: examplesViewModel, selectedExample: $selectedExample)
             }
         }
         .navigationTitle("Assistant")
@@ -125,8 +127,7 @@ struct AssistantView: View {
                             .font(.headline)
 
                         LazyVGrid(columns: [
-                            GridItem(.flexible()),
-                            GridItem(.flexible())
+                            GridItem(.adaptive(minimum: 150, maximum: 280), spacing: Spacing.medium)
                         ], spacing: Spacing.medium) {
                             ForEach(instructionTemplates, id: \.name) { template in
                                 Button {
@@ -208,7 +209,12 @@ let instructionTemplates = [
 
 #Preview {
     NavigationStack {
-        AssistantView()
+        AssistantView(
+            selectedTab: .constant(0),
+            showingInstructionsSheet: .constant(false),
+            selectedExample: .constant(nil),
+            examplesViewModel: ContentViewModel()
+        )
     }
     .environment(ChatViewModel())
 }

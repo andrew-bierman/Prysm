@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ModelView: View {
-    @State private var selectedTab = 0
+    @Binding var selectedTab: Int
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,7 +25,7 @@ struct ModelView: View {
             case 0:
                 LanguagesView()
             case 1:
-                GenerationOptionsView()
+                GenerationOptionsView(showsNavigationTitle: false)
             default:
                 LanguagesView()
             }
@@ -39,6 +39,6 @@ struct ModelView: View {
 
 #Preview {
     NavigationStack {
-        ModelView()
+        ModelView(selectedTab: .constant(0))
     }
 }

@@ -145,59 +145,65 @@ struct WelcomePageView: View {
     @State private var animate = false
 
     var body: some View {
-        VStack(spacing: Spacing.xLarge) {
-            Spacer()
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: Spacing.xLarge) {
+                    Spacer()
 
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: gradient.map { $0.opacity(0.3) },
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 200, height: 200)
-                    .blur(radius: 20)
-                    .scaleEffect(animate ? 1.1 : 0.9)
+                    ZStack {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: gradient.map { $0.opacity(0.3) },
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 200, height: 200)
+                            .blur(radius: 20)
+                            .scaleEffect(animate ? 1.1 : 0.9)
 
-                Image(systemName: systemImage)
-                    .font(.system(size: 80))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: gradient,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .scaleEffect(animate ? 1.0 : 0.95)
-            }
-            .onAppear {
-                withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
-                    animate = true
+                        Image(systemName: systemImage)
+                            .font(.system(size: 80))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: gradient,
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .scaleEffect(animate ? 1.0 : 0.95)
+                    }
+                    .onAppear {
+                        withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
+                            animate = true
+                        }
+                    }
+
+                    VStack(spacing: Spacing.medium) {
+                        Text(title)
+                            .font(.largeTitle)
+                            .bold()
+
+                        Text(subtitle)
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+
+                        Text(description)
+                            .font(.body)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                    }
+
+                    Spacer()
+                    Spacer()
                 }
+                .padding()
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-
-            VStack(spacing: Spacing.medium) {
-                Text(title)
-                    .font(.largeTitle)
-                    .bold()
-
-                Text(subtitle)
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-
-                Text(description)
-                    .font(.body)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
-            }
-
-            Spacer()
-            Spacer()
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding()
     }
 }
 

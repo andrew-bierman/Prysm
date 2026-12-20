@@ -9,8 +9,8 @@ import SwiftUI
 import FoundationModels
 
 struct ExamplesView: View {
-    @State private var viewModel = ContentViewModel()
-    @State private var selectedExample: ExampleType?
+    let viewModel: ContentViewModel
+    @Binding var selectedExample: ExampleType?
 
     var body: some View {
         ScrollView {
@@ -23,10 +23,6 @@ struct ExamplesView: View {
             }
             .padding()
         }
-        .navigationTitle("Examples")
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
-#endif
         .sheet(item: $selectedExample) { example in
             ExampleDetailView(exampleType: example, viewModel: viewModel)
         }
@@ -58,16 +54,9 @@ struct ExamplesView: View {
     }
 
     private var adaptiveGridColumns: [GridItem] {
-#if os(iOS)
-        return [
-            GridItem(.flexible(minimum: 150), spacing: Spacing.medium),
-            GridItem(.flexible(minimum: 150), spacing: Spacing.medium)
+        [
+            GridItem(.adaptive(minimum: 150, maximum: 280), spacing: Spacing.medium)
         ]
-#else
-        return [
-            GridItem(.adaptive(minimum: 200, maximum: 300), spacing: Spacing.large)
-        ]
-#endif
     }
 
     private var loadingView: some View {
@@ -224,8 +213,8 @@ struct ExampleDetailView: View {
                 .font(.headline)
                 .padding(.horizontal)
 
-            ScrollView {
-                // Display based on type
+            // Display based on type
+            Group {
                 if let recipe = viewModel.generatedRecipe {
                     RecipeResultView(recipe: recipe)
                 } else if let book = viewModel.generatedBook {
@@ -570,6 +559,6 @@ struct ReviewResultView: View {
 
 #Preview {
     NavigationStack {
-        ExamplesView()
+        ExamplesView(viewModel: ContentViewModel(), selectedExample: .constant(nil))
     }
 }

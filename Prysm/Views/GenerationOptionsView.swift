@@ -16,6 +16,7 @@ struct GenerationOptionsView: View {
     @AppStorage("contextWindowSize") private var contextWindowSize: Int = 4096
 
     @State private var showingResetConfirmation = false
+    var showsNavigationTitle = true
 
     var body: some View {
         ScrollView {
@@ -30,10 +31,7 @@ struct GenerationOptionsView: View {
             }
             .padding()
         }
-        .navigationTitle("Generation Options")
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
-#endif
+        .optionalNavigationTitle("Generation Options", isEnabled: showsNavigationTitle)
         .confirmationDialog("Reset to Defaults?", isPresented: $showingResetConfirmation) {
             Button("Reset", role: .destructive) {
                 resetToDefaults()
@@ -197,6 +195,21 @@ struct GenerationOptionsView: View {
         contextWindowSize = 4096
         // Clean up legacy topP key
         UserDefaults.standard.removeObject(forKey: "topP")
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func optionalNavigationTitle(_ title: String, isEnabled: Bool) -> some View {
+        if isEnabled {
+            self
+                .navigationTitle(title)
+#if os(iOS)
+                .navigationBarTitleDisplayMode(.large)
+#endif
+        } else {
+            self
+        }
     }
 }
 
