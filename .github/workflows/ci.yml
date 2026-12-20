@@ -101,16 +101,19 @@ jobs:
                       print(d['udid'])
                       sys.exit(0)
           " || true)
-          if [ -n "$SIM_UDID" ]; then
-            DESTINATION="platform=iOS Simulator,id=$SIM_UDID"
-          else
-            DESTINATION="platform=iOS Simulator,name=iPhone 17"
+          if [ -z "$SIM_UDID" ]; then
+            echo "::error::No available iPhone simulator found"
+            xcrun simctl list devices available
+            exit 1
           fi
+          DESTINATION="platform=iOS Simulator,id=$SIM_UDID"
           echo "Using destination: $DESTINATION"
-          if [ -n "$SIM_UDID" ]; then
-            # Warm the simulator so tests do not start on a cold device.
-            xcrun simctl boot "$SIM_UDID" || true
-            xcrun simctl bootstatus "$SIM_UDID" -b
+          # Warm the simulator so tests do not start on a cold device.
+          # Bound the wait (macOS runners have no `timeout`) so a hung boot fails fast.
+          xcrun simctl boot "$SIM_UDID" || true
+          if ! perl -e 'alarm 300; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
+            echo "::error::Simulator $SIM_UDID failed to boot within 300s"
+            exit 1
           fi
           xcodebuild \
             -project Prysm.xcodeproj \
@@ -156,16 +159,19 @@ jobs:
                       print(d['udid'])
                       sys.exit(0)
           " || true)
-          if [ -n "$SIM_UDID" ]; then
-            DESTINATION="platform=iOS Simulator,id=$SIM_UDID"
-          else
-            DESTINATION="platform=iOS Simulator,name=iPhone 17"
+          if [ -z "$SIM_UDID" ]; then
+            echo "::error::No available iPhone simulator found"
+            xcrun simctl list devices available
+            exit 1
           fi
+          DESTINATION="platform=iOS Simulator,id=$SIM_UDID"
           echo "Using destination: $DESTINATION"
-          if [ -n "$SIM_UDID" ]; then
-            # Warm the simulator so tests do not start on a cold device.
-            xcrun simctl boot "$SIM_UDID" || true
-            xcrun simctl bootstatus "$SIM_UDID" -b
+          # Warm the simulator so tests do not start on a cold device.
+          # Bound the wait (macOS runners have no `timeout`) so a hung boot fails fast.
+          xcrun simctl boot "$SIM_UDID" || true
+          if ! perl -e 'alarm 300; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
+            echo "::error::Simulator $SIM_UDID failed to boot within 300s"
+            exit 1
           fi
           xcodebuild \
             -project Prysm.xcodeproj \
