@@ -98,11 +98,12 @@ extension Transcript {
             return true
         }
 
+        let insertionIndex = result.count
         for entry in nonInstructionEntries.reversed() {
             let entryTokens = entry.estimatedTokenCount
             if tokenCount + entryTokens > budget { break }
 
-            result.insert(entry, at: result.count)
+            result.insert(entry, at: insertionIndex)
             tokenCount += entryTokens
         }
 
