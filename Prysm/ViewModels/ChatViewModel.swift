@@ -17,6 +17,7 @@ final class ChatViewModel {
     var isLoading: Bool = false
     var isSummarizing: Bool = false
     var isApplyingWindow: Bool = false
+    var streamingResponseText: String?
     var sessionCount: Int = 1
     var baseInstructions: String = AppConfig.assistantInstructions
 
@@ -110,15 +111,36 @@ final class ChatViewModel {
 
     // MARK: - Public Methods
 
+    static func availabilityErrorMessage(for reason: SystemLanguageModel.Availability.UnavailableReason) -> String {
+        switch reason {
+        case .deviceNotEligible:
+            return "This device does not support Apple Intelligence. Prysm requires an Apple silicon Mac, iPhone 15 Pro or later, or iPad with A17 Pro / M1 or newer."
+        case .appleIntelligenceNotEnabled:
+            return "Apple Intelligence is turned off. Enable Apple Intelligence in System Settings / Settings to chat with Prysm."
+        case .modelNotReady:
+            return "Apple Intelligence models are still downloading. Please wait for the download to finish and try again."
+        @unknown default:
+            return "Apple Intelligence is currently unavailable. Please try again later."
+        }
+    }
+
     @MainActor
     func sendMessage(_ content: String) async {
         guard !isLoading, !isApplyingWindow, !isSummarizing else { return }
 
+        if case .unavailable(let reason) = SystemLanguageModel.default.availability {
+            errorMessage = Self.availabilityErrorMessage(for: reason)
+            showError = true
+            return
+        }
+
         let generation = activeSessionGeneration
         isLoading = true
+        streamingResponseText = nil
         defer {
             if activeSessionGeneration == generation {
                 isLoading = false
+                streamingResponseText = nil
             }
         }
 
@@ -136,9 +158,10 @@ final class ChatViewModel {
                 // Stream response from current session
                 let responseStream = session.streamResponse(to: Prompt(content), options: options)
 
-                for try await _ in responseStream {
+                for try await partial in responseStream {
                     // Abort if the chat was cleared or refreshed mid-stream
                     guard activeSessionGeneration == generation else { return }
+                    streamingResponseText = partial.content
                 }
             } else {
                 // Non-streaming: wait for the full response
@@ -180,6 +203,7 @@ final class ChatViewModel {
         isLoading = false
         isSummarizing = false
         isApplyingWindow = false
+        streamingResponseText = nil
         sessionCount = 1
         feedbackState.removeAll()
         session = LanguageModelSession(
@@ -193,6 +217,7 @@ final class ChatViewModel {
         isLoading = false
         isSummarizing = false
         isApplyingWindow = false
+        streamingResponseText = nil
         baseInstructions = newInstructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)
@@ -224,6 +249,7 @@ final class ChatViewModel {
         isLoading = false
         isSummarizing = false
         isApplyingWindow = false
+        streamingResponseText = nil
         // Refresh the session with potentially updated custom instructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)

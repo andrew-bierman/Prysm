@@ -63,6 +63,7 @@ struct AdaptiveNavigationView: View {
             NavigationStack {
                 AssistantView()
             }
+            .environment(chatViewModel)
             .tabItem {
                 Label(TabSelection.assistant.displayName, systemImage: TabSelection.assistant.systemImage)
             }
@@ -117,6 +118,7 @@ struct AdaptiveNavigationView: View {
             NavigationStack {
                 AssistantView()
             }
+            .environment(chatViewModel)
         case .model:
             NavigationStack {
                 ModelView()

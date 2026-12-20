@@ -14,46 +14,35 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabView(selection: $currentPage) {
-                WelcomePageView(
-                    title: AppConfig.welcomeTitle,
-                    subtitle: AppConfig.welcomeSubtitle,
-                    systemImage: "sparkles",
-                    description: "Experience the power of on-device AI with privacy and performance at its core.",
-                    gradient: [.blue, .purple]
-                )
-                .tag(0)
-
-                WelcomePageView(
-                    title: "Smart Conversations",
-                    subtitle: "Chat naturally with advanced AI",
-                    systemImage: "bubble.left.and.bubble.right",
-                    description: "Have meaningful conversations, ask questions, and get intelligent responses instantly.",
-                    gradient: [.purple, .pink]
-                )
-                .tag(1)
-
-                WelcomePageView(
-                    title: "Creative Tools",
-                    subtitle: "Generate content with structure",
-                    systemImage: "wand.and.stars",
-                    description: "Create recipes, stories, emails, and more with our specialized generation tools.",
-                    gradient: [.pink, .orange]
-                )
-                .tag(2)
-
-                WelcomePageView(
-                    title: "Privacy First",
-                    subtitle: "Your data stays on your device",
-                    systemImage: "lock.shield",
-                    description: "All processing happens locally. Your conversations never leave your device.",
-                    gradient: [.green, .blue]
-                )
-                .tag(3)
-            }
 #if os(iOS)
+            TabView(selection: $currentPage) {
+                pagesContent
+            }
             .tabViewStyle(.page)
             .indexViewStyle(.page(backgroundDisplayMode: .always))
+#else
+            Group {
+                switch currentPage {
+                case 0:
+                    page0
+                case 1:
+                    page1
+                case 2:
+                    page2
+                default:
+                    page3
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack(spacing: Spacing.small) {
+                ForEach(0..<4, id: \.self) { index in
+                    Circle()
+                        .fill(index == currentPage ? Color.accentColor : Color.secondary.opacity(0.3))
+                        .frame(width: 8, height: 8)
+                }
+            }
+            .padding(.bottom, Spacing.medium)
 #endif
 
             VStack(spacing: Spacing.medium) {
@@ -68,6 +57,15 @@ struct WelcomeView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+
+                    Button {
+                        hasSeenWelcome = true
+                        isPresented = false
+                    } label: {
+                        Text("Skip")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
                 } else {
                     Button {
                         hasSeenWelcome = true
@@ -79,18 +77,61 @@ struct WelcomeView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                 }
-
-                Button {
-                    hasSeenWelcome = true
-                    isPresented = false
-                } label: {
-                    Text(currentPage < 3 ? "Skip" : "")
-                        .foregroundStyle(.secondary)
-                }
             }
             .padding(.horizontal)
             .padding(.bottom)
         }
+#if os(macOS)
+        .frame(minWidth: 520, minHeight: 560)
+#endif
+    }
+
+    @ViewBuilder
+    private var pagesContent: some View {
+        page0.tag(0)
+        page1.tag(1)
+        page2.tag(2)
+        page3.tag(3)
+    }
+
+    private var page0: some View {
+        WelcomePageView(
+            title: AppConfig.welcomeTitle,
+            subtitle: AppConfig.welcomeSubtitle,
+            systemImage: "sparkles",
+            description: "Experience the power of on-device AI with privacy and performance at its core.",
+            gradient: [.blue, .purple]
+        )
+    }
+
+    private var page1: some View {
+        WelcomePageView(
+            title: "Smart Conversations",
+            subtitle: "Chat naturally with advanced AI",
+            systemImage: "bubble.left.and.bubble.right",
+            description: "Have meaningful conversations, ask questions, and get intelligent responses instantly.",
+            gradient: [.purple, .pink]
+        )
+    }
+
+    private var page2: some View {
+        WelcomePageView(
+            title: "Creative Tools",
+            subtitle: "Generate content with structure",
+            systemImage: "wand.and.stars",
+            description: "Create recipes, stories, emails, and more with our specialized generation tools.",
+            gradient: [.pink, .orange]
+        )
+    }
+
+    private var page3: some View {
+        WelcomePageView(
+            title: "Privacy First",
+            subtitle: "Your data stays on your device",
+            systemImage: "lock.shield",
+            description: "All processing happens locally. Your conversations never leave your device.",
+            gradient: [.green, .blue]
+        )
     }
 }
 

@@ -15,20 +15,20 @@ struct ChatView: View {
     @State private var showInstructionsSheet = false
     @State private var showInstructionsResetAlert = false
     @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
-    @State private var showFeedbackSheet = false
-    @State private var selectedEntryForFeedback: Transcript.Entry?
     @State private var showTokenCount = false
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
     @FocusState private var isTextFieldFocused: Bool
 
+    private let starterPrompts = [
+        "Explain quantum computing in simple terms",
+        "Write a concise 3-step morning routine",
+        "Help me brainstorm weekend project ideas"
+    ]
+
     var body: some View {
         VStack(spacing: 0) {
             messagesView
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    isTextFieldFocused = false
-                }
 
             ChatInputView(
                 messageText: $messageText,
@@ -45,7 +45,9 @@ struct ChatView: View {
                 if showTokenCount {
                     Text("\(viewModel.session.transcript.estimatedTokenCount) tokens")
                         .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel("\(viewModel.session.transcript.estimatedTokenCount) tokens used")
                 }
 
                 Button(action: { showInstructionsSheet = true }) {
@@ -98,10 +100,9 @@ struct ChatView: View {
             Text(viewModel.errorMessage ?? "An unknown error occurred")
         }
         .onAppear {
-            // Auto-focus when chat appears
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                isTextFieldFocused = true
-            }
+#if os(macOS)
+            isTextFieldFocused = true
+#endif
         }
     }
 
@@ -111,9 +112,34 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: Spacing.medium) {
+                    if !viewModel.hasConversationHistory && !viewModel.isLoading && viewModel.streamingResponseText == nil {
+                        emptyStateView
+                    }
+
                     ForEach(viewModel.session.transcript) { entry in
                         TranscriptEntryView(entry: entry)
                             .id(entry.id)
+                    }
+
+                    if viewModel.isLoading,
+                       let streamingText = viewModel.streamingResponseText,
+                       !streamingText.isEmpty,
+                       !lastTranscriptEntryIsResponse {
+                        MessageBubbleView(
+                            message: ChatMessage(content: streamingText, isFromUser: false, timestamp: nil)
+                        )
+                        .id("streaming")
+                    } else if viewModel.isLoading && !viewModel.isSummarizing && !viewModel.isApplyingWindow {
+                        HStack(spacing: Spacing.small) {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                            Text("Thinking...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal)
+                        .id("loading")
                     }
 
                     if viewModel.isSummarizing {
@@ -161,6 +187,18 @@ struct ChatView: View {
                     }
                 }
             }
+            .onChange(of: viewModel.streamingResponseText) { _, newValue in
+                if let newValue, !newValue.isEmpty {
+                    proxy.scrollTo("streaming", anchor: .bottom)
+                }
+            }
+            .onChange(of: viewModel.isLoading) { _, isLoading in
+                if isLoading {
+                    withAnimation(.easeOut(duration: 0.3)) {
+                        proxy.scrollTo("loading", anchor: .bottom)
+                    }
+                }
+            }
             .onChange(of: viewModel.isSummarizing) { _, isSummarizing in
                 if isSummarizing {
                     withAnimation(.easeOut(duration: 0.3)) {
@@ -177,6 +215,69 @@ struct ChatView: View {
             }
         }
         .defaultScrollAnchor(.bottom)
+    }
+
+    private var lastTranscriptEntryIsResponse: Bool {
+        if case .response = viewModel.session.transcript.last {
+            return true
+        }
+        return false
+    }
+
+    private var emptyStateView: some View {
+        VStack(spacing: Spacing.large) {
+            Spacer(minLength: Spacing.xLarge)
+
+            Image(systemName: "sparkles")
+                .font(.system(size: 48))
+                .foregroundStyle(Color.accentColor)
+
+            VStack(spacing: Spacing.xSmall) {
+                Text(AppConfig.appName)
+                    .font(.title2)
+                    .bold()
+
+                Text("Ask anything — all responses run on-device.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            if case .unavailable(let reason) = SystemLanguageModel.default.availability {
+                Text(ChatViewModel.availabilityErrorMessage(for: reason))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+            }
+
+            VStack(spacing: Spacing.small) {
+                ForEach(starterPrompts, id: \.self) { prompt in
+                    Button {
+                        Task {
+                            await viewModel.sendMessage(prompt)
+                        }
+                    } label: {
+                        HStack {
+                            Text(prompt)
+                                .font(.subheadline)
+                                .multilineTextAlignment(.leading)
+                            Spacer()
+                            Image(systemName: "arrow.up.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding()
+                        .background(.regularMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: 480)
+        }
+        .padding(.horizontal)
     }
 }
 
