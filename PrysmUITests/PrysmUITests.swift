@@ -9,6 +9,11 @@ import XCTest
 
 final class PrysmUITests: XCTestCase {
 
+    /// Seconds to wait for a sheet, tab or navigation bar the test just asked for.
+    /// Loaded macOS runners keep the app busy for several seconds after a tap, so a
+    /// 3 second wait fails there even though the UI is correct.
+    private static let slowRunnerTimeout: TimeInterval = 10
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -39,7 +44,7 @@ final class PrysmUITests: XCTestCase {
         continueButton.tap()
 
         let skipButton = app.buttons["Skip"]
-        XCTAssertTrue(skipButton.waitForExistence(timeout: 3), "WelcomeView Skip button should appear")
+        XCTAssertTrue(skipButton.waitForExistence(timeout: Self.slowRunnerTimeout), "WelcomeView Skip button should appear")
         skipButton.tap()
 
         let messageInput = app.textViews["Message input"].exists
@@ -60,7 +65,7 @@ final class PrysmUITests: XCTestCase {
         messageInput.typeText("Hello Prysm")
 
         let sendButton = app.buttons["Send message"]
-        XCTAssertTrue(sendButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(sendButton.waitForExistence(timeout: Self.slowRunnerTimeout))
         sendButton.tap()
 
         // On simulators without Apple Intelligence, Prysm surfaces an actionable Error alert.
@@ -72,15 +77,15 @@ final class PrysmUITests: XCTestCase {
         }
 
         let instructionsButton = app.buttons["Instructions"]
-        XCTAssertTrue(instructionsButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(instructionsButton.waitForExistence(timeout: Self.slowRunnerTimeout))
         instructionsButton.tap()
 
-        XCTAssertTrue(app.navigationBars["Custom Instructions"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Custom Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout))
         let cancelButton = app.buttons["Cancel"]
         XCTAssertTrue(cancelButton.exists)
         cancelButton.tap()
 
-        XCTAssertTrue(messageInput.waitForExistence(timeout: 3))
+        XCTAssertTrue(messageInput.waitForExistence(timeout: Self.slowRunnerTimeout))
     }
 
     @MainActor
@@ -92,24 +97,24 @@ final class PrysmUITests: XCTestCase {
 
         // Assistant -> Examples & Tools
         tabBar.buttons["Assistant"].tap()
-        XCTAssertTrue(app.buttons["Tools"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Tools"].waitForExistence(timeout: Self.slowRunnerTimeout))
         app.buttons["Tools"].tap()
-        XCTAssertTrue(app.staticTexts["Enhance Your Experience"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Enhance Your Experience"].waitForExistence(timeout: Self.slowRunnerTimeout))
         app.buttons["Examples"].tap()
 
         let recipesCard = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Recipe'")).firstMatch
         if recipesCard.waitForExistence(timeout: 3) {
             recipesCard.tap()
             let closeButton = app.buttons["Close"]
-            XCTAssertTrue(closeButton.waitForExistence(timeout: 3))
+            XCTAssertTrue(closeButton.waitForExistence(timeout: Self.slowRunnerTimeout))
             closeButton.tap()
         }
 
         // Model -> Models & Parameters
         tabBar.buttons["Model"].tap()
-        XCTAssertTrue(app.buttons["Parameters"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Parameters"].waitForExistence(timeout: Self.slowRunnerTimeout))
         app.buttons["Parameters"].tap()
-        XCTAssertTrue(app.staticTexts["Creativity"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Creativity"].waitForExistence(timeout: Self.slowRunnerTimeout))
 
         // Settings -> About & Links
         tabBar.buttons["Settings"].tap()
@@ -121,14 +126,14 @@ final class PrysmUITests: XCTestCase {
             settingsList.swipeUp()
             scrollAttempts += 1
         }
-        XCTAssertTrue(aboutButton.waitForExistence(timeout: 3), "About button should be reachable in Settings")
+        XCTAssertTrue(aboutButton.waitForExistence(timeout: Self.slowRunnerTimeout), "About button should be reachable in Settings")
         aboutButton.tap()
 
         let doneButton = app.buttons["Done"]
-        XCTAssertTrue(doneButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(doneButton.waitForExistence(timeout: Self.slowRunnerTimeout))
         doneButton.tap()
 
-        XCTAssertTrue(app.links["Privacy Policy"].waitForExistence(timeout: 3) || app.buttons["Privacy Policy"].exists)
-        XCTAssertTrue(app.links["Support"].waitForExistence(timeout: 3) || app.buttons["Support"].exists)
+        XCTAssertTrue(app.links["Privacy Policy"].waitForExistence(timeout: Self.slowRunnerTimeout) || app.buttons["Privacy Policy"].exists)
+        XCTAssertTrue(app.links["Support"].waitForExistence(timeout: Self.slowRunnerTimeout) || app.buttons["Support"].exists)
     }
 }
