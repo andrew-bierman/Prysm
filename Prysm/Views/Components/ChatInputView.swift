@@ -33,6 +33,7 @@ struct ChatInputView: View {
                         .textFieldStyle(.plain)
                         .lineLimit(1...5)
                         .focused($isTextFieldFocused)
+                        .accessibilityLabel("Message input")
                         .onSubmit {
                             sendMessage()
                         }
@@ -47,10 +48,13 @@ struct ChatInputView: View {
                             .foregroundStyle(messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.accentColor)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Send message")
+                    .help("Send message")
                     .disabled(
                         messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                         chatViewModel.isLoading ||
-                        chatViewModel.isSummarizing
+                        chatViewModel.isSummarizing ||
+                        chatViewModel.isApplyingWindow
                     )
                 }
                 .padding(Spacing.small)
@@ -62,6 +66,10 @@ struct ChatInputView: View {
     }
 
     private func sendMessage() {
+        guard !chatViewModel.isLoading,
+              !chatViewModel.isSummarizing,
+              !chatViewModel.isApplyingWindow else { return }
+
         let trimmedMessage = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedMessage.isEmpty else { return }
 

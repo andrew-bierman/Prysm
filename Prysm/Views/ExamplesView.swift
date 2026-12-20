@@ -114,6 +114,7 @@ struct ExampleCard: View {
             RoundedRectangle(cornerRadius: CornerRadius.large)
                 .stroke(example.accentColor.opacity(0.2), lineWidth: 1)
         )
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -149,7 +150,7 @@ struct ExampleDetailView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .disabled(prompt.isEmpty || viewModel.isLoading)
+                    .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isLoading)
                     .padding(.horizontal)
 
                     // Results section
@@ -187,6 +188,9 @@ struct ExampleDetailView: View {
                 }
             }
         }
+#if os(macOS)
+        .frame(minWidth: 480, minHeight: 520)
+#endif
     }
 
     private var placeholderText: String {
@@ -238,6 +242,7 @@ struct ExampleDetailView: View {
                         .padding()
                 }
             }
+            .textSelection(.enabled)
         }
         .padding()
         .background(.regularMaterial)

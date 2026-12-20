@@ -30,6 +30,24 @@ struct AdaptiveNavigationView: View {
 #endif
         }
         .environment(navigationCoordinator)
+        .background {
+            keyboardShortcutButtons
+        }
+    }
+
+    private var keyboardShortcutButtons: some View {
+        HStack {
+            ForEach(Array(TabSelection.allCases.enumerated()), id: \.element) { index, tab in
+                Button(tab.displayName) {
+                    navigationCoordinator.navigate(to: tab)
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+            }
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var tabBasedNavigation: some View {
@@ -67,9 +85,6 @@ struct AdaptiveNavigationView: View {
             }
             .tag(TabSelection.settings)
         }
-#if os(iOS)
-        .ignoresSafeArea(.keyboard)
-#endif
         .onChange(of: navigationCoordinator.tabSelection) { _, newValue in
             navigationCoordinator.splitViewSelection = newValue
         }

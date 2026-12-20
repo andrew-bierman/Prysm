@@ -7,6 +7,11 @@
 
 import SwiftUI
 import FoundationModels
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 struct MessageBubbleView: View {
     let message: ChatMessage
@@ -22,6 +27,7 @@ struct MessageBubbleView: View {
                 Spacer(minLength: 60)
             }
         }
+        .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
         .padding(.horizontal)
     }
 
@@ -30,7 +36,6 @@ struct MessageBubbleView: View {
             MarkdownTextView(content: String(message.content.characters))
                 .padding(.horizontal, Spacing.medium)
                 .padding(.vertical, Spacing.small)
-                .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
                 .background(
                     message.isFromUser ?
                     Color.accentColor : Color.gray.opacity(0.2)
@@ -39,41 +44,65 @@ struct MessageBubbleView: View {
                     message.isFromUser ? .white : .primary
                 )
                 .clipShape(RoundedRectangle(cornerRadius: CornerRadius.large))
+                .contextMenu {
+                    Button {
+                        copyToPasteboard(String(message.content.characters))
+                    } label: {
+                        Label("Copy", systemImage: "doc.on.doc")
+                    }
+                }
 
-            HStack(spacing: Spacing.small) {
-                Text(message.timestamp, style: .relative)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                if !message.isFromUser, let entryID = message.entryID {
-                    // Feedback buttons for AI responses
-                    HStack(spacing: Spacing.xSmall) {
-                        if let sentiment = viewModel.getFeedback(for: entryID) {
-                            Image(systemName: sentiment == .positive ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
-                                .font(.caption2)
-                                .foregroundStyle(sentiment == .positive ? .green : .red)
-                        } else {
-                            Button {
-                                viewModel.submitFeedback(for: entryID, sentiment: .positive)
-                            } label: {
-                                Image(systemName: "hand.thumbsup")
-                                    .font(.caption2)
-                            }
-                            .buttonStyle(.plain)
+            if message.timestamp != nil || (!message.isFromUser && message.entryID != nil) {
+                HStack(spacing: Spacing.small) {
+                    if let timestamp = message.timestamp {
+                        Text(timestamp, style: .relative)
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
+                    }
 
-                            Button {
-                                viewModel.submitFeedback(for: entryID, sentiment: .negative)
-                            } label: {
-                                Image(systemName: "hand.thumbsdown")
+                    if !message.isFromUser, let entryID = message.entryID {
+                        // Feedback buttons for AI responses
+                        HStack(spacing: Spacing.xSmall) {
+                            if let sentiment = viewModel.getFeedback(for: entryID) {
+                                Image(systemName: sentiment == .positive ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
                                     .font(.caption2)
+                                    .foregroundStyle(sentiment == .positive ? .green : .red)
+                                    .accessibilityLabel(sentiment == .positive ? "Positive feedback submitted" : "Negative feedback submitted")
+                            } else {
+                                Button {
+                                    viewModel.submitFeedback(for: entryID, sentiment: .positive)
+                                } label: {
+                                    Image(systemName: "hand.thumbsup")
+                                        .font(.caption2)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Thumbs up")
+
+                                Button {
+                                    viewModel.submitFeedback(for: entryID, sentiment: .negative)
+                                } label: {
+                                    Image(systemName: "hand.thumbsdown")
+                                        .font(.caption2)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Thumbs down")
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
                         }
                     }
                 }
             }
         }
+        .frame(maxWidth: 680, alignment: message.isFromUser ? .trailing : .leading)
+    }
+
+    private func copyToPasteboard(_ text: String) {
+#if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+#else
+        UIPasteboard.general.string = text
+#endif
     }
 }
