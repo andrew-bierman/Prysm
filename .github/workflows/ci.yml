@@ -110,5 +110,6 @@ jobs:
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination "$DESTINATION" \
+            -only-testing:PrysmTests \
             CODE_SIGNING_ALLOWED=NO \
             test

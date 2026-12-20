@@ -75,7 +75,7 @@ jobs:
           echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
           printf "%s" "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d "[:space:]" | base64 --decode > "$KEY_PATH"
 
-          BUILD_NUM="${INPUT_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}"
+          BUILD_NUM="${INPUT_BUILD_NUMBER:-$((GITHUB_RUN_NUMBER + 10))}"
           if ! [[ "$BUILD_NUM" =~ ^[0-9]+([.][0-9]+){0,2}$ ]]; then
             echo "::error::Expected a numeric CFBundleVersion"
             exit 1
