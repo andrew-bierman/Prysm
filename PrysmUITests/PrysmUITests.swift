@@ -10,32 +10,121 @@ import XCTest
 final class PrysmUITests: XCTestCase {
 
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    private func launchApp(hasSeenWelcome: Bool) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments = ["-hasSeenWelcome", hasSeenWelcome ? "YES" : "NO"]
         app.launch()
-
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
+        dismissUnavailableSheetIfPresent(app)
+        return app
     }
 
     @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+    private func dismissUnavailableSheetIfPresent(_ app: XCUIApplication) {
+        let continueAnyway = app.buttons["Continue Anyway"]
+        if continueAnyway.waitForExistence(timeout: 3) {
+            continueAnyway.tap()
         }
+    }
+
+    @MainActor
+    func testLaunchAndOnboardingFlow() throws {
+        let app = launchApp(hasSeenWelcome: false)
+
+        let continueButton = app.buttons["Continue"]
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 5), "WelcomeView Continue button should appear")
+        continueButton.tap()
+
+        let skipButton = app.buttons["Skip"]
+        XCTAssertTrue(skipButton.waitForExistence(timeout: 3), "WelcomeView Skip button should appear")
+        skipButton.tap()
+
+        let messageInput = app.textViews["Message input"].exists
+            ? app.textViews["Message input"]
+            : app.textFields["Message input"]
+        XCTAssertTrue(messageInput.waitForExistence(timeout: 5), "Chat Message input should be visible after onboarding")
+    }
+
+    @MainActor
+    func testChatSubmitAndInstructionsSheet() throws {
+        let app = launchApp(hasSeenWelcome: true)
+
+        let messageInput = app.textViews["Message input"].exists
+            ? app.textViews["Message input"]
+            : app.textFields["Message input"]
+        XCTAssertTrue(messageInput.waitForExistence(timeout: 5), "Chat Message input should exist")
+        messageInput.tap()
+        messageInput.typeText("Hello Prysm")
+
+        let sendButton = app.buttons["Send message"]
+        XCTAssertTrue(sendButton.waitForExistence(timeout: 3))
+        sendButton.tap()
+
+        // On simulators without Apple Intelligence, Prysm surfaces an actionable Error alert.
+        let errorAlert = app.alerts["Error"]
+        if errorAlert.waitForExistence(timeout: 4) {
+            let okButton = errorAlert.buttons["OK"]
+            XCTAssertTrue(okButton.exists)
+            okButton.tap()
+        }
+
+        let instructionsButton = app.buttons["Instructions"]
+        XCTAssertTrue(instructionsButton.waitForExistence(timeout: 3))
+        instructionsButton.tap()
+
+        XCTAssertTrue(app.navigationBars["Custom Instructions"].waitForExistence(timeout: 3))
+        let cancelButton = app.buttons["Cancel"]
+        XCTAssertTrue(cancelButton.exists)
+        cancelButton.tap()
+
+        XCTAssertTrue(messageInput.waitForExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testTabNavigationAssistantModelAndSettings() throws {
+        let app = launchApp(hasSeenWelcome: true)
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5), "Tab bar should exist on iPhone")
+
+        // Assistant -> Examples & Tools
+        tabBar.buttons["Assistant"].tap()
+        XCTAssertTrue(app.buttons["Tools"].waitForExistence(timeout: 3))
+        app.buttons["Tools"].tap()
+        XCTAssertTrue(app.staticTexts["Enhance Your Experience"].waitForExistence(timeout: 3))
+        app.buttons["Examples"].tap()
+
+        let recipesCard = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Recipe'")).firstMatch
+        if recipesCard.waitForExistence(timeout: 3) {
+            recipesCard.tap()
+            let closeButton = app.buttons["Close"]
+            XCTAssertTrue(closeButton.waitForExistence(timeout: 3))
+            closeButton.tap()
+        }
+
+        // Model -> Models & Parameters
+        tabBar.buttons["Model"].tap()
+        XCTAssertTrue(app.buttons["Parameters"].waitForExistence(timeout: 3))
+        app.buttons["Parameters"].tap()
+        XCTAssertTrue(app.staticTexts["Creativity"].waitForExistence(timeout: 3))
+
+        // Settings -> About & Links
+        tabBar.buttons["Settings"].tap()
+        let aboutButton = app.buttons["About Prysm AI"]
+        if !aboutButton.waitForExistence(timeout: 2) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(aboutButton.waitForExistence(timeout: 3))
+        aboutButton.tap()
+
+        let doneButton = app.buttons["Done"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 3))
+        doneButton.tap()
+
+        XCTAssertTrue(app.links["Privacy Policy"].waitForExistence(timeout: 3) || app.buttons["Privacy Policy"].exists)
+        XCTAssertTrue(app.links["Support"].waitForExistence(timeout: 3) || app.buttons["Support"].exists)
     }
 }
