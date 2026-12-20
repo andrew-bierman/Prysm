@@ -270,4 +270,35 @@ struct ChatViewModelTests {
         #expect(!viewModel.hasConversationHistory)
         #expect(viewModel.applyInstructionsIfEmpty())
     }
+
+    @Test("Update instructions resets loading, summarizing, and windowing flags")
+    func testUpdateInstructionsResetsFlags() async {
+        let viewModel = ChatViewModel()
+
+        viewModel.isLoading = true
+        viewModel.isSummarizing = true
+        viewModel.isApplyingWindow = true
+
+        viewModel.updateInstructions("Updated instructions")
+
+        #expect(viewModel.baseInstructions == "Updated instructions")
+        #expect(!viewModel.isLoading)
+        #expect(!viewModel.isSummarizing)
+        #expect(!viewModel.isApplyingWindow)
+    }
+
+    @Test("Refresh session resets loading, summarizing, and windowing flags")
+    func testRefreshSessionResetsFlags() async {
+        let viewModel = ChatViewModel()
+
+        viewModel.isLoading = true
+        viewModel.isSummarizing = true
+        viewModel.isApplyingWindow = true
+
+        viewModel.refreshSession()
+
+        #expect(!viewModel.isLoading)
+        #expect(!viewModel.isSummarizing)
+        #expect(!viewModel.isApplyingWindow)
+    }
 }
