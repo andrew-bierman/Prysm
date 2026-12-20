@@ -113,11 +113,15 @@ final class PrysmUITests: XCTestCase {
 
         // Settings -> About & Links
         tabBar.buttons["Settings"].tap()
+        // The About section sits below the fold on iPhone; scroll the settings list until it loads.
         let aboutButton = app.buttons["About Prysm AI"]
-        if !aboutButton.waitForExistence(timeout: 2) {
-            app.swipeUp()
+        let settingsList = app.collectionViews.firstMatch
+        var scrollAttempts = 0
+        while !aboutButton.waitForExistence(timeout: 1) && scrollAttempts < 5 {
+            settingsList.swipeUp()
+            scrollAttempts += 1
         }
-        XCTAssertTrue(aboutButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(aboutButton.waitForExistence(timeout: 3), "About button should be reachable in Settings")
         aboutButton.tap()
 
         let doneButton = app.buttons["Done"]
