@@ -66,6 +66,9 @@ struct InstructionsSheet: View {
                 isTextFieldFocused = true
             }
         }
+#if os(macOS)
+        .frame(minWidth: 480, minHeight: 520)
+#endif
     }
 
     private var headerSection: some View {
