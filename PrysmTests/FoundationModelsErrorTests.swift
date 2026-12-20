@@ -34,36 +34,38 @@ struct FoundationModelsErrorTests {
         let context = LanguageModelSession.GenerationError.Context(debugDescription: "detail")
 
         let exceeded = FoundationModelsErrorHandler.handleGenerationError(.exceededContextWindowSize(context))
-        #expect(exceeded.contains("too long"))
+        #expect(exceeded == "This conversation is too long for the model. Start a new chat or shorten the conversation.")
 
         let unavailable = FoundationModelsErrorHandler.handleGenerationError(.assetsUnavailable(context))
         #expect(unavailable == FoundationModelsErrorHandler.modelNotReadyMessage)
 
         let guardrail = FoundationModelsErrorHandler.handleGenerationError(.guardrailViolation(context))
-        #expect(guardrail.contains("safety guardrails"))
+        #expect(guardrail == "The model's built-in safety guardrails prevented this response. Try rephrasing your request or disable base system instructions in Settings.")
 
         let decoding = FoundationModelsErrorHandler.handleGenerationError(.decodingFailure(context))
-        #expect(decoding.contains("couldn't be read"))
+        #expect(decoding == "The model's response couldn't be read. Please try again.")
 
         let guide = FoundationModelsErrorHandler.handleGenerationError(.unsupportedGuide(context))
-        #expect(guide.contains("doesn't support"))
+        #expect(guide == "This request uses a feature the model doesn't support.")
 
         let locale = FoundationModelsErrorHandler.handleGenerationError(.unsupportedLanguageOrLocale(context))
-        #expect(locale.contains("language"))
+        #expect(locale == "The model doesn't support this language yet. Try again in a supported language.")
 
         let rateLimited = FoundationModelsErrorHandler.handleGenerationError(.rateLimited(context))
-        #expect(rateLimited.contains("Too many requests"))
+        #expect(rateLimited == "Too many requests right now. Please wait a moment and try again.")
 
         let concurrent = FoundationModelsErrorHandler.handleGenerationError(.concurrentRequests(context))
-        #expect(concurrent.contains("previous request"))
+        #expect(concurrent == "The model is still answering a previous request. Please wait and try again.")
 
         let refusal = FoundationModelsErrorHandler.handleGenerationError(
             .refusal(LanguageModelSession.GenerationError.Refusal(transcriptEntries: []), context)
         )
-        #expect(refusal.contains("declined to respond"))
+        #expect(refusal == "The model declined to respond to this request. Try rephrasing or adjusting the system instructions in Settings.")
 
         for message in [exceeded, unavailable, guardrail, decoding, guide, locale, rateLimited, concurrent, refusal] {
-            #expect(!message.contains("detail"))
+            #expect(!message.contains("Domain="))
+            #expect(!message.contains("Code="))
+            #expect(!message.contains("UserInfo"))
         }
     }
 
@@ -77,6 +79,8 @@ struct FoundationModelsErrorTests {
         let assetMessage = FoundationModelsErrorHandler.userMessage(for: outer)
         #expect(assetMessage == FoundationModelsErrorHandler.modelNotReadyMessage)
         #expect(!assetMessage.contains("Domain="))
+        #expect(!assetMessage.contains("Code="))
+        #expect(!assetMessage.contains("UserInfo"))
 
         let unknown = FoundationModelsErrorHandler.userMessage(for: NSError(domain: "Other", code: 7))
         #expect(unknown == FoundationModelsErrorHandler.genericMessage)
@@ -90,5 +94,43 @@ struct FoundationModelsErrorTests {
         )
         let message = FoundationModelsErrorHandler.handleToolCallError(error)
         #expect(message == "The tool 'mock_tool' couldn't complete. Please try again.")
+    }
+
+    @Test("Nested NSUnderlyingErrorKey chain is detected")
+    func testSingleUnderlyingChain() {
+        let inner = NSError(domain: "ModelManagerServices.ModelManagerError", code: 1026)
+        let mid = NSError(domain: "Other.Mid", code: 2, userInfo: [NSUnderlyingErrorKey: inner])
+        let outer = NSError(domain: "Other.Outer", code: 3, userInfo: [NSUnderlyingErrorKey: mid])
+        #expect(FoundationModelsErrorHandler.isModelAssetFailure(outer))
+        #expect(FoundationModelsErrorHandler.userMessage(for: outer) == FoundationModelsErrorHandler.modelNotReadyMessage)
+    }
+
+    @Test("Deep underlying chain stops at the depth cap")
+    func testDepthCap() {
+        let cap = FoundationModelsErrorHandler.maxUnderlyingErrorDepth
+        func chain(extraLevels: Int) -> NSError {
+            var error = NSError(domain: "ModelManagerServices.ModelManagerError", code: 1)
+            for i in 0..<extraLevels {
+                error = NSError(domain: "Other.Level\(i)", code: i, userInfo: [NSUnderlyingErrorKey: error])
+            }
+            return error
+        }
+        // Asset error exactly at the cap is found; one level deeper is not.
+        #expect(FoundationModelsErrorHandler.isModelAssetFailure(chain(extraLevels: cap)))
+        #expect(!FoundationModelsErrorHandler.isModelAssetFailure(chain(extraLevels: cap + 1)))
+        #expect(!FoundationModelsErrorHandler.isModelAssetFailure(chain(extraLevels: 5_000)))
+        #expect(FoundationModelsErrorHandler.userMessage(for: chain(extraLevels: 5_000)) == FoundationModelsErrorHandler.genericMessage)
+    }
+
+    @Test("Bridged GenerationError-domain errors are not reported as model-not-ready")
+    func testBridgedGenerationErrorNotModelNotReady() {
+        let domain = "FoundationModels.LanguageModelSession.GenerationError"
+        let plain = NSError(domain: domain, code: 2)
+        let nested = NSError(domain: "Other", code: 1, userInfo: [NSUnderlyingErrorKey: plain])
+        let model = NSError(domain: "FoundationModels.SystemLanguageModel", code: 3)
+        for error in [plain, nested, model] {
+            #expect(!FoundationModelsErrorHandler.isModelAssetFailure(error))
+            #expect(FoundationModelsErrorHandler.userMessage(for: error) == FoundationModelsErrorHandler.genericMessage)
+        }
     }
 }
