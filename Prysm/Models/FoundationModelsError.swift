@@ -38,8 +38,6 @@ struct FoundationModelsErrorHandler: Sendable {
     static let genericMessage = "Something went wrong while generating a response. Please try again."
     static let modelNotReadyMessage = "The on-device model isn't ready yet. Make sure Apple Intelligence is enabled and finished downloading in Settings, then try again."
 
-    /// Single entry point for turning any error into a short, user-facing message.
-    /// Only the error type, domain and code are logged publicly; the full error is private and never shown.
     static func userMessage(for error: Error) -> String {
         let nsError = error as NSError
         logger.error("Generation failed: \(String(describing: type(of: error)), privacy: .public) domain=\(nsError.domain, privacy: .public) code=\(nsError.code, privacy: .public)")
@@ -57,22 +55,14 @@ struct FoundationModelsErrorHandler: Sendable {
         return genericMessage
     }
 
-    /// Maximum depth when walking nested underlying errors.
     static let maxUnderlyingErrorDepth = 8
 
-    /// Detects bridged NSErrors from the model asset stack (ModelManagerServices,
-    /// SensitiveContentAnalysisML) that don't cast to the Swift type, e.g. when the
-    /// on-device model or its safety assets are missing. Bridged GenerationError or
-    /// SystemLanguageModel domains are deliberately not matched: they also carry
-    /// guardrail, rate-limit and context-window failures.
     static func isModelAssetFailure(_ error: Error) -> Bool {
         let markers = ["ModelManager", "SensitiveContentAnalysis"]
         func matches(_ ns: NSError, depth: Int) -> Bool {
             if markers.contains(where: { ns.domain.contains($0) }) { return true }
             guard depth < maxUnderlyingErrorDepth else { return false }
-            let nested = (ns.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError]) ?? []
-            let single = (ns.userInfo[NSUnderlyingErrorKey] as? NSError).map { [$0] } ?? []
-            return (nested + single).contains(where: { matches($0, depth: depth + 1) })
+            return ns.underlyingErrors.contains(where: { matches($0 as NSError, depth: depth + 1) })
         }
         return matches(error as NSError, depth: 0)
     }
