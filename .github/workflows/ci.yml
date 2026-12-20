@@ -54,6 +54,7 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM="" \
+            -only-testing:PrysmTests \
             test
 
   ios:
@@ -106,11 +107,17 @@ jobs:
             DESTINATION="platform=iOS Simulator,name=iPhone 17"
           fi
           echo "Using destination: $DESTINATION"
+          if [ -n "$SIM_UDID" ]; then
+            # Warm the simulator so tests do not start on a cold device.
+            xcrun simctl boot "$SIM_UDID" || true
+            xcrun simctl bootstatus "$SIM_UDID" -b
+          fi
           xcodebuild \
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination "$DESTINATION" \
             -only-testing:PrysmTests \
+            -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO \
             test
 
@@ -155,10 +162,25 @@ jobs:
             DESTINATION="platform=iOS Simulator,name=iPhone 17"
           fi
           echo "Using destination: $DESTINATION"
+          if [ -n "$SIM_UDID" ]; then
+            # Warm the simulator so tests do not start on a cold device.
+            xcrun simctl boot "$SIM_UDID" || true
+            xcrun simctl bootstatus "$SIM_UDID" -b
+          fi
           xcodebuild \
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination "$DESTINATION" \
             -only-testing:PrysmUITests \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
             test
+
+      - name: Upload UI test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrysmUITests-xcresult
+          path: ${{ runner.temp }}/PrysmUITests.xcresult
+          retention-days: 7
