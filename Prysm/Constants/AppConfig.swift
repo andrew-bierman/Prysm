@@ -110,11 +110,11 @@ enum AppConfig {
 
     /// What's New text for updates
     static let whatsNew = """
-    Version 1.0.1
-    • Updated age rating to 17+ (18+ on OS 26+) per App Store Review guidelines
-    • Cross-platform Markdown rendering with fenced code blocks
-    • Custom instructions preservation and streaming session guards
-    • On-device privacy manifest and export compliance updates
+    Version 1.0.2
+    • Responses now stream live as they are generated
+    • Clear guidance when Apple Intelligence is unavailable on your device
+    • New empty-chat state and loading indicator
+    • Custom instructions now apply to chat conversations
     """
 
     /// App category
