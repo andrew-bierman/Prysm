@@ -34,33 +34,52 @@ struct FoundationModelsErrorTests {
         let context = LanguageModelSession.GenerationError.Context(debugDescription: "detail")
 
         let exceeded = FoundationModelsErrorHandler.handleGenerationError(.exceededContextWindowSize(context))
-        #expect(exceeded == "Context window exceeded: detail")
+        #expect(exceeded.contains("too long"))
 
         let unavailable = FoundationModelsErrorHandler.handleGenerationError(.assetsUnavailable(context))
-        #expect(unavailable == "Model assets unavailable: detail")
+        #expect(unavailable == FoundationModelsErrorHandler.modelNotReadyMessage)
 
         let guardrail = FoundationModelsErrorHandler.handleGenerationError(.guardrailViolation(context))
         #expect(guardrail.contains("safety guardrails"))
 
         let decoding = FoundationModelsErrorHandler.handleGenerationError(.decodingFailure(context))
-        #expect(decoding == "Failed to decode response: detail")
+        #expect(decoding.contains("couldn't be read"))
 
         let guide = FoundationModelsErrorHandler.handleGenerationError(.unsupportedGuide(context))
-        #expect(guide == "Unsupported generation guide: detail")
+        #expect(guide.contains("doesn't support"))
 
         let locale = FoundationModelsErrorHandler.handleGenerationError(.unsupportedLanguageOrLocale(context))
-        #expect(locale == "Unsupported language/locale: detail")
+        #expect(locale.contains("language"))
 
         let rateLimited = FoundationModelsErrorHandler.handleGenerationError(.rateLimited(context))
-        #expect(rateLimited == "Rate limited: detail")
+        #expect(rateLimited.contains("Too many requests"))
 
         let concurrent = FoundationModelsErrorHandler.handleGenerationError(.concurrentRequests(context))
-        #expect(concurrent == "Too many concurrent requests: detail")
+        #expect(concurrent.contains("previous request"))
 
         let refusal = FoundationModelsErrorHandler.handleGenerationError(
             .refusal(LanguageModelSession.GenerationError.Refusal(transcriptEntries: []), context)
         )
         #expect(refusal.contains("declined to respond"))
+
+        for message in [exceeded, unavailable, guardrail, decoding, guide, locale, rateLimited, concurrent, refusal] {
+            #expect(!message.contains("detail"))
+        }
+    }
+
+    @Test("userMessage never leaks raw NSError dumps")
+    func testUserMessageHidesRawErrors() {
+        let inner = NSError(domain: "ModelManagerServices.ModelManagerError", code: 1026)
+        let mid = NSError(domain: "com.apple.SensitiveContentAnalysisML", code: 15,
+                          userInfo: [NSMultipleUnderlyingErrorsKey: [inner]])
+        let outer = NSError(domain: "FoundationModels.LanguageModelSession.GenerationError", code: -1,
+                            userInfo: [NSMultipleUnderlyingErrorsKey: [mid]])
+        let assetMessage = FoundationModelsErrorHandler.userMessage(for: outer)
+        #expect(assetMessage == FoundationModelsErrorHandler.modelNotReadyMessage)
+        #expect(!assetMessage.contains("Domain="))
+
+        let unknown = FoundationModelsErrorHandler.userMessage(for: NSError(domain: "Other", code: 7))
+        #expect(unknown == FoundationModelsErrorHandler.genericMessage)
     }
 
     @Test("FoundationModelsErrorHandler formats ToolCallError")
@@ -70,6 +89,6 @@ struct FoundationModelsErrorTests {
             underlyingError: FoundationModelsError.toolCallFailed("boom")
         )
         let message = FoundationModelsErrorHandler.handleToolCallError(error)
-        #expect(message == "Tool 'mock_tool' failed: Tool call failed: boom")
+        #expect(message == "The tool 'mock_tool' couldn't complete. Please try again.")
     }
 }

@@ -7,6 +7,7 @@
 
 import Foundation
 import FoundationModels
+import os
 
 nonisolated enum FoundationModelsError: LocalizedError, Sendable {
     case sessionCreationFailed
@@ -32,32 +33,67 @@ nonisolated enum FoundationModelsError: LocalizedError, Sendable {
 }
 
 struct FoundationModelsErrorHandler: Sendable {
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "FoundationModels")
+
+    static let genericMessage = "Something went wrong while generating a response. Please try again."
+    static let modelNotReadyMessage = "The on-device model isn't ready yet. Make sure Apple Intelligence is enabled and finished downloading in Settings, then try again."
+
+    /// Single entry point for turning any error into a short, user-facing message.
+    /// The full error is logged, never shown.
+    static func userMessage(for error: Error) -> String {
+        logger.error("Generation failed: \(String(reflecting: error), privacy: .public)")
+        if let generationError = error as? LanguageModelSession.GenerationError {
+            return handleGenerationError(generationError)
+        } else if let toolCallError = error as? LanguageModelSession.ToolCallError {
+            return handleToolCallError(toolCallError)
+        } else if let customError = error as? FoundationModelsError {
+            return customError.localizedDescription
+        } else if isModelAssetFailure(error) {
+            return modelNotReadyMessage
+        }
+        return genericMessage
+    }
+
+    /// Detects bridged NSErrors from the model stack (ModelManagerServices,
+    /// SensitiveContentAnalysisML, GenerationError) that don't cast to the Swift type,
+    /// e.g. when the on-device model or its safety assets are missing.
+    static func isModelAssetFailure(_ error: Error) -> Bool {
+        let markers = ["ModelManager", "SensitiveContentAnalysis", "GenerationError", "SystemLanguageModel"]
+        func matches(_ ns: NSError) -> Bool {
+            if markers.contains(where: { ns.domain.contains($0) }) { return true }
+            let nested = (ns.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError]) ?? []
+            let single = (ns.userInfo[NSUnderlyingErrorKey] as? NSError).map { [$0] } ?? []
+            return (nested + single).contains(where: matches)
+        }
+        return matches(error as NSError)
+    }
+
     static func handleGenerationError(_ error: LanguageModelSession.GenerationError) -> String {
         switch error {
-        case .exceededContextWindowSize(let context):
-            return "Context window exceeded: \(context.debugDescription)"
-        case .assetsUnavailable(let context):
-            return "Model assets unavailable: \(context.debugDescription)"
+        case .exceededContextWindowSize:
+            return "This conversation is too long for the model. Start a new chat or enable auto-summarize."
+        case .assetsUnavailable:
+            return modelNotReadyMessage
         case .guardrailViolation:
             return "The model's built-in safety guardrails prevented this response. Try rephrasing your request or disable base system instructions in Settings."
-        case .decodingFailure(let context):
-            return "Failed to decode response: \(context.debugDescription)"
-        case .unsupportedGuide(let context):
-            return "Unsupported generation guide: \(context.debugDescription)"
-        case .unsupportedLanguageOrLocale(let context):
-            return "Unsupported language/locale: \(context.debugDescription)"
-        case .rateLimited(let context):
-            return "Rate limited: \(context.debugDescription)"
-        case .concurrentRequests(let context):
-            return "Too many concurrent requests: \(context.debugDescription)"
+        case .decodingFailure:
+            return "The model's response couldn't be read. Please try again."
+        case .unsupportedGuide:
+            return "This request uses a feature the model doesn't support."
+        case .unsupportedLanguageOrLocale:
+            return "The model doesn't support this language yet. Try again in a supported language."
+        case .rateLimited:
+            return "Too many requests right now. Please wait a moment and try again."
+        case .concurrentRequests:
+            return "The model is still answering a previous request. Please wait and try again."
         case .refusal:
             return "The model declined to respond to this request. Try rephrasing or adjusting the system instructions in Settings."
         @unknown default:
-            return "Unknown generation error"
+            return genericMessage
         }
     }
 
     static func handleToolCallError(_ error: LanguageModelSession.ToolCallError) -> String {
-        return "Tool '\(error.tool.name)' failed: \(error.underlyingError.localizedDescription)"
+        return "The tool '\(error.tool.name)' couldn't complete. Please try again."
     }
 }
