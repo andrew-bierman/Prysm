@@ -214,23 +214,25 @@ struct ExampleDetailView: View {
                 .padding(.horizontal)
 
             // Display based on type
-            if let recipe = viewModel.generatedRecipe {
-                RecipeResultView(recipe: recipe)
-            } else if let book = viewModel.generatedBook {
-                BookResultView(book: book)
-            } else if let itinerary = viewModel.generatedItinerary {
-                TravelResultView(itinerary: itinerary)
-            } else if let story = viewModel.generatedStory {
-                StoryResultView(story: story)
-            } else if let business = viewModel.generatedBusiness {
-                BusinessResultView(business: business)
-            } else if let email = viewModel.generatedEmail {
-                EmailResultView(email: email)
-            } else if let review = viewModel.generatedReview {
-                ReviewResultView(review: review)
-            } else if let text = viewModel.lastGeneratedContent as? String {
-                Text(text)
-                    .padding()
+            Group {
+                if let recipe = viewModel.generatedRecipe {
+                    RecipeResultView(recipe: recipe)
+                } else if let book = viewModel.generatedBook {
+                    BookResultView(book: book)
+                } else if let itinerary = viewModel.generatedItinerary {
+                    TravelResultView(itinerary: itinerary)
+                } else if let story = viewModel.generatedStory {
+                    StoryResultView(story: story)
+                } else if let business = viewModel.generatedBusiness {
+                    BusinessResultView(business: business)
+                } else if let email = viewModel.generatedEmail {
+                    EmailResultView(email: email)
+                } else if let review = viewModel.generatedReview {
+                    ReviewResultView(review: review)
+                } else if let text = viewModel.lastGeneratedContent as? String {
+                    Text(text)
+                        .padding()
+                }
             }
             .textSelection(.enabled)
         }
