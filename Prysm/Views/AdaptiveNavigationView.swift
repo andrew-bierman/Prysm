@@ -154,7 +154,8 @@ struct AdaptiveNavigationView: View {
 private extension View {
     @ViewBuilder
     func adaptableSidebarTabBarPlacement() -> some View {
-#if os(iOS)
+        // Swift 6.3 (Xcode 26.6) has no defaultTabBarPlacement. `#available` still type-checks the call.
+#if os(iOS) && compiler(>=6.4)
         if #available(iOS 27.0, *) {
             self.defaultTabBarPlacement(.sidebar)
         } else {
