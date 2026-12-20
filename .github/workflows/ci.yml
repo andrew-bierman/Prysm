@@ -60,7 +60,7 @@ jobs:
   ios:
     name: Build & Test (iOS Simulator)
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -111,8 +111,8 @@ jobs:
           # Warm the simulator so tests do not start on a cold device.
           # Bound the wait (macOS runners have no `timeout`) so a hung boot fails fast.
           xcrun simctl boot "$SIM_UDID" || true
-          if ! perl -e 'alarm 300; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
-            echo "::error::Simulator $SIM_UDID failed to boot within 300s"
+          if ! perl -e 'alarm 900; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
+            echo "::error::Simulator $SIM_UDID failed to boot within 900s"
             exit 1
           fi
           xcodebuild \
@@ -169,8 +169,8 @@ jobs:
           # Warm the simulator so tests do not start on a cold device.
           # Bound the wait (macOS runners have no `timeout`) so a hung boot fails fast.
           xcrun simctl boot "$SIM_UDID" || true
-          if ! perl -e 'alarm 300; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
-            echo "::error::Simulator $SIM_UDID failed to boot within 300s"
+          if ! perl -e 'alarm 900; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
+            echo "::error::Simulator $SIM_UDID failed to boot within 900s"
             exit 1
           fi
           xcodebuild \
