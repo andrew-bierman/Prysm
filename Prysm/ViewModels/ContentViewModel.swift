@@ -141,14 +141,6 @@ final class ContentViewModel {
     }
 
     private func handleFoundationModelsError(_ error: Error) -> String {
-        if let generationError = error as? LanguageModelSession.GenerationError {
-            return FoundationModelsErrorHandler.handleGenerationError(generationError)
-        } else if let toolCallError = error as? LanguageModelSession.ToolCallError {
-            return FoundationModelsErrorHandler.handleToolCallError(toolCallError)
-        } else if let customError = error as? FoundationModelsError {
-            return customError.localizedDescription
-        } else {
-            return error.localizedDescription
-        }
+        FoundationModelsErrorHandler.userMessage(for: error)
     }
 }
