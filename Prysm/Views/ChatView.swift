@@ -66,7 +66,7 @@ struct ChatView: View {
                     } label: {
                         Label("Clear Chat", systemImage: "trash")
                     }
-                    .disabled(viewModel.session.transcript.isEmpty || viewModel.isLoading || viewModel.isSummarizing || viewModel.isApplyingWindow)
+                    .disabled(viewModel.displayedEntries.isEmpty || viewModel.isLoading || viewModel.isSummarizing || viewModel.isApplyingWindow)
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }
@@ -111,7 +111,7 @@ struct ChatView: View {
                         emptyStateView
                     }
 
-                    ForEach(viewModel.session.transcript) { entry in
+                    ForEach(viewModel.displayedEntries) { entry in
                         TranscriptEntryView(entry: entry)
                             .id(entry.id)
                     }
@@ -175,8 +175,8 @@ struct ChatView: View {
             .scrollDismissesKeyboard(.interactively)
 #endif
             .scrollPosition(id: $scrollID, anchor: .bottom)
-            .onChange(of: viewModel.session.transcript.count) { _, _ in
-                if let lastEntry = viewModel.session.transcript.last {
+            .onChange(of: viewModel.displayedEntries.count) { _, _ in
+                if let lastEntry = viewModel.displayedEntries.last {
                     withAnimation(.easeOut(duration: 0.3)) {
                         proxy.scrollTo(lastEntry.id, anchor: .bottom)
                     }
@@ -213,7 +213,7 @@ struct ChatView: View {
     }
 
     private var lastTranscriptEntryIsResponse: Bool {
-        if case .response = viewModel.session.transcript.last {
+        if case .response = viewModel.displayedEntries.last {
             return true
         }
         return false
