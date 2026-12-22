@@ -9,42 +9,85 @@ import SwiftUI
 import FoundationModels
 
 struct LanguagesView: View {
+    let availability: () -> SystemLanguageModel.Availability
     @AppStorage("selectedLanguageModel") private var selectedModel = "default"
+    @State private var state: ModelsTabState?
     @State private var availableModels: [LanguageModelInfo] = []
-    @State private var isCheckingModels = false
+
+    init(availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }) {
+        self.availability = availability
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.large) {
                 headerView
 
-                if isCheckingModels {
+                if let state {
+                    switch state {
+                    case .available:
+                        if availableModels.isEmpty {
+                            emptyStateView
+                        } else {
+                            modelsList
+                        }
+                    case .unavailable(let reason):
+                        unavailableView(for: reason)
+                    }
+                } else {
                     ProgressView("Checking available models...")
                         .frame(maxWidth: .infinity)
                         .padding()
-                } else if availableModels.isEmpty {
-                    emptyStateView
-                } else {
-                    modelsList
                 }
             }
             .padding()
         }
         .task {
-            await checkAvailableModels()
+            refreshAvailability()
+        }
+        .onAppear {
+            refreshAvailability()
         }
     }
 
     private var headerView: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            Text("Choose Your AI Model")
+            Text(availableModels.count > 1 ? "Choose Your AI Model" : "Your AI Model")
                 .font(.title2)
                 .bold()
 
-            Text("Select the language model that best fits your needs")
+            Text(availableModels.count > 1 ? "Select the language model that best fits your needs" : "Prysm uses Apple's privacy-focused on-device language model")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func unavailableView(for reason: ModelUnavailabilityReason) -> some View {
+        ContentUnavailableView {
+            Label("Apple Intelligence Not Available", systemImage: "sparkles.slash")
+        } description: {
+            Text(reason.descriptionText)
+                .multilineTextAlignment(.center)
+        } actions: {
+            if reason.showsOpenSettings {
+                Button("Open Settings") {
+                    openSettings()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func openSettings() {
+#if os(iOS) || os(visionOS)
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+#else
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.siri") {
+            NSWorkspace.shared.open(url)
+        }
+#endif
     }
 
     private var emptyStateView: some View {
@@ -79,41 +122,102 @@ struct LanguagesView: View {
         }
     }
 
-    private func checkAvailableModels() async {
-        isCheckingModels = true
+    private func refreshAvailability() {
+        let newState = ModelsTabState(availability: availability())
+        state = newState
+        availableModels = newState.models
+    }
+}
 
-        // Simulate checking for available models
-        // In a real app, this would query the FoundationModels framework
-        await MainActor.run {
-            var models = [
-                LanguageModelInfo(
-                    id: "default",
-                    name: "On-Device Model",
-                    description: "Apple's privacy-focused language model",
-                    capabilities: ["Fast responses", "Privacy-focused", "Offline capable"],
-                    icon: "cpu",
-                    accentColor: .blue
-                )
-            ]
+/// Reason the on-device model is unavailable, including a fallback for reasons introduced in future OS versions.
+enum ModelUnavailabilityReason: Equatable, Sendable {
+    case deviceNotEligible
+    case appleIntelligenceNotEnabled
+    case modelNotReady
+    case unknown
 
-            // Only show pro model if pro features are enabled
-            if AppConfig.showProFeatures {
-                models.append(
-                    LanguageModelInfo(
-                        id: "cloudPro",
-                        name: "Cloud Pro Model",
-                        description: "Advanced cloud-based model for complex tasks",
-                        capabilities: ["Internet access", "Latest information", "Extended context"],
-                        icon: "cloud.fill",
-                        accentColor: .purple,
-                        isPro: true
-                    )
-                )
-            }
-
-            availableModels = models
-            isCheckingModels = false
+    init(_ reason: SystemLanguageModel.Availability.UnavailableReason) {
+        switch reason {
+        case .deviceNotEligible:
+            self = .deviceNotEligible
+        case .appleIntelligenceNotEnabled:
+            self = .appleIntelligenceNotEnabled
+        case .modelNotReady:
+            self = .modelNotReady
+        @unknown default:
+            self = .unknown
         }
+    }
+
+    /// Matches the guidance shown by `ModelUnavailableView`.
+    var descriptionText: String {
+        switch self {
+        case .deviceNotEligible:
+            return "This device is not eligible for Apple Intelligence. Foundation Models Framework requires an iPhone 15 Pro or later, iPad with A17 Pro or M1 and newer, Apple Vision Pro, or a Mac with Apple silicon."
+        case .appleIntelligenceNotEnabled:
+            return "Apple Intelligence is not enabled. Please enable Apple Intelligence in Settings to use Foundation Models Framework."
+        case .modelNotReady:
+            return "Apple Intelligence models are still downloading. Please wait for the download to complete and try again."
+        case .unknown:
+            return "Apple Intelligence is currently unavailable. Please try again later."
+        }
+    }
+
+    var showsOpenSettings: Bool {
+        self == .appleIntelligenceNotEnabled
+    }
+}
+
+/// State of the Models tab derived from the framework's reported availability.
+enum ModelsTabState: Equatable, Sendable {
+    case available
+    case unavailable(ModelUnavailabilityReason)
+
+    init(availability: SystemLanguageModel.Availability) {
+        switch availability {
+        case .available:
+            self = .available
+        case .unavailable(let reason):
+            self = .unavailable(ModelUnavailabilityReason(reason))
+        }
+    }
+
+    var unavailableReason: ModelUnavailabilityReason? {
+        guard case .unavailable(let reason) = self else { return nil }
+        return reason
+    }
+
+    /// Models offered on this device. Empty when the system model is unavailable.
+    var models: [LanguageModelInfo] {
+        guard case .available = self else { return [] }
+
+        var models = [
+            LanguageModelInfo(
+                id: "default",
+                name: "On-Device Model",
+                description: "Apple's privacy-focused language model",
+                capabilities: ["Fast responses", "Privacy-focused", "Offline capable"],
+                icon: "cpu",
+                accentColor: .blue
+            )
+        ]
+
+        // Only show pro model if pro features are enabled
+        if AppConfig.showProFeatures {
+            models.append(
+                LanguageModelInfo(
+                    id: "cloudPro",
+                    name: "Cloud Pro Model",
+                    description: "Advanced cloud-based model for complex tasks",
+                    capabilities: ["Internet access", "Latest information", "Extended context"],
+                    icon: "cloud.fill",
+                    accentColor: .purple,
+                    isPro: true
+                )
+            )
+        }
+
+        return models
     }
 }
 
