@@ -7,6 +7,7 @@
 
 import Testing
 import Foundation
+import FoundationModels
 @testable import Prysm
 
 @MainActor
@@ -91,6 +92,34 @@ struct SettingsResetTests {
             // Onboarding flag and unrelated keys are untouched
             #expect(defaults.bool(forKey: "hasSeenWelcome") == true)
             #expect(defaults.string(forKey: "unrelatedSetting") == "keep-me")
+        }
+    }
+
+    @Test("Reset leaves instruction settings at defaults so a non-empty chat confirms before applying")
+    func testInstructionChangePolicyAfterReset() {
+        withIsolatedDefaults { defaults in
+            defaults.set(true, forKey: "useCustomInstructions")
+            defaults.set("Always answer in French", forKey: "customInstructions")
+            defaults.set(false, forKey: "useBaseInstructions")
+
+            SettingsReset.resetAll(in: defaults)
+
+            let draft = InstructionsDraft.load(from: defaults)
+            #expect(draft == InstructionsDraft(useCustomInstructions: false, instructions: ""))
+            #expect(defaults.bool(forKey: "useBaseInstructions") == true)
+
+            let prompt = Transcript.Prompt(
+                id: "p1",
+                segments: [.text(Transcript.TextSegment(content: "Hello there"))]
+            )
+            let transcript = Transcript(entries: [.prompt(prompt)])
+            let chatWithHistory = ChatViewModel(session: LanguageModelSession(transcript: transcript))
+            let originalSession = chatWithHistory.session
+            #expect(InstructionChangePolicy.apply(to: chatWithHistory) == .needsConfirmation)
+            #expect(chatWithHistory.session === originalSession)
+
+            let emptyChat = ChatViewModel()
+            #expect(InstructionChangePolicy.apply(to: emptyChat) == .applied)
         }
     }
 
