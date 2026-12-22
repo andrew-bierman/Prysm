@@ -10,6 +10,7 @@ import FoundationModels
 
 struct LanguagesView: View {
     let availability: () -> SystemLanguageModel.Availability
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("selectedLanguageModel") private var selectedModel = "default"
     @State private var state: ModelsTabState?
     @State private var availableModels: [LanguageModelInfo] = []
@@ -47,6 +48,11 @@ struct LanguagesView: View {
         }
         .onAppear {
             refreshAvailability()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                refreshAvailability()
+            }
         }
     }
 
