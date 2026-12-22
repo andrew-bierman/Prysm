@@ -329,4 +329,64 @@ struct ChatViewModelTests {
         #expect(disabled.contains("Settings"))
         #expect(notReady.contains("downloading"))
     }
+
+    private func displayPrompt(_ id: String) -> Transcript.Entry {
+        .prompt(Transcript.Prompt(
+            id: id,
+            segments: [.text(Transcript.TextSegment(content: "hello"))]
+        ))
+    }
+
+    private func displayResponse(_ id: String) -> Transcript.Entry {
+        .response(Transcript.Response(
+            id: id,
+            assetIDs: [],
+            segments: [.text(Transcript.TextSegment(content: "world"))]
+        ))
+    }
+
+    @Test("Displayed entries merge archived history with the live transcript")
+    func testDisplayedEntriesMergeArchivedAndLive() async {
+        let viewModel = ChatViewModel()
+
+        viewModel.archiveConversationForDisplay(from: [displayPrompt("p1"), displayResponse("r1")])
+
+        #expect(viewModel.hasConversationHistory)
+        #expect(viewModel.displayedEntries.map(\.id) == ["p1", "r1"])
+    }
+
+    @Test("Clear chat wipes archived display entries")
+    func testClearChatWipesArchivedEntries() async {
+        let viewModel = ChatViewModel()
+        viewModel.archiveConversationForDisplay(from: [displayPrompt("p1"), displayResponse("r1")])
+
+        viewModel.clearChat()
+
+        #expect(viewModel.displayedEntries.isEmpty)
+        #expect(!viewModel.hasConversationHistory)
+    }
+
+    @Test("Refresh session wipes archived display entries")
+    func testRefreshSessionWipesArchivedEntries() async {
+        let viewModel = ChatViewModel()
+        viewModel.archiveConversationForDisplay(from: [displayPrompt("p1"), displayResponse("r1")])
+        #expect(!viewModel.displayedEntries.isEmpty)
+
+        viewModel.refreshSession()
+
+        #expect(viewModel.displayedEntries.isEmpty)
+        #expect(!viewModel.hasConversationHistory)
+    }
+
+    @Test("Update instructions wipes archived display entries")
+    func testUpdateInstructionsWipesArchivedEntries() async {
+        let viewModel = ChatViewModel()
+        viewModel.archiveConversationForDisplay(from: [displayPrompt("p1"), displayResponse("r1")])
+        #expect(!viewModel.displayedEntries.isEmpty)
+
+        viewModel.updateInstructions("New instructions")
+
+        #expect(viewModel.displayedEntries.isEmpty)
+        #expect(!viewModel.hasConversationHistory)
+    }
 }

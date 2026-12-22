@@ -57,6 +57,27 @@ final class ChatViewModel {
 
     private(set) var feedbackState: [Transcript.Entry.ID: LanguageModelFeedback.Sentiment] = [:]
 
+    // MARK: - Conversation Display
+
+    private var conversationDisplay = ConversationDisplay()
+
+    /// Entries shown in the chat view: conversation history archived from
+    /// replaced sessions followed by the live session transcript.
+    var displayedEntries: [Transcript.Entry] {
+        conversationDisplay.displayedEntries(with: Array(session.transcript))
+    }
+
+    /// Archives conversation entries from a transcript before its session is replaced.
+    @MainActor
+    func archiveConversationForDisplay(from entries: [Transcript.Entry]) {
+        conversationDisplay.archive(from: entries)
+    }
+
+    @MainActor
+    private func archiveCurrentSessionForDisplay() {
+        archiveConversationForDisplay(from: Array(session.transcript))
+    }
+
     // MARK: - Sliding Window Configuration
     private let windowThreshold = 0.75
     private var activeSessionGeneration: UInt64 = 0
@@ -206,6 +227,7 @@ final class ChatViewModel {
         streamingResponseText = nil
         sessionCount = 1
         feedbackState.removeAll()
+        conversationDisplay.clear()
         session = LanguageModelSession(
             instructions: Instructions(instructions)
         )
@@ -219,20 +241,14 @@ final class ChatViewModel {
         isApplyingWindow = false
         streamingResponseText = nil
         baseInstructions = newInstructions
+        conversationDisplay.clear()
         session = LanguageModelSession(
             instructions: Instructions(instructions)
         )
     }
 
     var hasConversationHistory: Bool {
-        session.transcript.contains { entry in
-            switch entry {
-            case .prompt, .response:
-                return true
-            default:
-                return false
-            }
-        }
+        !displayedEntries.isEmpty
     }
 
     @MainActor
@@ -250,6 +266,7 @@ final class ChatViewModel {
         isSummarizing = false
         isApplyingWindow = false
         streamingResponseText = nil
+        conversationDisplay.clear()
         // Refresh the session with potentially updated custom instructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)
@@ -303,6 +320,8 @@ final class ChatViewModel {
         }.joined(separator: "\n\n")
 
         guard activeSessionGeneration == generation else { return }
+
+        archiveCurrentSessionForDisplay()
 
         // Create new session with kept history embedded in instructions
         // so the model retains context from the recent conversation
@@ -358,6 +377,7 @@ final class ChatViewModel {
         } else {
             // Without auto-summarize, just start a fresh session and retry
             guard activeSessionGeneration == generation else { return }
+            archiveCurrentSessionForDisplay()
             session = LanguageModelSession(instructions: Instructions(instructions))
             sessionCount += 1
 
@@ -439,6 +459,7 @@ final class ChatViewModel {
       Continue the conversation naturally, referencing this context when relevant. The user's next message is a continuation of your previous discussion.
       """
 
+        archiveCurrentSessionForDisplay()
         session = LanguageModelSession(instructions: Instructions(contextInstructions))
         sessionCount += 1
     }
