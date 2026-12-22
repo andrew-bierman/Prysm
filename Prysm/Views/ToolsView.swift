@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ToolsView: View {
-    private static let defaultTools: [String] = ["summarizer", "translator", "codeFormatter"]
+    private static let defaultTools: [String] = SettingsReset.defaultEnabledTools
 
     @State private var selectedCategory: ToolCategory = .productivity
     @AppStorage("enabledToolsData") private var enabledToolsData: Data = {
