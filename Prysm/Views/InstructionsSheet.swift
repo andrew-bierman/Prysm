@@ -10,9 +10,7 @@ import FoundationModels
 
 struct InstructionsSheet: View {
     @Binding var isPresented: Bool
-    @AppStorage("customInstructions") private var customInstructions = ""
-    @AppStorage("useCustomInstructions") private var useCustomInstructions = false
-    @State private var editingInstructions = ""
+    @State private var draft = InstructionsDraft(useCustomInstructions: false, instructions: "")
     @FocusState private var isTextFieldFocused: Bool
 
     private let samplePrompts = [
@@ -32,7 +30,7 @@ struct InstructionsSheet: View {
 
                     toggleSection
 
-                    if useCustomInstructions {
+                    if draft.useCustomInstructions {
                         instructionsEditor
                         samplePromptsSection
                     }
@@ -61,8 +59,8 @@ struct InstructionsSheet: View {
             }
         }
         .onAppear {
-            editingInstructions = customInstructions
-            if useCustomInstructions && customInstructions.isEmpty {
+            draft = InstructionsDraft.load()
+            if draft.useCustomInstructions && draft.instructions.isEmpty {
                 isTextFieldFocused = true
             }
         }
@@ -83,7 +81,7 @@ struct InstructionsSheet: View {
     }
 
     private var toggleSection: some View {
-        Toggle(isOn: $useCustomInstructions) {
+        Toggle(isOn: $draft.useCustomInstructions) {
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 Text("Enable Custom Instructions")
                     .font(.subheadline)
@@ -103,12 +101,12 @@ struct InstructionsSheet: View {
                 Text("Your Instructions")
                     .font(.headline)
                 Spacer()
-                Text("\(editingInstructions.count) characters")
+                Text("\(draft.instructions.count) characters")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            TextEditor(text: $editingInstructions)
+            TextEditor(text: $draft.instructions)
                 .focused($isTextFieldFocused)
                 .font(.body)
                 .padding(Spacing.small)
@@ -133,7 +131,7 @@ struct InstructionsSheet: View {
                     ForEach(samplePrompts, id: \.0) { sample in
                         Button {
                             withAnimation(.spring(response: 0.3)) {
-                                editingInstructions = sample.1
+                                draft.instructions = sample.1
                             }
                         } label: {
                             Text(sample.0)
@@ -149,13 +147,13 @@ struct InstructionsSheet: View {
                 }
             }
 
-            if !editingInstructions.isEmpty {
+            if !draft.instructions.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
                     Text("Preview")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Text(editingInstructions)
+                    Text(draft.instructions)
                         .font(.caption)
                         .padding(Spacing.small)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -183,7 +181,7 @@ struct InstructionsSheet: View {
     }
 
     private func saveInstructions() {
-        customInstructions = editingInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.save()
         isPresented = false
     }
 }
