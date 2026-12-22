@@ -233,10 +233,7 @@ struct SettingsView: View {
     }
 
     private func resetAllSettings() {
-        appearanceMode = "system"
-        accentColorName = "blue"
-        fontSize = "medium"
-        useBaseInstructions = true
+        SettingsReset.resetAll()
     }
 
     private func refreshCacheSize() {
