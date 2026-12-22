@@ -130,6 +130,10 @@ final class ChatViewModel {
         )
     }
 
+    init(session: LanguageModelSession) {
+        self.session = session
+    }
+
     // MARK: - Public Methods
 
     static func availabilityErrorMessage(for reason: SystemLanguageModel.Availability.UnavailableReason) -> String {

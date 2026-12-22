@@ -25,78 +25,146 @@ final class ContentViewModel {
     var generatedEmail: EmailDraft?
     var generatedReview: ProductReview?
 
-    private var activeGeneration: UInt64 = 0
+    private var resultRevision = UUID()
 
-    func generateRecipe(prompt: String) async {
-        await generate(Recipe.self, prompt: prompt) { [weak self] in
-            self?.generatedRecipe = $0
-        }
+    private let modelAvailability: @MainActor () -> SystemLanguageModel.Availability
+
+    init(modelAvailability: @escaping @MainActor () -> SystemLanguageModel.Availability = {
+        SystemLanguageModel.default.availability
+    }) {
+        self.modelAvailability = modelAvailability
     }
 
-    func generateBookRecommendation(prompt: String) async {
-        await generate(BookRecommendation.self, prompt: prompt) { [weak self] in
-            self?.generatedBook = $0
-        }
-    }
-
-    func generateTravelItinerary(prompt: String) async {
-        await generate(TravelItinerary.self, prompt: prompt) { [weak self] in
-            self?.generatedItinerary = $0
-        }
-    }
-
-    func generateStory(prompt: String) async {
-        await generate(StoryOutline.self, prompt: prompt) { [weak self] in
-            self?.generatedStory = $0
-        }
-    }
-
-    func generateBusinessIdea(prompt: String) async {
-        await generate(BusinessIdea.self, prompt: prompt) { [weak self] in
-            self?.generatedBusiness = $0
-        }
-    }
-
-    func generateEmail(prompt: String) async {
-        await generate(EmailDraft.self, prompt: prompt) { [weak self] in
-            self?.generatedEmail = $0
-        }
-    }
-
-    func generateProductReview(prompt: String) async {
-        await generate(ProductReview.self, prompt: prompt) { [weak self] in
-            self?.generatedReview = $0
-        }
-    }
-
-    func generateQuickResponse(prompt: String) async -> String? {
-        activeGeneration &+= 1
-        let generation = activeGeneration
+    /// Serializes requests and checks availability each time, including after Settings changes.
+    /// The operation seam lets lifecycle tests run without invoking the on-device model.
+    func generate<Value>(
+        prompt: String,
+        publish: @MainActor (Value) -> Void = { _ in },
+        operation: @MainActor () async throws -> Value
+    ) async -> Value? {
+        guard !isLoading, !Task.isCancelled,
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         clearResults()
-        isLoading = true
-        defer {
-            if activeGeneration == generation {
-                isLoading = false
+        let revision = resultRevision
+
+        switch modelAvailability() {
+        case .available:
+            break
+        case .unavailable(let reason):
+            switch reason {
+            case .deviceNotEligible:
+                errorMessage = "Apple Intelligence is not supported on this device."
+            case .appleIntelligenceNotEnabled:
+                errorMessage = "Enable Apple Intelligence in Settings to generate content."
+            case .modelNotReady:
+                errorMessage = "Apple Intelligence is still downloading. Try again when it is ready."
+            @unknown default:
+                errorMessage = "Apple Intelligence is currently unavailable. Please try again later."
             }
+            return nil
         }
 
+        isLoading = true
+        defer { isLoading = false }
         do {
-            let session = LanguageModelSession()
-            let response = try await session.respond(to: Prompt(prompt))
-            guard activeGeneration == generation else { return nil }
-            let text = response.content
-            lastGeneratedContent = text
-            return text
+            let value = try await operation()
+            // A provider may complete even after its caller has cancelled.
+            try Task.checkCancellation()
+            guard revision == resultRevision else { return nil }
+            // Publish before releasing the loading guard, without another suspension.
+            publish(value)
+            return value
         } catch is CancellationError {
             return nil
         } catch {
-            guard activeGeneration == generation else { return nil }
-            errorMessage = handleFoundationModelsError(error)
+            if !Task.isCancelled, revision == resultRevision {
+                errorMessage = handleFoundationModelsError(error)
+            }
             return nil
         }
     }
 
+    func generateRecipe(prompt: String) async {
+        _ = await generate(prompt: prompt, publish: { content in
+            self.generatedRecipe = content
+            self.lastGeneratedContent = content
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt), generating: Recipe.self).content
+        })
+    }
+
+    func generateBookRecommendation(prompt: String) async {
+        _ = await generate(prompt: prompt, publish: { content in
+            self.generatedBook = content
+            self.lastGeneratedContent = content
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt), generating: BookRecommendation.self).content
+        })
+    }
+
+    func generateTravelItinerary(prompt: String) async {
+        _ = await generate(prompt: prompt, publish: { content in
+            self.generatedItinerary = content
+            self.lastGeneratedContent = content
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt), generating: TravelItinerary.self).content
+        })
+    }
+
+    func generateStory(prompt: String) async {
+        _ = await generate(prompt: prompt, publish: { content in
+            self.generatedStory = content
+            self.lastGeneratedContent = content
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt), generating: StoryOutline.self).content
+        })
+    }
+
+    func generateBusinessIdea(prompt: String) async {
+        _ = await generate(prompt: prompt, publish: { content in
+            self.generatedBusiness = content
+            self.lastGeneratedContent = content
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt), generating: BusinessIdea.self).content
+        })
+    }
+
+    func generateEmail(prompt: String) async {
+        _ = await generate(prompt: prompt, publish: { content in
+            self.generatedEmail = content
+            self.lastGeneratedContent = content
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt), generating: EmailDraft.self).content
+        })
+    }
+
+    func generateProductReview(prompt: String) async {
+        _ = await generate(prompt: prompt, publish: { content in
+            self.generatedReview = content
+            self.lastGeneratedContent = content
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt), generating: ProductReview.self).content
+        })
+    }
+
+    func generateQuickResponse(prompt: String) async -> String? {
+        return await generate(prompt: prompt, publish: { text in
+            self.lastGeneratedContent = text
+        }, operation: {
+            let session = LanguageModelSession()
+            return try await session.respond(to: Prompt(prompt)).content
+        })
+    }
+
     func clearResults() {
+        resultRevision = UUID()
         generatedRecipe = nil
         generatedBook = nil
         generatedItinerary = nil
@@ -106,38 +174,6 @@ final class ContentViewModel {
         generatedReview = nil
         lastGeneratedContent = nil
         errorMessage = nil
-    }
-
-    private func generate<T: Generable>(
-        _ type: T.Type,
-        prompt: String,
-        assign: (T) -> Void
-    ) async {
-        activeGeneration &+= 1
-        let generation = activeGeneration
-        clearResults()
-        isLoading = true
-        defer {
-            if activeGeneration == generation {
-                isLoading = false
-            }
-        }
-
-        do {
-            let session = LanguageModelSession()
-            let response = try await session.respond(
-                to: Prompt(prompt),
-                generating: type
-            )
-            guard activeGeneration == generation else { return }
-            assign(response.content)
-            lastGeneratedContent = response.content
-        } catch is CancellationError {
-            return
-        } catch {
-            guard activeGeneration == generation else { return }
-            errorMessage = handleFoundationModelsError(error)
-        }
     }
 
     private func handleFoundationModelsError(_ error: Error) -> String {
