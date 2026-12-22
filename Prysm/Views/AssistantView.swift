@@ -15,6 +15,8 @@ struct AssistantView: View {
     let examplesViewModel: ContentViewModel
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
+    @State private var showInstructionsResetAlert = false
+    @State private var observedInstructions: InstructionsSnapshot?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,13 +48,28 @@ struct AssistantView: View {
         .sheet(isPresented: $showingInstructionsSheet) {
             InstructionsSheet(isPresented: $showingInstructionsSheet)
         }
-        .onChange(of: useCustomInstructions) { _, _ in
-            chatViewModel.applyInstructionsIfEmpty()
+        .onAppear {
+            observedInstructions = currentInstructionsSnapshot
         }
-        .onChange(of: showingInstructionsSheet) { _, isShowing in
-            if !isShowing {
-                chatViewModel.applyInstructionsIfEmpty()
-            }
+        .onChange(of: useCustomInstructions) { _, _ in
+            handleInstructionsChange()
+        }
+        .onChange(of: customInstructions) { _, _ in
+            handleInstructionsChange()
+        }
+        .instructionChangeAlert(viewModel: chatViewModel, isPresented: $showInstructionsResetAlert)
+    }
+
+    private var currentInstructionsSnapshot: InstructionsSnapshot {
+        InstructionsSnapshot(useCustom: useCustomInstructions, text: customInstructions)
+    }
+
+    private func handleInstructionsChange() {
+        let snapshot = currentInstructionsSnapshot
+        guard observedInstructions != snapshot else { return }
+        observedInstructions = snapshot
+        if InstructionChangePolicy.apply(to: chatViewModel) == .needsConfirmation {
+            showInstructionsResetAlert = true
         }
     }
 
@@ -133,7 +150,7 @@ struct AssistantView: View {
                                 Button {
                                     customInstructions = template.instructions
                                     useCustomInstructions = true
-                                    chatViewModel.applyInstructionsIfEmpty()
+                                    handleInstructionsChange()
                                 } label: {
                                     VStack(alignment: .leading, spacing: Spacing.small) {
                                         Label(template.name, systemImage: template.icon)

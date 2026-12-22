@@ -81,19 +81,12 @@ struct ChatView: View {
             } else if let snapshot = instructionsSnapshotOnOpen {
                 instructionsSnapshotOnOpen = nil
                 let didChange = snapshot.useCustom != useCustomInstructions || snapshot.text != customInstructions
-                if didChange && !viewModel.applyInstructionsIfEmpty() {
+                if InstructionChangePolicy.apply(hasChanges: didChange, to: viewModel) == .needsConfirmation {
                     showInstructionsResetAlert = true
                 }
             }
         }
-        .alert("Apply New Instructions?", isPresented: $showInstructionsResetAlert) {
-            Button("Keep Current Chat", role: .cancel) { }
-            Button("Start New Chat", role: .destructive) {
-                viewModel.refreshSession()
-            }
-        } message: {
-            Text("Changing instructions requires starting a new chat. Keep your current conversation or start fresh with the updated instructions.")
-        }
+        .instructionChangeAlert(viewModel: viewModel, isPresented: $showInstructionsResetAlert)
         .alert("Error", isPresented: $viewModel.showError) {
             Button("OK") {
                 viewModel.dismissError()

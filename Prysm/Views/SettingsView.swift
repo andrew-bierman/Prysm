@@ -46,6 +46,7 @@ struct SettingsView: View {
     @State private var showingResetAlert = false
     @State private var showingClearHistoryAlert = false
     @State private var showingAbout = false
+    @State private var showInstructionsResetAlert = false
 
     var body: some View {
         Form {
@@ -58,6 +59,12 @@ struct SettingsView: View {
         .onAppear {
             refreshCacheSize()
         }
+        .onChange(of: useBaseInstructions) { _, _ in
+            if InstructionChangePolicy.apply(to: chatViewModel) == .needsConfirmation {
+                showInstructionsResetAlert = true
+            }
+        }
+        .instructionChangeAlert(viewModel: chatViewModel, isPresented: $showInstructionsResetAlert)
         .navigationTitle("Settings")
 #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
