@@ -274,8 +274,9 @@ final class MainFlowsUITests: XCTestCase {
         XCTAssertTrue(moreButton.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu button should exist in the chat toolbar")
         moreButton.tap()
 
-        // Clear Chat's enabled state on an empty conversation depends on PR #71;
-        // this test intentionally only asserts that the action is present and harmless.
+        // Clear Chat's enabled state on an empty conversation depends on PR #71, and
+        // disabled menu actions are not exposed through XCUITest, so only assert that
+        // the action is present and never require tapping it to dismiss the menu.
         let clearChat = app.buttons["Clear Chat"]
         XCTAssertTrue(clearChat.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Clear Chat")
         let showTokenCount = app.buttons["Show Token Count"]
@@ -288,14 +289,15 @@ final class MainFlowsUITests: XCTestCase {
         moreButton.tap()
         let hideTokenCount = app.buttons["Hide Token Count"]
         XCTAssertTrue(hideTokenCount.waitForExistence(timeout: Self.slowRunnerTimeout), "Menu should reflect the toggled token count option")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
-        XCTAssertTrue(waitForDisappearance(of: hideTokenCount, timeout: Self.slowRunnerTimeout), "Tapping outside should close the menu")
+        hideTokenCount.tap()
+        XCTAssertTrue(waitForDisappearance(of: hideTokenCount, timeout: Self.slowRunnerTimeout), "Choosing the token count toggle should close the menu")
 
         moreButton.tap()
+        XCTAssertTrue(showTokenCount.waitForExistence(timeout: Self.slowRunnerTimeout), "Menu should flip back to Show Token Count")
         XCTAssertTrue(clearChat.waitForExistence(timeout: Self.slowRunnerTimeout), "Reopening the menu should show Clear Chat again")
-        clearChat.tap()
-        XCTAssertTrue(waitForDisappearance(of: clearChat, timeout: Self.slowRunnerTimeout), "Choosing Clear Chat should close the menu")
-        XCTAssertTrue(emptyStateSubtitle.waitForExistence(timeout: Self.slowRunnerTimeout), "Clearing an empty conversation should leave the empty state intact")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
+        XCTAssertTrue(waitForDisappearance(of: clearChat, timeout: Self.slowRunnerTimeout), "Tapping outside should close the menu")
+        XCTAssertTrue(emptyStateSubtitle.waitForExistence(timeout: Self.slowRunnerTimeout), "Dismissing the menu should leave the empty state intact")
     }
 
     @MainActor
