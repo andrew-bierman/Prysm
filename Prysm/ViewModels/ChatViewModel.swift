@@ -394,7 +394,7 @@ final class ChatViewModel {
     }
 
     private func createConversationText() -> String {
-        return session.transcript.compactMap { entry in
+        return displayedEntries.compactMap { entry in
             switch entry {
             case .prompt(let prompt):
                 let text = prompt.segments.compactMap { segment in

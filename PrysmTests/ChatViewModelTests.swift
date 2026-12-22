@@ -378,6 +378,17 @@ struct ChatViewModelTests {
         #expect(!viewModel.hasConversationHistory)
     }
 
+    @Test("Export includes archived conversation entries")
+    func testExportIncludesArchivedEntries() async {
+        let viewModel = ChatViewModel()
+        viewModel.archiveConversationForDisplay(from: [displayPrompt("p1"), displayResponse("r1")])
+
+        let export = viewModel.formattedTranscriptForExport()
+
+        #expect(export.contains("User: hello"))
+        #expect(export.contains("Assistant: world"))
+    }
+
     @Test("Update instructions wipes archived display entries")
     func testUpdateInstructionsWipesArchivedEntries() async {
         let viewModel = ChatViewModel()
