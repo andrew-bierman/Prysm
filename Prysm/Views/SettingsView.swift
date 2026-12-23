@@ -398,7 +398,6 @@ struct AboutView: View {
             ("Smart Examples", "Get inspired with curated prompts and templates", "lightbulb"),
             ("Structured Generation", "Create recipes, stories, and more with intelligent formatting", "doc.richtext"),
             ("Adaptive Interface", "Optimized for iPhone, iPad, and Mac", "devices.2"),
-            ("Powerful Tools", "Extend capabilities with built-in productivity tools", "wrench.and.screwdriver"),
             ("Customizable", "Tailor the experience to your preferences", "slider.horizontal.3")
         ]
     }

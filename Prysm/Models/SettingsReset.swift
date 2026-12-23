@@ -11,9 +11,6 @@ import Foundation
 ///
 /// `hasSeenWelcome` is intentionally excluded: onboarding is not a setting.
 enum SettingsReset {
-    /// Default enabled tools, sorted the same way `ToolsView` persists changes.
-    static let defaultEnabledTools: [String] = ["codeFormatter", "summarizer", "translator"]
-
     /// Every setting key that "Reset All Settings" resets, mapped to its default value.
     static let defaults: [String: Any] = [
         "appearanceMode": "system",
@@ -27,7 +24,6 @@ enum SettingsReset {
         "streamResponses": true,
         "autoSummarize": true,
         "contextWindowSize": 4096,
-        "enabledToolsData": (try? JSONEncoder().encode(defaultEnabledTools)) ?? Data(),
         "selectedLanguageModel": "default"
     ]
 
@@ -37,5 +33,8 @@ enum SettingsReset {
         }
         // Clean up legacy topP key, matching GenerationOptionsView's reset.
         defaults.removeObject(forKey: "topP")
+        // Clean up legacy tools keys; the Tools UI is hidden until tools are wired up.
+        defaults.removeObject(forKey: "enabledTools")
+        defaults.removeObject(forKey: "enabledToolsData")
     }
 }

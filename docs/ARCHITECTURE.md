@@ -34,7 +34,6 @@ Prysm/
 │   │   ├── ModelUnavailableView.swift # Unavailability state view
 │   │   ├── SettingsView.swift      # App settings
 │   │   ├── SidebarView.swift       # macOS/iPad sidebar
-│   │   ├── ToolsView.swift         # Tools catalog
 │   │   ├── TranscriptEntryView.swift # Message & Markdown display
 │   │   ├── WelcomeView.swift       # Onboarding flow
 │   │   └── Components/

@@ -23,8 +23,7 @@ struct AssistantView: View {
             // Segmented picker for sub-sections
             Picker("Assistant Configuration", selection: $selectedTab) {
                 Text("Examples").tag(0)
-                Text("Tools").tag(1)
-                Text("Instructions").tag(2)
+                Text("Instructions").tag(1)
             }
             .pickerStyle(.segmented)
             .padding()
@@ -34,8 +33,6 @@ struct AssistantView: View {
             case 0:
                 ExamplesView(viewModel: examplesViewModel, selectedExample: $selectedExample)
             case 1:
-                ToolsView()
-            case 2:
                 instructionsView
             default:
                 ExamplesView(viewModel: examplesViewModel, selectedExample: $selectedExample)
