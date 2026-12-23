@@ -95,11 +95,13 @@ final class PrysmUITests: XCTestCase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 5), "Tab bar should exist on iPhone")
 
-        // Assistant -> Examples & Tools
+        // Assistant -> Examples & Instructions
         tabBar.buttons["Assistant"].tap()
-        XCTAssertTrue(app.buttons["Tools"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        app.buttons["Tools"].tap()
-        XCTAssertTrue(app.staticTexts["Enhance Your Experience"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        XCTAssertTrue(app.buttons["Examples"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        XCTAssertFalse(app.buttons["Tools"].exists, "Tools segment should not exist")
+        XCTAssertTrue(app.buttons["Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        app.buttons["Instructions"].tap()
+        XCTAssertTrue(app.staticTexts["Custom Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout))
         app.buttons["Examples"].tap()
 
         let recipesCard = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Recipe'")).firstMatch

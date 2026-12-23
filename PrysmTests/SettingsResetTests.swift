@@ -24,7 +24,6 @@ struct SettingsResetTests {
         "streamResponses",
         "autoSummarize",
         "contextWindowSize",
-        "enabledToolsData",
         "selectedLanguageModel"
     ]
 
@@ -41,6 +40,7 @@ struct SettingsResetTests {
         #expect(Set(SettingsReset.defaults.keys) == Self.expectedKeys)
         #expect(!SettingsReset.defaults.keys.contains("hasSeenWelcome"))
         #expect(!SettingsReset.defaults.keys.contains("enabledTools"))
+        #expect(!SettingsReset.defaults.keys.contains("enabledToolsData"))
     }
 
     @Test("Reset restores every setting to its documented default")
@@ -60,6 +60,7 @@ struct SettingsResetTests {
             defaults.set(16384, forKey: "contextWindowSize")
             let customTools = try! JSONEncoder().encode(["translator"])
             defaults.set(customTools, forKey: "enabledToolsData")
+            defaults.set(["summarizer"], forKey: "enabledTools")
             defaults.set("cloudPro", forKey: "selectedLanguageModel")
             defaults.set(0.5, forKey: "topP")
             defaults.set(true, forKey: "hasSeenWelcome")
@@ -80,11 +81,9 @@ struct SettingsResetTests {
             #expect(defaults.integer(forKey: "contextWindowSize") == 4096)
             #expect(defaults.string(forKey: "selectedLanguageModel") == "default")
 
-            let toolsData = defaults.data(forKey: "enabledToolsData")
-            #expect(toolsData == (try? JSONEncoder().encode(["codeFormatter", "summarizer", "translator"])))
-            let tools = toolsData.flatMap { try? JSONDecoder().decode([String].self, from: $0) }
-            #expect(tools == ["codeFormatter", "summarizer", "translator"])
-            #expect(Set(tools ?? []) == Set(["summarizer", "translator", "codeFormatter"]))
+            // Legacy tools keys are cleaned up, not restored
+            #expect(defaults.object(forKey: "enabledToolsData") == nil)
+            #expect(defaults.object(forKey: "enabledTools") == nil)
 
             // Legacy key cleaned up
             #expect(defaults.object(forKey: "topP") == nil)
