@@ -34,29 +34,6 @@ struct UIComponentTests {
         #expect(CornerRadius.pill == 24)
     }
 
-    @Test("Tool categories have correct properties")
-    func testToolCategories() {
-        let categories: [ToolCategory] = [.productivity, .creativity, .research, .development, .communication]
-
-        for category in categories {
-            // Each category should have a non-empty raw value
-            #expect(!category.rawValue.isEmpty)
-
-            // Each category should have an icon
-            #expect(!category.icon.isEmpty)
-
-            // Each category should have a color
-            let _ = category.color // Should not crash
-        }
-
-        // Test specific categories
-        #expect(ToolCategory.productivity.rawValue == "Productivity")
-        #expect(ToolCategory.creativity.rawValue == "Creativity")
-        #expect(ToolCategory.research.rawValue == "Research")
-        #expect(ToolCategory.development.rawValue == "Development")
-        #expect(ToolCategory.communication.rawValue == "Communication")
-    }
-
     @Test("Example types have correct properties")
     func testExampleTypes() {
         let examples: [ExampleType] = [.recipes, .bookRecommendations, .travelPlanning, .productReviews]
@@ -67,36 +44,6 @@ struct UIComponentTests {
             #expect(!example.icon.isEmpty)
             let _ = example.accentColor // Should not crash
         }
-    }
-
-    @Test("Tool item model properties")
-    func testToolItemModel() {
-        let tool = ToolItem(
-            id: "testTool",
-            name: "Test Tool",
-            description: "A tool for testing",
-            icon: "wrench",
-            category: .development,
-            isPro: false
-        )
-
-        #expect(tool.id == "testTool")
-        #expect(tool.name == "Test Tool")
-        #expect(tool.description == "A tool for testing")
-        #expect(tool.icon == "wrench")
-        #expect(tool.category == .development)
-        #expect(tool.isPro == false)
-
-        // Test pro tool
-        let proTool = ToolItem(
-            id: "proTool",
-            name: "Pro Tool",
-            description: "A pro tool",
-            icon: "star",
-            category: .creativity,
-            isPro: true
-        )
-        #expect(proTool.isPro == true)
     }
 
     @Test("Language model info properties")
@@ -126,19 +73,6 @@ struct UIComponentTests {
 
 extension UIComponentTests {
 
-    @Test("Tool category color associations")
-    func testToolCategoryColors() {
-        // Each category should return a valid Color
-        let _ = ToolCategory.productivity.color
-        let _ = ToolCategory.creativity.color
-        let _ = ToolCategory.research.color
-        let _ = ToolCategory.development.color
-        let _ = ToolCategory.communication.color
-
-        // Colors should be different for different categories
-        // (We can't directly compare SwiftUI Colors in tests, but we can ensure they don't crash)
-    }
-
     @Test("Example type color associations")
     func testExampleTypeColors() {
         // Each example type should return a valid Color
@@ -146,37 +80,6 @@ extension UIComponentTests {
         let _ = ExampleType.bookRecommendations.accentColor
         let _ = ExampleType.travelPlanning.accentColor
         let _ = ExampleType.productReviews.accentColor
-    }
-}
-
-// MARK: - Tool List Tests
-
-extension UIComponentTests {
-
-    @Test("Tool list filtering")
-    func testToolListFiltering() {
-        let allTools = ToolItem.allTools
-
-        // Should have tools in each category
-        let productivityTools = allTools.filter { $0.category == .productivity }
-        let creativityTools = allTools.filter { $0.category == .creativity }
-        let researchTools = allTools.filter { $0.category == .research }
-        let developmentTools = allTools.filter { $0.category == .development }
-        let communicationTools = allTools.filter { $0.category == .communication }
-
-        #expect(!productivityTools.isEmpty)
-        #expect(!creativityTools.isEmpty)
-        #expect(!researchTools.isEmpty)
-        #expect(!developmentTools.isEmpty)
-        #expect(!communicationTools.isEmpty)
-
-        // Check for pro vs free tools
-        let proTools = allTools.filter { $0.isPro }
-        let freeTools = allTools.filter { !$0.isPro }
-
-        #expect(!proTools.isEmpty)
-        #expect(!freeTools.isEmpty)
-        #expect(freeTools.count > proTools.count) // Most tools should be free
     }
 }
 

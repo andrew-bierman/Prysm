@@ -391,9 +391,19 @@ final class MainFlowsUITests: XCTestCase {
     // MARK: - Assistant
 
     @MainActor
-    func testAssistantExamplesAndToolsSegments() throws {
+    func testAssistantExamplesAndInstructionsSegments() throws {
         let app = launchApp()
         selectTab("Assistant", in: app)
+
+        XCTAssertTrue(
+            app.buttons["Examples"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Examples segment should exist"
+        )
+        XCTAssertTrue(
+            app.buttons["Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Instructions segment should exist"
+        )
+        XCTAssertFalse(app.buttons["Tools"].exists, "Tools segment should not exist")
 
         XCTAssertTrue(
             app.staticTexts["Explore AI Capabilities"].waitForExistence(timeout: Self.slowRunnerTimeout),
@@ -420,16 +430,16 @@ final class MainFlowsUITests: XCTestCase {
             "Example sheet should close"
         )
 
-        let toolsSegment = app.buttons["Tools"]
-        XCTAssertTrue(toolsSegment.waitForExistence(timeout: Self.slowRunnerTimeout), "Tools segment should exist")
-        toolsSegment.tap()
+        let instructionsSegment = app.buttons["Instructions"]
+        instructionsSegment.tap()
         XCTAssertTrue(
-            app.staticTexts["Enhance Your Experience"].waitForExistence(timeout: Self.slowRunnerTimeout),
-            "Tools segment should render"
+            app.staticTexts["Custom Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Instructions segment should render"
         )
-        let banner = staticText(containing: "Tools are saved for future use", in: app)
-        XCTAssertTrue(banner.waitForExistence(timeout: Self.slowRunnerTimeout), "Tools banner should exist")
-        XCTAssertTrue(reveal(banner, in: app), "Tools banner should be reachable")
+        XCTAssertFalse(
+            staticText(containing: "Tools are saved for future use", in: app).exists,
+            "Coming-soon tools banner should not exist"
+        )
     }
 
     // MARK: - Model
