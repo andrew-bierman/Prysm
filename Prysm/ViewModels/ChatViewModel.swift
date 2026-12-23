@@ -476,8 +476,9 @@ final class ChatViewModel {
         if streamResponses {
             let responseStream = session.streamResponse(to: Prompt(userMessage), options: options)
 
-            for try await _ in responseStream {
+            for try await partial in responseStream {
                 guard activeSessionGeneration == generation else { return }
+                streamingResponseText = partial.content
             }
         } else {
             _ = try await session.respond(to: Prompt(userMessage), options: options)
