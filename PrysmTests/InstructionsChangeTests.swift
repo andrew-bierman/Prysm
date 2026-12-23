@@ -103,6 +103,71 @@ struct InstructionsChangeTests {
         #expect(InstructionsDraft.load(from: defaults) != draft)
     }
 
+    @Test("Reset changes the instruction snapshot when custom instructions were active")
+    func testResetChangesSnapshotWithCustomInstructions() async {
+        let (suiteName, defaults) = makeDraftDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        defaults.set(true, forKey: "useBaseInstructions")
+        defaults.set(true, forKey: "useCustomInstructions")
+        defaults.set("Always answer in French", forKey: "customInstructions")
+        let before = InstructionsSnapshot.load(from: defaults)
+
+        SettingsReset.resetAll(in: defaults)
+        let after = InstructionsSnapshot.load(from: defaults)
+
+        #expect(before == InstructionsSnapshot(useBase: true, useCustom: true, text: "Always answer in French"))
+        #expect(before != after)
+        #expect(after == InstructionsSnapshot(useBase: true, useCustom: false, text: ""))
+    }
+
+    @Test("Reset changes the instruction snapshot when base instructions were disabled")
+    func testResetChangesSnapshotWithBaseInstructions() async {
+        let (suiteName, defaults) = makeDraftDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        defaults.set(false, forKey: "useBaseInstructions")
+        let before = InstructionsSnapshot.load(from: defaults)
+
+        SettingsReset.resetAll(in: defaults)
+        let after = InstructionsSnapshot.load(from: defaults)
+
+        #expect(before == InstructionsSnapshot(useBase: false, useCustom: false, text: ""))
+        #expect(before != after)
+        #expect(after == InstructionsSnapshot(useBase: true, useCustom: false, text: ""))
+    }
+
+    @Test("Reset leaves the instruction snapshot unchanged when settings are already default")
+    func testResetLeavesDefaultSnapshotEqual() async {
+        let (suiteName, defaults) = makeDraftDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let before = InstructionsSnapshot.load(from: defaults)
+
+        SettingsReset.resetAll(in: defaults)
+        let after = InstructionsSnapshot.load(from: defaults)
+
+        #expect(before == InstructionsSnapshot(useBase: true, useCustom: false, text: ""))
+        #expect(before == after)
+    }
+
+    @Test("Snapshot detects custom instruction text changes")
+    func testSnapshotDetectsTextChange() async {
+        let (suiteName, defaults) = makeDraftDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        defaults.set(true, forKey: "useCustomInstructions")
+        defaults.set("Be brief", forKey: "customInstructions")
+        let brief = InstructionsSnapshot.load(from: defaults)
+
+        defaults.set("Be detailed", forKey: "customInstructions")
+        let detailed = InstructionsSnapshot.load(from: defaults)
+
+        #expect(brief == InstructionsSnapshot(useBase: true, useCustom: true, text: "Be brief"))
+        #expect(detailed == InstructionsSnapshot(useBase: true, useCustom: true, text: "Be detailed"))
+        #expect(brief != detailed)
+    }
+
     @Test("Saving an instructions draft persists the toggle and trimmed text")
     func testInstructionsDraftSavePersists() async throws {
         let (suiteName, defaults) = makeDraftDefaults()
