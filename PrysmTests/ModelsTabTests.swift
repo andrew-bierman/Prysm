@@ -69,6 +69,29 @@ struct ModelsTabTests {
         #expect(unknown.showsOpenSettings == false)
     }
 
+    @Test("optional reason mapping preserves nil and matches framework reasons")
+    func testOptionalReasonMapping() {
+        #expect(ModelUnavailabilityReason.from(nil) == nil)
+        #expect(ModelUnavailabilityReason.from(.deviceNotEligible) == .deviceNotEligible)
+        #expect(
+            ModelUnavailabilityReason.from(.appleIntelligenceNotEnabled)
+                == .appleIntelligenceNotEnabled
+        )
+        #expect(ModelUnavailabilityReason.from(.modelNotReady) == .modelNotReady)
+    }
+
+    @Test("nil reason uses fallback copy and known reasons reuse their guidance")
+    func testOptionalReasonDescriptionText() {
+        #expect(
+            ModelUnavailabilityReason.descriptionText(for: nil)
+                == "Apple Intelligence is not available on this device."
+        )
+        #expect(
+            ModelUnavailabilityReason.descriptionText(for: .unknown)
+                == "Apple Intelligence is currently unavailable. Please try again later."
+        )
+    }
+
     @Test("injected availability closure drives view state without touching the real model")
     func testInjectedAvailability() {
         let unavailable = LanguagesView(availability: { .unavailable(.deviceNotEligible) })
