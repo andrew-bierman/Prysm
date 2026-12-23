@@ -69,31 +69,7 @@ struct LanguagesView: View {
     }
 
     private func unavailableView(for reason: ModelUnavailabilityReason) -> some View {
-        ContentUnavailableView {
-            Label("Apple Intelligence Not Available", systemImage: "sparkles.slash")
-        } description: {
-            Text(reason.descriptionText)
-                .multilineTextAlignment(.center)
-        } actions: {
-            if reason.showsOpenSettings {
-                Button("Open Settings") {
-                    openSettings()
-                }
-                .buttonStyle(.borderedProminent)
-            }
-        }
-    }
-
-    private func openSettings() {
-#if os(iOS) || os(visionOS)
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(url)
-        }
-#else
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.siri") {
-            NSWorkspace.shared.open(url)
-        }
-#endif
+        ModelUnavailableContent(reason: reason)
     }
 
     private var emptyStateView: some View {
@@ -155,7 +131,19 @@ enum ModelUnavailabilityReason: Equatable, Sendable {
         }
     }
 
-    /// Matches the guidance shown by `ModelUnavailableView`.
+    /// Maps an optional framework reason, preserving `nil`.
+    static func from(_ reason: SystemLanguageModel.Availability.UnavailableReason?) -> ModelUnavailabilityReason? {
+        reason.map(ModelUnavailabilityReason.init)
+    }
+
+    /// Fallback copy used when no specific reason is known.
+    static let unavailableDescriptionText = "Apple Intelligence is not available on this device."
+
+    /// Description text for an optional reason, including the nil fallback.
+    static func descriptionText(for reason: ModelUnavailabilityReason?) -> String {
+        reason?.descriptionText ?? unavailableDescriptionText
+    }
+
     var descriptionText: String {
         switch self {
         case .deviceNotEligible:
