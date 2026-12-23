@@ -42,6 +42,9 @@ struct SettingsView: View {
     @AppStorage("accentColor") private var accentColorName = "blue"
     @AppStorage("fontSize") private var fontSize = "medium"
     @AppStorage("useBaseInstructions") private var useBaseInstructions = true
+    @AppStorage("useCustomInstructions") private var useCustomInstructions = false
+    @AppStorage("customInstructions") private var customInstructions = ""
+    @State private var observedInstructions: InstructionsSnapshot?
     @State private var cacheSizeText = CacheStorageCalculator.formattedByteCount(0)
     @State private var showingResetAlert = false
     @State private var showingClearHistoryAlert = false
@@ -58,11 +61,16 @@ struct SettingsView: View {
         }
         .onAppear {
             refreshCacheSize()
+            observedInstructions = InstructionsSnapshot.load()
         }
         .onChange(of: useBaseInstructions) { _, _ in
-            if InstructionChangePolicy.apply(to: chatViewModel) == .needsConfirmation {
-                showInstructionsResetAlert = true
-            }
+            handleInstructionsChange()
+        }
+        .onChange(of: useCustomInstructions) { _, _ in
+            handleInstructionsChange()
+        }
+        .onChange(of: customInstructions) { _, _ in
+            handleInstructionsChange()
         }
         .instructionChangeAlert(viewModel: chatViewModel, isPresented: $showInstructionsResetAlert)
         .navigationTitle("Settings")
@@ -241,6 +249,16 @@ struct SettingsView: View {
 
     private func resetAllSettings() {
         SettingsReset.resetAll()
+        handleInstructionsChange()
+    }
+
+    private func handleInstructionsChange() {
+        let snapshot = InstructionsSnapshot.load()
+        guard observedInstructions != snapshot else { return }
+        observedInstructions = snapshot
+        if InstructionChangePolicy.apply(to: chatViewModel) == .needsConfirmation {
+            showInstructionsResetAlert = true
+        }
     }
 
     private func refreshCacheSize() {

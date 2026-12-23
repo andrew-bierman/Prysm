@@ -5,12 +5,29 @@
 //  Shared handling for instruction changes made while a chat is in progress
 //
 
+import Foundation
 import SwiftUI
 
 /// Snapshot of the persisted instruction settings used to detect changes.
 struct InstructionsSnapshot: Equatable {
+    var useBase: Bool
     var useCustom: Bool
     var text: String
+
+    init(useBase: Bool = true, useCustom: Bool, text: String) {
+        self.useBase = useBase
+        self.useCustom = useCustom
+        self.text = text
+    }
+
+    /// Reads the persisted instruction settings from `defaults`.
+    static func load(from defaults: UserDefaults = .standard) -> InstructionsSnapshot {
+        InstructionsSnapshot(
+            useBase: defaults.object(forKey: "useBaseInstructions") as? Bool ?? true,
+            useCustom: defaults.bool(forKey: "useCustomInstructions"),
+            text: defaults.string(forKey: "customInstructions") ?? ""
+        )
+    }
 }
 
 /// What happened when instruction settings changed.
