@@ -9,7 +9,7 @@ import SwiftUI
 import FoundationModels
 
 struct AdaptiveNavigationView: View {
-    @State private var chatViewModel = ChatViewModel()
+    @State private var chatViewModel = ChatViewModel.makeForLaunch()
     @State private var messageText = ""
     @State private var showChatInstructionsSheet = false
     @State private var assistantSelectedTab = 0

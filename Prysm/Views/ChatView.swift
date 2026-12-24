@@ -16,6 +16,7 @@ struct ChatView: View {
     @State private var showInstructionsResetAlert = false
     @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
     @State private var showTokenCount = false
+    @State private var showClearChatAlert = false
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
     @FocusState private var isTextFieldFocused: Bool
@@ -60,13 +61,17 @@ struct ChatView: View {
                     Button(action: { showTokenCount.toggle() }) {
                         Label(showTokenCount ? "Hide Token Count" : "Show Token Count", systemImage: "number")
                     }
+                    ShareLink(item: viewModel.formattedTranscriptForExport()) {
+                        Label("Share Conversation", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(!canActOnConversation)
                     Divider()
                     Button(role: .destructive) {
-                        viewModel.clearChat()
+                        showClearChatAlert = true
                     } label: {
                         Label("Clear Chat", systemImage: "trash")
                     }
-                    .disabled(viewModel.displayedEntries.isEmpty || viewModel.isLoading || viewModel.isSummarizing || viewModel.isApplyingWindow)
+                    .disabled(!canActOnConversation)
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }
@@ -87,6 +92,14 @@ struct ChatView: View {
             }
         }
         .instructionChangeAlert(viewModel: viewModel, isPresented: $showInstructionsResetAlert)
+        .alert("Clear Chat?", isPresented: $showClearChatAlert) {
+            Button("Cancel", role: .cancel) { }
+            Button("Clear", role: .destructive) {
+                viewModel.clearChat()
+            }
+        } message: {
+            Text("This will clear the current conversation. This action cannot be undone.")
+        }
         .alert("Error", isPresented: $viewModel.showError) {
             Button("OK") {
                 viewModel.dismissError()
@@ -210,6 +223,11 @@ struct ChatView: View {
             }
         }
         .defaultScrollAnchor(.bottom)
+    }
+
+    /// Sharing and clearing need a conversation that is not mid-generation.
+    private var canActOnConversation: Bool {
+        viewModel.hasConversationHistory && !viewModel.isLoading && !viewModel.isSummarizing && !viewModel.isApplyingWindow
     }
 
     private var lastTranscriptEntryIsResponse: Bool {

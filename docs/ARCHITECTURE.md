@@ -13,6 +13,7 @@ Prysm/
 │   │   └── Spacing.swift           # Design system constants
 │   ├── Models/
 │   │   ├── ChatMessage.swift       # Chat message model
+│   │   ├── ConversationSeed.swift  # Debug-only seeded conversation for UI tests
 │   │   ├── ConversationSummary.swift # @Generable conversation summary
 │   │   ├── DataModels.swift        # @Generable structured output models
 │   │   ├── ExampleType.swift       # Example categories enum
@@ -51,6 +52,9 @@ Prysm/
 │   ├── SettingsTests.swift
 │   └── UIComponentTests.swift
 ├── PrysmUITests/                   # UI tests
+│   ├── ChatAvailabilityUITests.swift
+│   ├── ConversationUITests.swift
+│   ├── MainFlowsUITests.swift
 │   ├── PrysmUITests.swift
 │   └── PrysmUITestsLaunchTests.swift
 └── Scripts/                        # Asset & project utility scripts
@@ -72,3 +76,7 @@ Run tests in Xcode with `⌘U`:
 - `SettingsTests` — Configuration, appearance mapping, cache storage, and persistence
 - `UIComponentTests` — Design constants, navigation observation, and Markdown rendering
 - `PrysmTests` & `PrysmUITests` — App-level and UI launch checks
+
+### Seeded conversations in UI tests
+
+The on-device model is unavailable on CI simulators, so UI tests cannot produce a real response. Launching a Debug build with `-uiTestSeedConversation` starts the chat with the fixed transcript in `ConversationSeed`, which `ConversationUITests` uses to cover flows that need existing messages: rendering, Clear Chat confirmation, clearing from Settings, and changing instructions mid-conversation.
