@@ -17,8 +17,14 @@ on:
         required: false
         type: string
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths:
+      - "Prysm/**"
+      - "Prysm.xcodeproj/**"
+      - "ExportOptions-AppStore.plist"
+      - "Scripts/**"
+      - "AppIcon.png"
+      - ".github/workflows/testflight.yml"
 
 permissions:
   contents: read
