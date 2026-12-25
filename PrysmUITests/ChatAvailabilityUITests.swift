@@ -27,7 +27,8 @@ final class ChatAvailabilityUITests: XCTestCase {
     @MainActor
     func testUnavailableModelShowsGuidanceAndBlocksSending() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-hasSeenWelcome", "YES"]
+        // Keep test chats out of the user's saved conversation, and the reverse.
+        app.launchArguments = ["-hasSeenWelcome", "YES", "-uiTestConversationStore", "memory"]
         app.launchEnvironment[availabilityOverrideKey] = "appleIntelligenceNotEnabled"
         app.launch()
 

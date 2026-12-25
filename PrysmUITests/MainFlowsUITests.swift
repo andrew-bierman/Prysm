@@ -26,7 +26,11 @@ final class MainFlowsUITests: XCTestCase {
     @MainActor
     private func launchApp(hasSeenWelcome: Bool = true, modelUnavailable: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-hasSeenWelcome", hasSeenWelcome ? "YES" : "NO"]
+        // Keep test chats out of the user's saved conversation, and the reverse.
+        app.launchArguments = [
+            "-hasSeenWelcome", hasSeenWelcome ? "YES" : "NO",
+            "-uiTestConversationStore", "memory"
+        ]
         if modelUnavailable {
             app.launchEnvironment[availabilityOverrideKey] = "appleIntelligenceNotEnabled"
         }
@@ -262,6 +266,19 @@ final class MainFlowsUITests: XCTestCase {
             app.staticTexts["Ask anything — all responses run on-device."].exists,
             "Empty state should remain after a blocked send"
         )
+
+        // The unsent message goes back into the field so it can be retried.
+        // Only the first word is compared because autocorrect may change "Prysm".
+        let draftRestored = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value BEGINSWITH %@", "Hello"),
+            object: messageInput(in: app)
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [draftRestored], timeout: Self.slowRunnerTimeout),
+            .completed,
+            "A blocked send should keep the typed message"
+        )
+        XCTAssertTrue(sendButton.isEnabled, "Send should be enabled so the kept message can be retried")
     }
 
     @MainActor

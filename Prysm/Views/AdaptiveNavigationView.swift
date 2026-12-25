@@ -40,6 +40,10 @@ struct AdaptiveNavigationView: View {
         .background {
             keyboardShortcutButtons
         }
+        // Synchronous, so a saved chat never flashes the empty state first.
+        .onAppear {
+            chatViewModel.restoreSavedConversation()
+        }
     }
 
     private var keyboardShortcutButtons: some View {

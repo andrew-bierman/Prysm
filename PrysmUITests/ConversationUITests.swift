@@ -178,6 +178,14 @@ final class ConversationUITests: XCTestCase {
         XCTAssertEqual(thumbsUp.count, 2, "Each seeded response should offer thumbs up")
         XCTAssertEqual(thumbsDown.count, 2, "Each seeded response should offer thumbs down")
 
+        // Rating one response replaces its buttons and leaves the other response alone.
+        thumbsUp.firstMatch.tap()
+        XCTAssertTrue(
+            message("Positive feedback submitted", in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Thumbs up should confirm that feedback was submitted"
+        )
+        XCTAssertEqual(thumbsUp.count, 1, "Only the unrated response should still offer thumbs up")
+
         // The input stays usable alongside existing messages.
         let input = app.textViews["Message input"].exists
             ? app.textViews["Message input"]

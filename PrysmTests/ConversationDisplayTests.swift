@@ -84,4 +84,84 @@ struct ConversationDisplayTests {
 
         #expect(displayed.map(\.id) == ["p1", "r1", "p2", "r2"])
     }
+
+    // MARK: - Answered entries
+
+    @Test("Answered entries end at the last response")
+    func testAnsweredEntries() {
+        let entries = [
+            instructions("inst"), prompt("p1"), response("r1"), prompt("p2"), response("r2"), prompt("p3")
+        ]
+
+        #expect(ConversationDisplay.answeredEntries(in: entries).map(\.id) == ["p1", "r1", "p2", "r2"])
+        #expect(ConversationDisplay.answeredEntries(in: [instructions("inst"), prompt("p1")]).isEmpty)
+        #expect(ConversationDisplay.answeredEntries(in: []).isEmpty)
+    }
+
+    // MARK: - Recent turns
+
+    private func tokens(_ entries: [Transcript.Entry]) -> Int {
+        entries.reduce(0) { $0 + $1.estimatedTokenCount }
+    }
+
+    private func recentIDs(_ entries: [Transcript.Entry], budget: Int) -> [String] {
+        ConversationDisplay.recentTurns(in: entries, tokenBudget: budget).map(\.id)
+    }
+
+    @Test("Recent turns fill the token budget exactly but never exceed it")
+    func testRecentTurnsBudgetEdge() {
+        let older = [prompt("p1", "First question"), response("r1", "First answer")]
+        let newer = [prompt("p2", "Second question"), response("r2", "Second answer")]
+        let all = older + newer
+
+        #expect(recentIDs(all, budget: tokens(all)) == ["p1", "r1", "p2", "r2"])
+        #expect(recentIDs(all, budget: tokens(all) - 1) == ["p2", "r2"])
+        #expect(recentIDs(all, budget: tokens(newer)) == ["p2", "r2"])
+        #expect(recentIDs(all, budget: tokens(newer) - 1).isEmpty)
+    }
+
+    @Test("Recent turns start at a prompt")
+    func testRecentTurnsStartAtPrompt() {
+        let longPrompt = prompt("p1", String(repeating: "a", count: 900))
+        let rest = [response("r1"), prompt("p2"), response("r2")]
+
+        // r1 fits, but without its prompt it would have no context.
+        #expect(recentIDs([longPrompt] + rest, budget: tokens(rest)) == ["p2", "r2"])
+    }
+
+    @Test("Recent turns stop at the first entry that does not fit")
+    func testRecentTurnsHaveNoGaps() {
+        let first = [prompt("p1"), response("r1")]
+        let long = [prompt("p2"), response("r2", String(repeating: "a", count: 900))]
+        let last = [prompt("p3"), response("r3")]
+
+        // The first turn would fit, but skipping the one between would mislead.
+        #expect(recentIDs(first + long + last, budget: tokens(first + last)) == ["p3", "r3"])
+    }
+
+    @Test("Recent turns drop an unanswered trailing prompt")
+    func testRecentTurnsDropUnansweredPrompt() {
+        let entries = [prompt("p1"), response("r1"), prompt("p2")]
+
+        #expect(recentIDs(entries, budget: 1000) == ["p1", "r1"])
+        // The dropped prompt does not use up budget either.
+        #expect(recentIDs(entries, budget: tokens(Array(entries.prefix(2)))) == ["p1", "r1"])
+        #expect(recentIDs([prompt("p1")], budget: 1000).isEmpty)
+    }
+
+    @Test("A zero budget keeps no turns")
+    func testRecentTurnsZeroBudget() {
+        #expect(recentIDs([prompt("p1"), response("r1")], budget: 0).isEmpty)
+    }
+
+    @Test("Long instructions do not use up the budget for recent turns")
+    func testRecentTurnsIgnoreInstructions() {
+        // A trimmed session carries earlier history in its instructions, which
+        // used to push every recent turn out of the next trim.
+        let longInstructions = instructions("inst", String(repeating: "a", count: 9000))
+        let turns = [prompt("p1"), response("r1"), prompt("p2"), response("r2")]
+        #expect(longInstructions.estimatedTokenCount > tokens(turns))
+
+        #expect(recentIDs([longInstructions] + turns, budget: tokens(turns)) == ["p1", "r1", "p2", "r2"])
+    }
 }

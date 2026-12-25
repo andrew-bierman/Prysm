@@ -26,6 +26,33 @@ struct ConversationDisplay {
         }
     }
 
+    /// Conversation entries up to and including the last response; empty if
+    /// there is no response.
+    static func answeredEntries(in entries: [Transcript.Entry]) -> [Transcript.Entry] {
+        let conversation = conversationEntries(in: entries)
+        guard let lastResponse = conversation.lastIndex(where: { isResponse($0) }) else { return [] }
+        return Array(conversation[...lastResponse])
+    }
+
+    /// Whole recent turns within an estimated token budget: starts at a
+    /// prompt, ends at a response, in chronological order.
+    static func recentTurns(in entries: [Transcript.Entry], tokenBudget: Int) -> [Transcript.Entry] {
+        var newestFirst: [Transcript.Entry] = []
+        var tokenCount = 0
+        for entry in answeredEntries(in: entries).reversed() {
+            tokenCount += entry.estimatedTokenCount
+            if tokenCount > tokenBudget { break }
+            newestFirst.append(entry)
+        }
+        // A response whose prompt did not fit would have no context.
+        return Array(newestFirst.reversed().drop(while: { isResponse($0) }))
+    }
+
+    private static func isResponse(_ entry: Transcript.Entry) -> Bool {
+        if case .response = entry { return true }
+        return false
+    }
+
     /// Archives the conversation entries from an outgoing session's transcript,
     /// skipping entries that are already archived.
     mutating func archive(from entries: [Transcript.Entry]) {
