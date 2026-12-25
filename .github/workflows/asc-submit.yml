@@ -1,0 +1,43 @@
+name: App Store Connect Submit
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Platform(s) to update in App Store Connect
+        required: true
+        default: ios
+        type: choice
+        options:
+          - ios
+          - macos
+          - both
+      status_only:
+        description: Only print App Store Connect status; change nothing
+        required: true
+        default: false
+        type: boolean
+      upload_screenshots:
+        description: Replace the store screenshots
+        required: true
+        default: false
+        type: boolean
+      submit_for_review:
+        description: Submit for App Review after updating metadata
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  asc-submit:
+    uses: andrew-bierman/.github/.github/workflows/asc-submit.yml@main
+    with:
+      platforms: ${{ inputs.platforms }}
+      status_only: ${{ inputs.status_only }}
+      upload_screenshots: ${{ inputs.upload_screenshots }}
+      submit_for_review: ${{ inputs.submit_for_review }}
+      config_path: .github/asc-submit.json
+    secrets: inherit
