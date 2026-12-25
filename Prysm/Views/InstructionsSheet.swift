@@ -24,21 +24,15 @@ struct InstructionsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.large) {
-                    headerSection
+            Form {
+                toggleSection
 
-                    toggleSection
-
-                    if draft.useCustomInstructions {
-                        instructionsEditor
-                        samplePromptsSection
-                    }
-
-                    infoSection
+                if draft.useCustomInstructions {
+                    editorSection
+                    samplesSection
                 }
-                .padding()
             }
+            .formStyle(.grouped)
             .navigationTitle("Custom Instructions")
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -69,115 +63,39 @@ struct InstructionsSheet: View {
 #endif
     }
 
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Label("Customize AI Behavior", systemImage: "wand.and.stars")
-                .font(.headline)
-
-            Text("Set custom instructions to guide how the AI responds to you")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-
     private var toggleSection: some View {
-        Toggle(isOn: $draft.useCustomInstructions) {
-            VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                Text("Enable Custom Instructions")
-                    .font(.subheadline)
-                Text("Apply these instructions to all conversations")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+        Section {
+            Toggle("Enable Custom Instructions", isOn: $draft.useCustomInstructions)
+        } footer: {
+            Text("Your custom instructions are included with every message you send, so responses follow your preferences.")
         }
-        .padding()
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
     }
 
-    private var instructionsEditor: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            HStack {
-                Text("Your Instructions")
-                    .font(.headline)
-                Spacer()
-                Text("\(draft.instructions.count) characters")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
+    private var editorSection: some View {
+        Section {
             TextEditor(text: $draft.instructions)
                 .focused($isTextFieldFocused)
-                .font(.body)
-                .padding(Spacing.small)
-                .frame(minHeight: 150)
-                .scrollContentBackground(.hidden)
-                .background(Color.gray.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
-                .overlay(
-                    RoundedRectangle(cornerRadius: CornerRadius.medium)
-                        .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
-                )
+                .frame(minHeight: 120)
+                .accessibilityLabel("Your Instructions")
+        } header: {
+            Text("Your Instructions")
+                .textCase(nil)
+        } footer: {
+            Text("\(draft.instructions.count) characters")
         }
     }
 
-    private var samplePromptsSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
+    private var samplesSection: some View {
+        Section {
+            ForEach(samplePrompts, id: \.0) { sample in
+                Button(sample.0) {
+                    draft.instructions = sample.1
+                }
+            }
+        } header: {
             Text("Sample Instructions")
-                .font(.headline)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Spacing.small) {
-                    ForEach(samplePrompts, id: \.0) { sample in
-                        Button {
-                            withAnimation(.spring(response: 0.3)) {
-                                draft.instructions = sample.1
-                            }
-                        } label: {
-                            Text(sample.0)
-                                .font(.caption)
-                                .padding(.horizontal, Spacing.medium)
-                                .padding(.vertical, Spacing.small)
-                                .background(Color.accentColor.opacity(0.1))
-                                .foregroundStyle(.primary)
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            if !draft.instructions.isEmpty {
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Text("Preview")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    Text(draft.instructions)
-                        .font(.caption)
-                        .padding(Spacing.small)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.accentColor.opacity(0.05))
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
-                        .lineLimit(3)
-                }
-            }
+                .textCase(nil)
         }
-    }
-
-    private var infoSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Label("How it works", systemImage: "info.circle")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Text("Your custom instructions will be automatically included with every message you send. The AI will follow these guidelines to tailor its responses to your preferences.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding()
-        .background(Color.blue.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
     }
 
     private func saveInstructions() {

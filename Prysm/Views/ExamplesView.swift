@@ -13,96 +13,47 @@ struct ExamplesView: View {
     @Binding var selectedExample: ExampleType?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.large) {
-                headerView
-                exampleGrid
-                if viewModel.isLoading {
-                    loadingView
+        List {
+            Section {
+                ForEach(ExampleType.allCases) { example in
+                    Button {
+                        selectedExample = example
+                    } label: {
+                        ExampleRow(example: example)
+                    }
+                    .buttonStyle(.plain)
                 }
+            } header: {
+                Text("Explore AI Capabilities")
+                    .textCase(nil)
+            } footer: {
+                Text("Try these examples to see what \(AppConfig.appName) can do")
             }
-            .padding()
         }
         .sheet(item: $selectedExample) { example in
             ExampleDetailView(exampleType: example, viewModel: viewModel)
         }
     }
-
-    private var headerView: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Text("Explore AI Capabilities")
-                .font(.title2)
-                .bold()
-
-            Text("Try these examples to see what \(AppConfig.appName) can do")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var exampleGrid: some View {
-        LazyVGrid(columns: adaptiveGridColumns, spacing: Spacing.large) {
-            ForEach(ExampleType.allCases) { example in
-                Button {
-                    selectedExample = example
-                } label: {
-                    ExampleCard(example: example)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private var adaptiveGridColumns: [GridItem] {
-        [
-            GridItem(.adaptive(minimum: 150, maximum: 280), spacing: Spacing.medium)
-        ]
-    }
-
-    private var loadingView: some View {
-        HStack {
-            ProgressView()
-                .scaleEffect(0.8)
-            Text("Generating...")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding()
-        .background(.regularMaterial, in: Capsule())
-    }
 }
 
-struct ExampleCard: View {
+struct ExampleRow: View {
     let example: ExampleType
 
     var body: some View {
-        VStack(spacing: Spacing.medium) {
-            Image(systemName: example.icon)
-                .font(.largeTitle)
-                .foregroundStyle(example.accentColor)
-                .frame(height: 50)
-
-            VStack(spacing: Spacing.xSmall) {
+        Label {
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 Text(example.title)
                     .font(.headline)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.center)
-
                 Text(example.subtitle)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
             }
+        } icon: {
+            Image(systemName: example.icon)
+                .foregroundStyle(example.accentColor)
         }
-        .padding()
-        .frame(maxWidth: .infinity, minHeight: 150)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.large))
-        .overlay(
-            RoundedRectangle(cornerRadius: CornerRadius.large)
-                .stroke(example.accentColor.opacity(0.2), lineWidth: 1)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
@@ -116,20 +67,12 @@ struct ExampleDetailView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.large) {
-                    // Input section
-                    VStack(alignment: .leading, spacing: Spacing.medium) {
-                        Text("What would you like?")
-                            .font(.headline)
+            Form {
+                Section {
+                    TextField("Prompt", text: $prompt, prompt: Text(placeholderText), axis: .vertical)
+                        .labelsHidden()
+                        .lineLimit(3...6)
 
-                        TextField(placeholderText, text: $prompt, axis: .vertical)
-                            .textFieldStyle(.roundedBorder)
-                            .lineLimit(3...6)
-                    }
-                    .padding()
-
-                    // Generate button
                     Button {
                         guard generationTask == nil else { return }
                         generationTask = Task { @MainActor in
@@ -138,36 +81,40 @@ struct ExampleDetailView: View {
                         }
                     } label: {
                         Label("Generate", systemImage: "sparkles")
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
                     .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isLoading || generationTask != nil)
-                    .padding(.horizontal)
+                } header: {
+                    Text("What would you like?")
+                        .textCase(nil)
+                }
 
-                    // Results section
-                    if viewModel.lastGeneratedContent != nil {
-                        resultView
-                    }
-
-                    // Loading indicator
-                    if viewModel.isLoading {
-                        HStack {
+                if viewModel.isLoading {
+                    Section {
+                        HStack(spacing: Spacing.small) {
                             ProgressView()
                             Text("Generating...")
+                                .foregroundStyle(.secondary)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding()
                     }
+                }
 
-                    // Error display
-                    if let error = viewModel.errorMessage {
-                        Text(error)
+                if let error = viewModel.errorMessage {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
-                            .padding()
+                    }
+                }
+
+                if viewModel.lastGeneratedContent != nil {
+                    Section {
+                        resultView
+                    } header: {
+                        Text("Result")
+                            .textCase(nil)
                     }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(exampleType.title)
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -216,38 +163,26 @@ struct ExampleDetailView: View {
 
     @ViewBuilder
     private var resultView: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Text("Result")
-                .font(.headline)
-                .padding(.horizontal)
-
-            // Display based on type
-            Group {
-                if let recipe = viewModel.generatedRecipe {
-                    RecipeResultView(recipe: recipe)
-                } else if let book = viewModel.generatedBook {
-                    BookResultView(book: book)
-                } else if let itinerary = viewModel.generatedItinerary {
-                    TravelResultView(itinerary: itinerary)
-                } else if let story = viewModel.generatedStory {
-                    StoryResultView(story: story)
-                } else if let business = viewModel.generatedBusiness {
-                    BusinessResultView(business: business)
-                } else if let email = viewModel.generatedEmail {
-                    EmailResultView(email: email)
-                } else if let review = viewModel.generatedReview {
-                    ReviewResultView(review: review)
-                } else if let text = viewModel.lastGeneratedContent as? String {
-                    Text(text)
-                        .padding()
-                }
+        Group {
+            if let recipe = viewModel.generatedRecipe {
+                RecipeResultView(recipe: recipe)
+            } else if let book = viewModel.generatedBook {
+                BookResultView(book: book)
+            } else if let itinerary = viewModel.generatedItinerary {
+                TravelResultView(itinerary: itinerary)
+            } else if let story = viewModel.generatedStory {
+                StoryResultView(story: story)
+            } else if let business = viewModel.generatedBusiness {
+                BusinessResultView(business: business)
+            } else if let email = viewModel.generatedEmail {
+                EmailResultView(email: email)
+            } else if let review = viewModel.generatedReview {
+                ReviewResultView(review: review)
+            } else if let text = viewModel.lastGeneratedContent as? String {
+                Text(text)
             }
-            .textSelection(.enabled)
         }
-        .padding()
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.large))
-        .padding()
+        .textSelection(.enabled)
     }
 
     private func generateContent() async {
@@ -309,7 +244,7 @@ struct RecipeResultView: View {
                 }
             }
         }
-        .padding()
+        .padding(.vertical, Spacing.xSmall)
     }
 }
 
@@ -337,7 +272,7 @@ struct BookResultView: View {
             Text(book.recommendation)
                 .font(.body)
         }
-        .padding()
+        .padding(.vertical, Spacing.xSmall)
     }
 }
 
@@ -378,7 +313,7 @@ struct TravelResultView: View {
                 }
             }
         }
-        .padding()
+        .padding(.vertical, Spacing.xSmall)
     }
 }
 
@@ -423,7 +358,7 @@ struct StoryResultView: View {
                 }
             }
         }
-        .padding()
+        .padding(.vertical, Spacing.xSmall)
     }
 }
 
@@ -475,7 +410,7 @@ struct BusinessResultView: View {
                 }
             }
         }
-        .padding()
+        .padding(.vertical, Spacing.xSmall)
     }
 }
 
@@ -506,7 +441,7 @@ struct EmailResultView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding()
+        .padding(.vertical, Spacing.xSmall)
     }
 }
 
@@ -561,7 +496,7 @@ struct ReviewResultView: View {
                     .bold()
             }
         }
-        .padding()
+        .padding(.vertical, Spacing.xSmall)
     }
 }
 

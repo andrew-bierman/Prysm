@@ -1,0 +1,46 @@
+# Prysm agent guide
+
+Prysm is a SwiftUI chat app for iOS, iPadOS, macOS and visionOS 26+ that runs on Apple's on-device Foundation Models. Structure and data flow: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Build and test
+
+Building needs macOS with Xcode 26 or later (Swift 6.0).
+
+```sh
+./build.sh iOS      # or macOS | visionOS | all
+
+# Unit tests
+xcodebuild -project Prysm.xcodeproj -scheme Prysm -destination 'platform=macOS' \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" \
+  -only-testing:PrysmTests test
+
+# UI tests (iPhone simulator)
+xcodebuild -project Prysm.xcodeproj -scheme Prysm -destination 'platform=iOS Simulator,id=<UDID>' \
+  -only-testing:PrysmUITests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+```
+
+Linux has no SwiftUI or FoundationModels, so it can only parse the Swift files (`swiftc -parse`). There, the pull request's CI run (`.github/workflows/ci.yml`) is the compile check: it builds macOS and iOS and runs the unit and UI tests.
+
+## Native SwiftUI
+
+Build every screen from system containers and controls.
+
+**Use**
+
+- `NavigationStack` for each screen and sheet, and `NavigationSplitView` for the regular-width shell.
+- `.navigationTitle` and `.toolbar` for titles and actions. A segmented switcher between sections of a screen goes in the `.principal` toolbar item.
+- `Menu` for grouped actions.
+- `.sheet` for modal tasks, with `.cancellationAction` and `.confirmationAction` toolbar items as the task needs.
+- `Form` or `List` with `Section` headers and footers for settings, options and grouped content.
+- `.safeAreaBar` or `.safeAreaInset` for controls attached to the bottom edge, such as the chat composer.
+
+**Do not use**
+
+- Sticky or pinned custom headers outside the `ScrollView` or `List`, including a header or picker stacked above it in a `VStack`.
+- Custom popovers or menus.
+- Hand-drawn card stacks (padding, material background, rounded rectangle) in place of `Form` rows.
+- A bottom bar placed as a `VStack` sibling of the scrolling content.
+
+## UI-visible labels
+
+`PrysmUITests` finds elements by their visible text and accessibility labels. When you change a label, update the UI tests that use it in the same change.

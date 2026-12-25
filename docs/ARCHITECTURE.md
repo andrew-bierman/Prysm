@@ -6,6 +6,7 @@ Prysm uses an `@Observable` MVVM structure built on SwiftUI and Apple's `Foundat
 
 ```text
 Prysm/
+├── AGENTS.md                       # Build, test and UI rules for contributors and agents
 ├── Prysm/                          # Main app target
 │   ├── PrysmApp.swift              # App entry point and appearance wiring
 │   ├── Constants/
@@ -60,6 +61,7 @@ Prysm/
 │   ├── ConversationPersistenceUITests.swift
 │   ├── ConversationUITests.swift
 │   ├── MainFlowsUITests.swift
+│   ├── NativeLayoutUITests.swift
 │   ├── PrysmUITests.swift
 │   └── PrysmUITestsLaunchTests.swift
 └── Scripts/                        # Asset & project utility scripts
@@ -71,7 +73,8 @@ Prysm/
 - **Session & Context**: `ChatViewModel` manages a `LanguageModelSession`, streams responses, applies a token-budget sliding window (`Transcript+TokenCounting`), and summarizes context when the window is exceeded.
 - **Persistence**: `ConversationStore` keeps the one current conversation in `Application Support/Conversation/conversation.json`, in a directory excluded from backups. `AdaptiveNavigationView` restores it on appear, `ChatViewModel` saves after each answered message, and clearing the chat, refreshing the session, or changing instructions deletes it. The whole chat is shown again, but only recent turns that fit the token budget go back into the model session. With several windows open, one window owns the saved chat at a time; another can take over once the owner closes.
 - **Structured Output**: `DataModels.swift` defines `@Generable` types for recipes, book recommendations, travel plans, stories, business ideas, emails, and product reviews.
-- **Platform Navigation**: `AdaptiveNavigationView` uses `TabView` on compact iOS and `NavigationSplitView` on regular-width iPadOS and macOS.
+- **Platform Navigation**: `AdaptiveNavigationView` uses `TabView` on compact iOS and `NavigationSplitView` on regular-width iPadOS and macOS. The ⌘1–⌘4 section shortcuts live in a `CommandMenu("Go")` in `PrysmApp`.
+- **Native UI**: Screens use system containers and controls only. See the Native SwiftUI rule in [AGENTS.md](../AGENTS.md).
 
 ## Testing
 

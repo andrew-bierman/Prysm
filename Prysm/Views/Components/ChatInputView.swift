@@ -28,39 +28,37 @@ struct ChatInputView: View {
             }
 
             HStack(alignment: .bottom, spacing: Spacing.small) {
-                HStack(alignment: .bottom, spacing: Spacing.small) {
-                    TextField("Type your message...", text: $messageText, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .lineLimit(1...5)
-                        .focused($isTextFieldFocused)
-                        .accessibilityLabel("Message input")
-                        .onSubmit {
-                            sendMessage()
-                        }
+                TextField("Type your message...", text: $messageText, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...5)
+                    .focused($isTextFieldFocused)
+                    .accessibilityLabel("Message input")
+                    .onSubmit {
+                        sendMessage()
+                    }
 #if os(iOS)
-                        .submitLabel(.send)
+                    .submitLabel(.send)
 #endif
 
-                    Button(action: sendMessage) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.title2)
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.accentColor)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Send message")
-                    .help("Send message")
-                    .disabled(
-                        messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                        chatViewModel.isLoading ||
-                        chatViewModel.isSummarizing ||
-                        chatViewModel.isApplyingWindow
-                    )
+                Button(action: sendMessage) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.accentColor)
                 }
-                .padding(Spacing.small)
-                .background(.regularMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.pill))
+                .buttonStyle(.plain)
+                .accessibilityLabel("Send message")
+                .help("Send message")
+                .disabled(
+                    messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                    chatViewModel.isLoading ||
+                    chatViewModel.isSummarizing ||
+                    chatViewModel.isApplyingWindow
+                )
             }
+            .padding(Spacing.small)
+            .background(.regularMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.pill))
             .padding()
         }
     }

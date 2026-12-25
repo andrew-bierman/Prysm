@@ -107,7 +107,8 @@ final class MainFlowsUITests: XCTestCase {
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) -> Bool {
         for _ in 0...maxSwipes {
-            if element.exists && element.isHittable { return true }
+            // Wait briefly so a screen that is still being presented is not scrolled past.
+            if element.waitForExistence(timeout: 1) && element.isHittable { return true }
             app.swipeUp()
         }
         return element.exists && element.isHittable
@@ -117,12 +118,34 @@ final class MainFlowsUITests: XCTestCase {
     private func setSwitch(_ toggle: XCUIElement, on: Bool, timeout: TimeInterval) -> Bool {
         let expected = on ? "1" : "0"
         if (toggle.value as? String) == expected { return true }
-        toggle.tap()
+        // In a Form the labelled switch can span the whole row, where tapping the
+        // middle does nothing. Prefer the control nested inside it.
+        let control = toggle.switches.firstMatch
+        if control.exists {
+            control.tap()
+        } else {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
         let expectation = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", expected),
             object: toggle
         )
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    /// The instructions editor inside the Custom Instructions sheet.
+    @MainActor
+    private func instructionsEditor(in app: XCUIApplication) -> XCUIElement {
+        app.textViews["Your Instructions"]
+    }
+
+    @MainActor
+    private func waitForValue(of element: XCUIElement, containing text: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS %@", text),
+            object: element
+        )
+        return XCTWaiter.wait(for: [expectation], timeout: Self.slowRunnerTimeout) == .completed
     }
 
     @MainActor
@@ -170,6 +193,10 @@ final class MainFlowsUITests: XCTestCase {
         XCTAssertTrue(
             waitForDisappearance(of: continueButton, timeout: Self.slowRunnerTimeout),
             "Continue should be replaced by Get Started on the last page"
+        )
+        XCTAssertTrue(
+            waitForDisappearance(of: app.buttons["Skip"], timeout: Self.slowRunnerTimeout),
+            "There is nothing left to skip on the last page"
         )
         getStartedButton.tap()
 
@@ -341,21 +368,21 @@ final class MainFlowsUITests: XCTestCase {
         XCTAssertTrue(setSwitch(editToggle, on: true, timeout: Self.slowRunnerTimeout), "Custom instructions should be turned on")
         XCTAssertTrue(app.staticTexts["Your Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout), "Editor should appear when enabled")
 
+        let editor = instructionsEditor(in: app)
+        XCTAssertTrue(editor.waitForExistence(timeout: Self.slowRunnerTimeout), "Instructions text editor should exist")
         let professionalSample = app.buttons["Professional"]
-        XCTAssertTrue(professionalSample.waitForExistence(timeout: Self.slowRunnerTimeout), "Professional sample should be shown")
+        XCTAssertTrue(reveal(professionalSample, in: app), "Professional sample should be reachable")
         professionalSample.tap()
         XCTAssertTrue(
-            staticText(containing: "Please provide clear, professional responses", in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
-            "Preview should show the selected sample"
+            waitForValue(of: editor, containing: "Please provide clear, professional responses"),
+            "Choosing a sample should fill the editor"
         )
 
-        let editor = app.textViews.firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: Self.slowRunnerTimeout), "Instructions text editor should exist")
         editor.tap()
         editor.typeText(" Always be brief.")
         XCTAssertTrue(
-            staticText(containing: "Always be brief.", in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
-            "Preview should update with typed instructions"
+            waitForValue(of: editor, containing: "Always be brief."),
+            "Editor should keep typed instructions"
         )
         saveAndDismissInstructionsSheet(in: app)
 
@@ -366,11 +393,11 @@ final class MainFlowsUITests: XCTestCase {
         openInstructionsSheet(in: app)
         XCTAssertTrue(app.staticTexts["Your Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout), "Saved instructions should be loaded")
         let creativeSample = app.buttons["Creative"]
-        XCTAssertTrue(creativeSample.waitForExistence(timeout: Self.slowRunnerTimeout), "Creative sample should be shown")
+        XCTAssertTrue(reveal(creativeSample, in: app), "Creative sample should be reachable")
         creativeSample.tap()
         XCTAssertTrue(
-            staticText(containing: "Be creative and imaginative", in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
-            "Preview should show the cancelled edit before canceling"
+            waitForValue(of: editor, containing: "Be creative and imaginative"),
+            "Editor should show the edit before canceling"
         )
         let cancelButton = app.buttons["Cancel"]
         XCTAssertTrue(cancelButton.waitForExistence(timeout: Self.slowRunnerTimeout))
@@ -384,11 +411,11 @@ final class MainFlowsUITests: XCTestCase {
         openInstructionsSheet(in: app)
         XCTAssertTrue(app.staticTexts["Your Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout), "Saved instructions should be loaded")
         XCTAssertTrue(
-            staticText(containing: "Always be brief.", in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
+            waitForValue(of: editor, containing: "Always be brief."),
             "Reopening should show the previously saved instructions"
         )
         XCTAssertFalse(
-            staticText(containing: "Be creative and imaginative", in: app).exists,
+            (editor.value as? String ?? "").contains("Be creative and imaginative"),
             "Cancelled edits must not be saved"
         )
 
@@ -413,11 +440,11 @@ final class MainFlowsUITests: XCTestCase {
         selectTab("Assistant", in: app)
 
         XCTAssertTrue(
-            app.buttons["Examples"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            app.navigationBars.buttons["Examples"].waitForExistence(timeout: Self.slowRunnerTimeout),
             "Examples segment should exist"
         )
         XCTAssertTrue(
-            app.buttons["Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            app.navigationBars.buttons["Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout),
             "Instructions segment should exist"
         )
         XCTAssertFalse(app.buttons["Tools"].exists, "Tools segment should not exist")
@@ -428,8 +455,7 @@ final class MainFlowsUITests: XCTestCase {
         )
         for card in ["Recipe Ideas", "Book Finder", "Travel Planner"] {
             let cardButton = button(containing: card, in: app)
-            XCTAssertTrue(cardButton.waitForExistence(timeout: Self.slowRunnerTimeout), "Example card should be shown: \(card)")
-            XCTAssertTrue(cardButton.isHittable, "Example card should be tappable: \(card)")
+            XCTAssertTrue(reveal(cardButton, in: app), "Example should be reachable: \(card)")
         }
 
         let recipeCard = button(containing: "Recipe Ideas", in: app)
@@ -447,7 +473,7 @@ final class MainFlowsUITests: XCTestCase {
             "Example sheet should close"
         )
 
-        let instructionsSegment = app.buttons["Instructions"]
+        let instructionsSegment = app.navigationBars.buttons["Instructions"]
         instructionsSegment.tap()
         XCTAssertTrue(
             app.staticTexts["Custom Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout),
@@ -467,8 +493,8 @@ final class MainFlowsUITests: XCTestCase {
         selectTab("Model", in: app)
 
         XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        let modelsSegment = app.buttons["Models"]
-        let parametersSegment = app.buttons["Parameters"]
+        let modelsSegment = app.navigationBars.buttons["Models"]
+        let parametersSegment = app.navigationBars.buttons["Parameters"]
         XCTAssertTrue(modelsSegment.waitForExistence(timeout: Self.slowRunnerTimeout), "Models segment should exist")
         XCTAssertTrue(parametersSegment.waitForExistence(timeout: Self.slowRunnerTimeout), "Parameters segment should exist")
 
@@ -504,7 +530,7 @@ final class MainFlowsUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS[c] 'Use Base System Instructions'")
         ).firstMatch
         XCTAssertTrue(
-            baseInstructionsToggle.waitForExistence(timeout: Self.slowRunnerTimeout),
+            reveal(baseInstructionsToggle, in: app),
             "Settings should show the Use Base System Instructions toggle"
         )
 

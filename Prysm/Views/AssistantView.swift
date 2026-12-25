@@ -19,19 +19,8 @@ struct AssistantView: View {
     @State private var observedInstructions: InstructionsSnapshot?
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Segmented picker for sub-sections
-            Picker("Assistant Configuration", selection: $selectedTab) {
-                Text("Examples").tag(0)
-                Text("Instructions").tag(1)
-            }
-            .pickerStyle(.segmented)
-            .padding()
-
-            // Content based on selection
+        Group {
             switch selectedTab {
-            case 0:
-                ExamplesView(viewModel: examplesViewModel, selectedExample: $selectedExample)
             case 1:
                 instructionsView
             default:
@@ -40,8 +29,18 @@ struct AssistantView: View {
         }
         .navigationTitle("Assistant")
 #if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
 #endif
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Assistant Configuration", selection: $selectedTab) {
+                    Text("Examples").tag(0)
+                    Text("Instructions").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+        }
         .sheet(isPresented: $showingInstructionsSheet) {
             InstructionsSheet(isPresented: $showingInstructionsSheet)
         }
@@ -71,107 +70,68 @@ struct AssistantView: View {
     }
 
     private var instructionsView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.large) {
-                // Header
-                VStack(alignment: .leading, spacing: Spacing.small) {
-                    Label("Custom Instructions", systemImage: "text.alignleft")
-                        .font(.title2)
-                        .bold()
-
-                    Text("Personalize how the AI responds to you")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+        Form {
+            Section {
+                Toggle(isOn: $useCustomInstructions) {
+                    Text("Enable Custom Instructions")
+                    Text("Apply personalized instructions to all conversations")
                 }
-                .padding(.horizontal)
-                .padding(.top)
+            } header: {
+                Text("Custom Instructions")
+                    .textCase(nil)
+            }
 
-                // Instructions toggle and preview
-                VStack(spacing: Spacing.medium) {
-                    Toggle(isOn: $useCustomInstructions) {
-                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            Text("Enable Custom Instructions")
-                                .font(.headline)
-                            Text("Apply personalized instructions to all conversations")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding()
-                    .background(.regularMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
-
-                    if useCustomInstructions {
-                        VStack(alignment: .leading, spacing: Spacing.medium) {
-                            HStack {
-                                Text("Current Instructions")
-                                    .font(.headline)
-                                Spacer()
-                                Button("Edit") {
-                                    showingInstructionsSheet = true
-                                }
-                                .buttonStyle(.bordered)
-                            }
-
-                            if customInstructions.isEmpty {
-                                Text("No instructions set. Tap Edit to add your preferences.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding()
-                                    .background(Color.secondary.opacity(0.1))
-                                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
-                            } else {
-                                Text(customInstructions)
-                                    .font(.subheadline)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding()
-                                    .background(Color.accentColor.opacity(0.1))
-                                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
-                            }
-                        }
-                        .padding()
-                        .background(.regularMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+            if useCustomInstructions {
+                Section {
+                    if customInstructions.isEmpty {
+                        Text("No instructions set. Tap Edit to add your preferences.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(customInstructions)
                     }
 
-                    // Quick templates
-                    VStack(alignment: .leading, spacing: Spacing.medium) {
-                        Text("Quick Templates")
-                            .font(.headline)
-
-                        LazyVGrid(columns: [
-                            GridItem(.adaptive(minimum: 150, maximum: 280), spacing: Spacing.medium)
-                        ], spacing: Spacing.medium) {
-                            ForEach(instructionTemplates, id: \.name) { template in
-                                Button {
-                                    customInstructions = template.instructions
-                                    useCustomInstructions = true
-                                    handleInstructionsChange()
-                                } label: {
-                                    VStack(alignment: .leading, spacing: Spacing.small) {
-                                        Label(template.name, systemImage: template.icon)
-                                            .font(.subheadline)
-                                            .fontWeight(.medium)
-                                        Text(template.description)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.leading)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding()
-                                    .background(.regularMaterial)
-                                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                    Button("Edit") {
+                        showingInstructionsSheet = true
                     }
-                    .padding()
+                } header: {
+                    Text("Current Instructions")
+                        .textCase(nil)
                 }
-                .padding(.horizontal)
+            }
+
+            Section {
+                ForEach(instructionTemplates, id: \.name) { template in
+                    templateRow(template)
+                }
+            } header: {
+                Text("Quick Templates")
+                    .textCase(nil)
             }
         }
+        .formStyle(.grouped)
+    }
+
+    private func templateRow(_ template: InstructionTemplate) -> some View {
+        Button {
+            customInstructions = template.instructions
+            useCustomInstructions = true
+            handleInstructionsChange()
+        } label: {
+            Label {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    Text(template.name)
+                    Text(template.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: template.icon)
+                    .foregroundStyle(.tint)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

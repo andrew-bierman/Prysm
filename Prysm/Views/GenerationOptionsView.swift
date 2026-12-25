@@ -19,172 +19,109 @@ struct GenerationOptionsView: View {
     var showsNavigationTitle = true
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.large) {
-                headerView
-
-                temperatureSection
-                tokensSection
-                behaviorSection
-
-                resetButton
-            }
-            .padding()
+        Form {
+            temperatureSection
+            tokensSection
+            behaviorSection
+            resetSection
         }
+        .formStyle(.grouped)
         .optionalNavigationTitle("Generation Options", isEnabled: showsNavigationTitle)
-        .confirmationDialog("Reset to Defaults?", isPresented: $showingResetConfirmation) {
-            Button("Reset", role: .destructive) {
-                resetToDefaults()
-            }
-        } message: {
-            Text("This will reset all generation options to their default values.")
-        }
-    }
-
-    private var headerView: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Text("Fine-tune AI Responses")
-                .font(.title2)
-                .bold()
-
-            Text("Adjust how the AI generates responses to match your preferences")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
     }
 
     private var temperatureSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Label("Creativity", systemImage: "sparkles")
-                .font(.headline)
-
-            Text("Higher values make responses more creative and varied")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                HStack {
-                    Text("Conservative")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(String(format: "%.1f", temperature))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Text("Creative")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Slider(value: $temperature, in: 0...2, step: 0.1)
-                    .tint(.purple)
+        Section {
+            LabeledContent("Temperature") {
+                Text(temperature, format: .number.precision(.fractionLength(1)))
+                    .monospacedDigit()
             }
-            .padding()
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+
+            Slider(value: $temperature, in: 0...2, step: 0.1) {
+                Text("Creativity")
+            } minimumValueLabel: {
+                Text("Conservative").font(.caption)
+            } maximumValueLabel: {
+                Text("Creative").font(.caption)
+            }
+            .labelsHidden()
+            .accessibilityLabel("Creativity")
+        } header: {
+            Text("Creativity")
+                .textCase(nil)
+        } footer: {
+            Text("Higher values make responses more creative and varied")
         }
     }
 
     private var tokensSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Label("Response Length", systemImage: "text.alignleft")
-                .font(.headline)
-
-            Text("Maximum tokens per response")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                HStack {
-                    Text("Short")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(maxTokens)")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Text("Long")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Slider(value: Binding(
-                    get: { Double(maxTokens) },
-                    set: { maxTokens = Int($0) }
-                ), in: 256...8192, step: 256)
-                    .tint(.green)
+        Section {
+            LabeledContent("Maximum Tokens") {
+                Text("\(maxTokens)")
+                    .monospacedDigit()
             }
-            .padding()
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+
+            Slider(value: Binding(
+                get: { Double(maxTokens) },
+                set: { maxTokens = Int($0) }
+            ), in: 256...8192, step: 256) {
+                Text("Response Length")
+            } minimumValueLabel: {
+                Text("Short").font(.caption)
+            } maximumValueLabel: {
+                Text("Long").font(.caption)
+            }
+            .labelsHidden()
+            .accessibilityLabel("Response Length")
+        } header: {
+            Text("Response Length")
+                .textCase(nil)
+        } footer: {
+            Text("Maximum tokens per response")
         }
     }
 
     private var behaviorSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            Label("Behavior", systemImage: "gearshape")
-                .font(.headline)
-
-            VStack(spacing: 0) {
-                Toggle(isOn: $streamResponses) {
-                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                        Text("Stream Responses")
-                            .font(.subheadline)
-                        Text("Show responses as they're generated")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding()
-
-                Divider()
-
-                Toggle(isOn: $autoSummarize) {
-                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                        Text("Auto-Summarize")
-                            .font(.subheadline)
-                        Text("Automatically summarize long conversations")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding()
-
-                Divider()
-
-                HStack {
-                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                        Text("Context Window")
-                            .font(.subheadline)
-                        Text("\(contextWindowSize) tokens")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Stepper("", value: $contextWindowSize, in: 1024...16384, step: 1024)
-                        .labelsHidden()
-                }
-                .padding()
+        Section {
+            Toggle(isOn: $streamResponses) {
+                Text("Stream Responses")
+                Text("Show responses as they're generated")
             }
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+
+            Toggle(isOn: $autoSummarize) {
+                Text("Auto-Summarize")
+                Text("Automatically summarize long conversations")
+            }
+
+            Stepper(value: $contextWindowSize, in: 1024...16384, step: 1024) {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    Text("Context Window")
+                    Text("\(contextWindowSize) tokens")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Behavior")
+                .textCase(nil)
         }
     }
 
-    private var resetButton: some View {
-        Button {
-            showingResetConfirmation = true
-        } label: {
-            Label("Reset to Defaults", systemImage: "arrow.counterclockwise")
-                .frame(maxWidth: .infinity)
+    private var resetSection: some View {
+        Section {
+            Button {
+                showingResetConfirmation = true
+            } label: {
+                Label("Reset to Defaults", systemImage: "arrow.counterclockwise")
+            }
+            // Attached to the row so iPad anchors the dialog to it.
+            .confirmationDialog("Reset to Defaults?", isPresented: $showingResetConfirmation) {
+                Button("Reset", role: .destructive) {
+                    resetToDefaults()
+                }
+            } message: {
+                Text("This will reset all generation options to their default values.")
+            }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .padding(.top)
     }
 
     private func resetToDefaults() {
@@ -205,7 +142,7 @@ private extension View {
             self
                 .navigationTitle(title)
 #if os(iOS)
-                .navigationBarTitleDisplayMode(.large)
+                .navigationBarTitleDisplayMode(.inline)
 #endif
         } else {
             self

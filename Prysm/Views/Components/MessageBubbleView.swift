@@ -17,6 +17,13 @@ struct MessageBubbleView: View {
     let message: ChatMessage
     @Environment(ChatViewModel.self) var viewModel
 
+    /// Minimum hit target for the feedback buttons.
+#if os(macOS)
+    private static let feedbackTargetSize: CGFloat = 28
+#else
+    private static let feedbackTargetSize: CGFloat = 44
+#endif
+
     var body: some View {
         HStack {
             if message.isFromUser {
@@ -62,11 +69,12 @@ struct MessageBubbleView: View {
 
                     if !message.isFromUser, let entryID = message.entryID {
                         // Feedback buttons for AI responses
-                        HStack(spacing: Spacing.xSmall) {
+                        HStack(spacing: 0) {
                             if let sentiment = viewModel.getFeedback(for: entryID) {
                                 Image(systemName: sentiment == .positive ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
                                     .font(.caption2)
                                     .foregroundStyle(sentiment == .positive ? .green : .red)
+                                    .frame(width: Self.feedbackTargetSize, height: Self.feedbackTargetSize)
                                     .accessibilityLabel(sentiment == .positive ? "Positive feedback submitted" : "Negative feedback submitted")
                             } else {
                                 Button {
@@ -74,6 +82,8 @@ struct MessageBubbleView: View {
                                 } label: {
                                     Image(systemName: "hand.thumbsup")
                                         .font(.caption2)
+                                        .frame(width: Self.feedbackTargetSize, height: Self.feedbackTargetSize)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.secondary)
@@ -84,6 +94,8 @@ struct MessageBubbleView: View {
                                 } label: {
                                     Image(systemName: "hand.thumbsdown")
                                         .font(.caption2)
+                                        .frame(width: Self.feedbackTargetSize, height: Self.feedbackTargetSize)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.secondary)

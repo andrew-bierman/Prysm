@@ -51,25 +51,14 @@ struct ModelUnavailableView: View {
     let reason: SystemLanguageModel.Availability.UnavailableReason?
     @Environment(\.dismiss) private var dismiss
 
-    private var systemBackgroundColor: Color {
-#if os(iOS) || os(visionOS)
-        Color(UIColor.systemBackground)
-#else
-        Color(NSColor.windowBackgroundColor)
-#endif
-    }
-
     var body: some View {
         ModelUnavailableContent(
             reason: ModelUnavailabilityReason.from(reason),
             onContinue: { dismiss() }
         )
-#if os(iOS) || os(visionOS)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(systemBackgroundColor)
-#else
-        .frame(width: 500, height: 300)
-        .background(systemBackgroundColor)
+#if os(macOS)
+        .padding()
+        .frame(minWidth: 500, minHeight: 300)
 #endif
     }
 }

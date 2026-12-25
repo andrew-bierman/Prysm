@@ -73,11 +73,10 @@ struct SettingsView: View {
             handleInstructionsChange()
         }
         .instructionChangeAlert(viewModel: chatViewModel, isPresented: $showInstructionsResetAlert)
+        .formStyle(.grouped)
         .navigationTitle("Settings")
 #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
-#else
-        .formStyle(.grouped)
 #endif
         .sheet(isPresented: $showingAbout) {
             AboutView()
@@ -93,7 +92,7 @@ struct SettingsView: View {
     }
 
     private var appearanceSection: some View {
-        Section("Appearance") {
+        Section {
             Picker("Theme", selection: $appearanceMode) {
                 Label("System", systemImage: "circle.lefthalf.filled").tag("system")
                 Label("Light", systemImage: "sun.max.fill").tag("light")
@@ -129,6 +128,9 @@ struct SettingsView: View {
                 Text("Large").tag("large")
                 Text("Extra Large").tag("xlarge")
             }
+        } header: {
+            Text("Appearance")
+                .textCase(nil)
         }
     }
 
@@ -141,6 +143,7 @@ struct SettingsView: View {
             }
         } header: {
             Text("Chat")
+                .textCase(nil)
         } footer: {
             if !useBaseInstructions {
                 Text("Base system instructions are disabled. The AI will have no predefined behavior constraints.")
@@ -149,10 +152,8 @@ struct SettingsView: View {
     }
 
     private var privacySection: some View {
-        Section("Privacy & Security") {
-            HStack {
-                Image(systemName: "lock.shield.fill")
-                    .foregroundStyle(.green)
+        Section {
+            Label {
                 VStack(alignment: .leading) {
                     Text("On-Device Processing")
                         .font(.subheadline)
@@ -160,6 +161,9 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            } icon: {
+                Image(systemName: "lock.shield.fill")
+                    .foregroundStyle(.green)
             }
 
             Button(role: .destructive) {
@@ -175,17 +179,15 @@ struct SettingsView: View {
             } message: {
                 Text("This will clear the current conversation. This action cannot be undone.")
             }
+        } header: {
+            Text("Privacy & Security")
+                .textCase(nil)
         }
     }
 
     private var dataSection: some View {
-        Section("Data & Storage") {
-            HStack {
-                Text("Cache Size")
-                Spacer()
-                Text(cacheSizeText)
-                    .foregroundStyle(.secondary)
-            }
+        Section {
+            LabeledContent("Cache Size", value: cacheSizeText)
 
             Button("Clear Cache") {
                 clearCache()
@@ -204,6 +206,9 @@ struct SettingsView: View {
             Button("Reset All Settings", role: .destructive) {
                 showingResetAlert = true
             }
+        } header: {
+            Text("Data & Storage")
+                .textCase(nil)
         }
     }
 
@@ -212,14 +217,8 @@ struct SettingsView: View {
             Button {
                 showingAbout = true
             } label: {
-                HStack {
-                    Label("About \(AppConfig.appName)", systemImage: "info.circle")
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Label("About \(AppConfig.appName)", systemImage: "info.circle")
+                    .foregroundStyle(.primary)
             }
 
             if let supportURL = AppConfig.supportURL {
@@ -243,6 +242,7 @@ struct SettingsView: View {
                 Image(systemName: "arrow.up.forward.square")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -299,100 +299,45 @@ struct AboutView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: Spacing.large) {
-                    // App Icon and Name
-                    VStack(spacing: Spacing.medium) {
-                        ZStack {
-                            LinearGradient(
-                                colors: [.accentColor, .purple, .pink],
-                                startPoint: animateGradient ? .topLeading : .bottomTrailing,
-                                endPoint: animateGradient ? .bottomTrailing : .topLeading
-                            )
-                            .mask(
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 80))
-                            )
-                            .frame(width: 100, height: 100)
-                        }
-                        .onAppear {
-                            guard !reduceMotion else { return }
-                            withAnimation(.easeInOut(duration: 3).repeatForever(autoreverses: true)) {
-                                animateGradient.toggle()
-                            }
-                        }
-
-                        Text(AppConfig.appName)
-                            .font(.largeTitle)
-                            .bold()
-
-                        Text(AppConfig.fullVersionString)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top)
-
-                    // Description
-                    VStack(spacing: Spacing.medium) {
-                        Text("Powered by Apple Intelligence")
-                            .font(.headline)
-
-                        Text("\(AppConfig.appName) brings the power of advanced language models to your fingertips, with a focus on privacy, performance, and ease of use.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.horizontal)
-
-                    // Features
-                    VStack(alignment: .leading, spacing: Spacing.medium) {
-                        Text("Key Features")
-                            .font(.headline)
-                            .padding(.horizontal)
-
-                        ForEach(features, id: \.title) { feature in
-                            HStack(alignment: .top, spacing: Spacing.medium) {
-                                Image(systemName: feature.icon)
-                                    .foregroundStyle(.tint)
-                                    .frame(width: 24)
-
-                                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                                    Text(feature.title)
-                                        .font(.subheadline)
-                                        .bold()
-                                    Text(feature.description)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Spacer()
-                            }
-                            .padding(.horizontal)
-                        }
-                    }
-                    .padding(.vertical)
-
-                    // Credits
-                    VStack(spacing: Spacing.small) {
-                        Text("Developed by \(AppConfig.developerName)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        Text("Published by \(AppConfig.publisherName)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        Text("Built with SwiftUI and FoundationModels")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        Text(AppConfig.copyright)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding()
+            Form {
+                Section {
+                    appHeader
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
                 }
+
+                Section {
+                    ForEach(features, id: \.title) { feature in
+                        Label {
+                            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                                Text(feature.title)
+                                    .font(.subheadline)
+                                    .bold()
+                                Text(feature.description)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: feature.icon)
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                } header: {
+                    Text("Key Features")
+                        .textCase(nil)
+                }
+
+                Section {
+                    Text("Developed by \(AppConfig.developerName)")
+                    Text("Published by \(AppConfig.publisherName)")
+                    Text("Built with SwiftUI and FoundationModels")
+                } footer: {
+                    Text(AppConfig.copyright)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
+            .formStyle(.grouped)
             .navigationTitle("About")
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -408,6 +353,44 @@ struct AboutView: View {
 #if os(macOS)
         .frame(minWidth: 420, minHeight: 500)
 #endif
+    }
+
+    private var appHeader: some View {
+        VStack(spacing: Spacing.medium) {
+            LinearGradient(
+                colors: [.accentColor, .purple, .pink],
+                startPoint: animateGradient ? .topLeading : .bottomTrailing,
+                endPoint: animateGradient ? .bottomTrailing : .topLeading
+            )
+            .mask(
+                Image(systemName: "sparkles")
+                    .font(.system(size: 80))
+            )
+            .frame(width: 100, height: 100)
+            .accessibilityHidden(true)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 3).repeatForever(autoreverses: true)) {
+                    animateGradient.toggle()
+                }
+            }
+
+            Text(AppConfig.appName)
+                .font(.largeTitle)
+                .bold()
+
+            Text(AppConfig.fullVersionString)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Text("Powered by Apple Intelligence")
+                .font(.headline)
+
+            Text("\(AppConfig.appName) brings the power of advanced language models to your fingertips, with a focus on privacy, performance, and ease of use.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
     }
 
     private var features: [(title: String, description: String, icon: String)] {

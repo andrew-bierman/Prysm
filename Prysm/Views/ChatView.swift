@@ -28,9 +28,8 @@ struct ChatView: View {
     ]
 
     var body: some View {
-        VStack(spacing: 0) {
-            messagesView
-
+        messagesView
+        .safeAreaBar(edge: .bottom, spacing: 0) {
             ChatInputView(
                 messageText: $messageText,
                 isTextFieldFocused: $isTextFieldFocused
@@ -73,7 +72,7 @@ struct ChatView: View {
                     }
                     .disabled(!canActOnConversation)
                 } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    Label("More", systemImage: "ellipsis")
                 }
             }
         }
@@ -175,12 +174,6 @@ struct ChatView: View {
                         .padding(.horizontal)
                         .id("windowing")
                     }
-
-                    // Empty spacer for bottom padding
-                    Rectangle()
-                        .fill(.clear)
-                        .frame(height: 1)
-                        .id("bottom")
                 }
                 .padding(.vertical)
             }
