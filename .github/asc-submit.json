@@ -1,0 +1,37 @@
+{
+  "bundle_id": "andrewbierman.prysm",
+  "version": "Prysm.xcodeproj/project.pbxproj",
+  "metadata_doc": "docs/app-store-metadata.md",
+  "metadata": {
+    "subtitle": {
+      "field": "Subtitle"
+    },
+    "privacy_url": {
+      "field": "Privacy Policy URL"
+    },
+    "promotional_text": {
+      "field": "Promotional text"
+    },
+    "keywords": {
+      "field": "Keywords"
+    },
+    "description": {
+      "section": "Description"
+    },
+    "support_url": {
+      "field": "Support URL"
+    },
+    "whats_new": {
+      "section": "What's New"
+    },
+    "copyright": {
+      "field": "Copyright"
+    }
+  },
+  "primary_category": "PRODUCTIVITY",
+  "secondary_category": "UTILITIES",
+  "platforms": {
+    "ios": {},
+    "macos": {}
+  }
+}
