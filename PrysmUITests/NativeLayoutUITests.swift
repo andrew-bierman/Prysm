@@ -201,7 +201,11 @@ final class NativeLayoutUITests: XCTestCase {
         selectTab("Model", in: app)
         selectSegment("Parameters", in: app)
 
-        let creativity = app.sliders["Creativity"]
+        XCTAssertTrue(
+            app.staticTexts["Creativity"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Creativity section should be shown"
+        )
+        let creativity = app.sliders.firstMatch
         XCTAssertTrue(creativity.waitForExistence(timeout: Self.slowRunnerTimeout), "Creativity slider should be shown")
 
         // Reset first, so the comparison starts from the defaults whatever an earlier run left.
