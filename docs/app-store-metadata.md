@@ -31,4 +31,4 @@ Workflow: `.github/workflows/testflight.yml`
 - Uses App Store Connect API Cloud-Managed signing (`ExportOptions-AppStore.plist` with `signingStyle = automatic`, `method = app-store-connect`, `destination = upload`, `teamID = 666HGMV2LU`).
 - Requires only the 3 App Store Connect API secrets (`APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_BASE64`); no `.p12` certificates or manual provisioning profiles are stored or imported.
 - Archives iOS unsigned and macOS ad-hoc, then runs `xcodebuild -exportArchive -allowProvisioningUpdates` with ASC API key authentication.
-- Trigger via `workflow_dispatch` (`platform`: `ios` | `macos` | `all`, optional `build_number`) or by pushing a `v*` tag.
+- Runs automatically on pushes to `main` that change the app, project, export options, `Scripts/`, `AppIcon.png`, or the workflow itself. Can also be run manually via `workflow_dispatch` (`platform`: `ios` | `macos` | `all`, optional `build_number`).

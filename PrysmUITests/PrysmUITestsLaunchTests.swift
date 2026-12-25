@@ -20,6 +20,8 @@ final class PrysmUITestsLaunchTests: XCTestCase {
     @MainActor
     func testLaunch() throws {
         let app = XCUIApplication()
+        // Keep test chats out of the user's saved conversation, and the reverse.
+        app.launchArguments = ["-uiTestConversationStore", "memory"]
         app.launch()
 
         let attachment = XCTAttachment(screenshot: app.screenshot())

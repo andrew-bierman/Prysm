@@ -77,7 +77,11 @@ struct ChatInputView: View {
         isTextFieldFocused = true
 
         Task {
-            await chatViewModel.sendMessage(trimmedMessage)
+            let wasHandled = await chatViewModel.sendMessage(trimmedMessage)
+            // Give a failed message back, unless a new one has been started meanwhile.
+            if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                messageText = trimmedMessage
+            }
         }
     }
 }

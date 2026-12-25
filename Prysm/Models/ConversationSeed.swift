@@ -20,6 +20,16 @@ enum ConversationSeed {
     /// Launch argument that requests the seeded conversation.
     static let launchArgument = "-uiTestSeedConversation"
 
+    /// Launch argument that chooses where the chat is saved: `memory` or `disk`.
+    static let storeLaunchArgument = "-uiTestConversationStore"
+
+    enum StoreRequest: String {
+        /// Not saved at all.
+        case memory
+        /// Saved to a file of its own, never the user's chat.
+        case disk
+    }
+
     struct Exchange: Equatable {
         let prompt: String
         let response: String
@@ -38,6 +48,19 @@ enum ConversationSeed {
 
     static func isRequested(in arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         arguments.contains(launchArgument)
+    }
+
+    /// The requested store, or nil when the argument is absent. A missing or
+    /// unknown value means `memory`, so a typo cannot touch the user's chat.
+    static func storeRequest(in arguments: [String] = ProcessInfo.processInfo.arguments) -> StoreRequest? {
+        guard let index = arguments.firstIndex(of: storeLaunchArgument) else { return nil }
+        guard arguments.indices.contains(index + 1) else { return .memory }
+        return StoreRequest(rawValue: arguments[index + 1]) ?? .memory
+    }
+
+    static func makeDiskStore() -> ConversationStore {
+        let directory = ConversationStore.shared.fileURL.deletingLastPathComponent()
+        return ConversationStore(fileURL: directory.appendingPathComponent("ui-test-conversation.json"))
     }
 
     static func transcript() -> Transcript {
@@ -60,13 +83,24 @@ enum ConversationSeed {
 
 extension ChatViewModel {
     /// The view model the app launches with. Debug builds honour
-    /// `ConversationSeed.launchArgument`; every other launch starts empty.
+    /// `ConversationSeed.launchArgument` and `ConversationSeed.storeLaunchArgument`;
+    /// every other launch uses the user's saved chat. Nothing is read from disk
+    /// until the view calls `restoreSavedConversation()`.
     static func makeForLaunch(arguments: [String] = ProcessInfo.processInfo.arguments) -> ChatViewModel {
 #if DEBUG
+        let storeRequest = ConversationSeed.storeRequest(in: arguments)
+        let testStore = storeRequest == .disk ? ConversationSeed.makeDiskStore() : nil
+
         if ConversationSeed.isRequested(in: arguments) {
-            return ChatViewModel(session: LanguageModelSession(transcript: ConversationSeed.transcript()))
+            return ChatViewModel(
+                session: LanguageModelSession(transcript: ConversationSeed.transcript()),
+                store: testStore
+            )
+        }
+        if storeRequest != nil {
+            return ChatViewModel(store: testStore)
         }
 #endif
-        return ChatViewModel()
+        return ChatViewModel(store: ConversationStore.shared)
     }
 }

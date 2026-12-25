@@ -21,7 +21,11 @@ final class PrysmUITests: XCTestCase {
     @MainActor
     private func launchApp(hasSeenWelcome: Bool) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-hasSeenWelcome", hasSeenWelcome ? "YES" : "NO"]
+        // Keep test chats out of the user's saved conversation, and the reverse.
+        app.launchArguments = [
+            "-hasSeenWelcome", hasSeenWelcome ? "YES" : "NO",
+            "-uiTestConversationStore", "memory"
+        ]
         app.launch()
         dismissUnavailableSheetIfPresent(app)
         return app
