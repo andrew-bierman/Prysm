@@ -13,101 +13,75 @@ struct LanguagesView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("selectedLanguageModel") private var selectedModel = "default"
     @State private var state: ModelsTabState?
-    @State private var availableModels: [LanguageModelInfo] = []
 
     init(availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }) {
         self.availability = availability
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.large) {
-                headerView
-
-                if let state {
-                    switch state {
-                    case .available:
-                        if availableModels.isEmpty {
-                            emptyStateView
-                        } else {
-                            modelsList
-                        }
-                    case .unavailable(let reason):
-                        unavailableView(for: reason)
-                    }
-                } else {
-                    ProgressView("Checking available models...")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                }
-            }
-            .padding()
-        }
-        .task {
-            refreshAvailability()
-        }
-        .onAppear {
-            refreshAvailability()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+        content
+            .onAppear {
                 refreshAvailability()
             }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    refreshAvailability()
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch state {
+        case .available:
+            if availableModels.isEmpty {
+                emptyStateView
+            } else {
+                modelsList
+            }
+        case .unavailable(let reason):
+            ModelUnavailableContent(reason: reason)
+        case nil:
+            ProgressView("Checking available models...")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private var headerView: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Text(availableModels.count > 1 ? "Choose Your AI Model" : "Your AI Model")
-                .font(.title2)
-                .bold()
-
-            Text(availableModels.count > 1 ? "Select the language model that best fits your needs" : "Prysm uses Apple's privacy-focused on-device language model")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func unavailableView(for reason: ModelUnavailabilityReason) -> some View {
-        ModelUnavailableContent(reason: reason)
+    private var availableModels: [LanguageModelInfo] {
+        state?.models ?? []
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: Spacing.medium) {
-            Image(systemName: "brain")
-                .font(.system(size: 60))
-                .foregroundStyle(.secondary)
-
-            Text("No models available")
-                .font(.headline)
-
-            Text("Language models will appear here when available")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Spacing.xLarge * 2)
+        ContentUnavailableView(
+            "No models available",
+            systemImage: "brain",
+            description: Text("Language models will appear here when available")
+        )
     }
 
     private var modelsList: some View {
-        VStack(spacing: Spacing.medium) {
-            ForEach(availableModels) { model in
-                ModelCard(
-                    model: model,
-                    isSelected: selectedModel == model.id,
-                    action: {
-                        selectedModel = model.id
-                    }
-                )
+        List {
+            Section {
+                ForEach(availableModels) { model in
+                    ModelRow(
+                        model: model,
+                        isSelected: selectedModel == model.id,
+                        action: {
+                            selectedModel = model.id
+                        }
+                    )
+                }
+            } header: {
+                Text(availableModels.count > 1 ? "Choose Your AI Model" : "Your AI Model")
+                    .textCase(nil)
+            } footer: {
+                Text(availableModels.count > 1 ? "Select the language model that best fits your needs" : "Prysm uses Apple's privacy-focused on-device language model")
             }
         }
     }
 
     private func refreshAvailability() {
-        let newState = ModelsTabState(availability: availability())
-        state = newState
-        availableModels = newState.models
+        state = ModelsTabState(availability: availability())
     }
 }
 
@@ -225,69 +199,46 @@ struct LanguageModelInfo: Identifiable {
     var isPro: Bool = false
 }
 
-struct ModelCard: View {
+struct ModelRow: View {
     let model: LanguageModelInfo
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: Spacing.medium) {
-                HStack {
-                    Image(systemName: model.icon)
-                        .font(.largeTitle)
-                        .foregroundStyle(model.accentColor)
+            HStack(spacing: Spacing.medium) {
+                Label {
+                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                        Text(model.isPro ? "\(model.name) (Pro)" : model.name)
+                            .font(.headline)
 
-                    Spacer()
+                        Text(model.description)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
 
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(.green)
-                    }
-
-                    if model.isPro {
-                        Label("Pro", systemImage: "star.fill")
-                            .font(.caption)
-                            .padding(.horizontal, Spacing.small)
-                            .padding(.vertical, Spacing.xSmall)
-                            .background(model.accentColor.opacity(0.2))
-                            .clipShape(Capsule())
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Text(model.name)
-                        .font(.headline)
-
-                    Text(model.description)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !model.capabilities.isEmpty {
-                    HStack(spacing: Spacing.small) {
-                        ForEach(model.capabilities.prefix(3), id: \.self) { capability in
-                            Text(capability)
+                        if !model.capabilities.isEmpty {
+                            Text(model.capabilities.joined(separator: " · "))
                                 .font(.caption)
-                                .padding(.horizontal, Spacing.small)
-                                .padding(.vertical, Spacing.xSmall)
-                                .background(.secondary.opacity(0.1))
-                                .clipShape(Capsule())
+                                .foregroundStyle(.secondary)
                         }
                     }
+                } icon: {
+                    Image(systemName: model.icon)
+                        .foregroundStyle(model.accentColor)
+                }
+
+                Spacer(minLength: Spacing.small)
+
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
                 }
             }
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? model.accentColor.opacity(0.1) : Color.clear)
-            .overlay(
-                RoundedRectangle(cornerRadius: CornerRadius.large)
-                    .stroke(isSelected ? model.accentColor : Color.secondary.opacity(0.2), lineWidth: isSelected ? 2 : 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.large))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

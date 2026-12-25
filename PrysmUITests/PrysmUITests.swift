@@ -101,12 +101,12 @@ final class PrysmUITests: XCTestCase {
 
         // Assistant -> Examples & Instructions
         tabBar.buttons["Assistant"].tap()
-        XCTAssertTrue(app.buttons["Examples"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        XCTAssertTrue(app.navigationBars.buttons["Examples"].waitForExistence(timeout: Self.slowRunnerTimeout))
         XCTAssertFalse(app.buttons["Tools"].exists, "Tools segment should not exist")
-        XCTAssertTrue(app.buttons["Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        app.buttons["Instructions"].tap()
+        XCTAssertTrue(app.navigationBars.buttons["Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        app.navigationBars.buttons["Instructions"].tap()
         XCTAssertTrue(app.staticTexts["Custom Instructions"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        app.buttons["Examples"].tap()
+        app.navigationBars.buttons["Examples"].tap()
 
         let recipesCard = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Recipe'")).firstMatch
         if recipesCard.waitForExistence(timeout: 3) {
@@ -118,8 +118,8 @@ final class PrysmUITests: XCTestCase {
 
         // Model -> Models & Parameters
         tabBar.buttons["Model"].tap()
-        XCTAssertTrue(app.buttons["Parameters"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        app.buttons["Parameters"].tap()
+        XCTAssertTrue(app.navigationBars.buttons["Parameters"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        app.navigationBars.buttons["Parameters"].tap()
         XCTAssertTrue(app.staticTexts["Creativity"].waitForExistence(timeout: Self.slowRunnerTimeout))
 
         // Settings -> About & Links

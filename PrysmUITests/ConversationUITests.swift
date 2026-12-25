@@ -124,7 +124,14 @@ final class ConversationUITests: XCTestCase {
     private func setSwitch(_ toggle: XCUIElement, on: Bool) -> Bool {
         let expected = on ? "1" : "0"
         if (toggle.value as? String) == expected { return true }
-        toggle.tap()
+        // In a Form the labelled switch can span the whole row, where tapping the
+        // middle does nothing. Prefer the control nested inside it.
+        let control = toggle.switches.firstMatch
+        if control.exists {
+            control.tap()
+        } else {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
         let expectation = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", expected),
             object: toggle
@@ -297,6 +304,7 @@ final class ConversationUITests: XCTestCase {
         XCTAssertTrue(setSwitch(customInstructionsToggle(in: app), on: true), "Custom instructions should turn on")
         let professionalSample = app.buttons["Professional"]
         XCTAssertTrue(professionalSample.waitForExistence(timeout: Self.slowRunnerTimeout), "Professional sample should be shown")
+        if !professionalSample.isHittable { app.swipeUp() }
         professionalSample.tap()
         saveInstructionsSheet(in: app)
 

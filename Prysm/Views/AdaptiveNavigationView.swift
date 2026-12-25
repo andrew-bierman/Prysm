@@ -37,28 +37,10 @@ struct AdaptiveNavigationView: View {
 #endif
         }
         .environment(navigationCoordinator)
-        .background {
-            keyboardShortcutButtons
-        }
         // Synchronous, so a saved chat never flashes the empty state first.
         .onAppear {
             chatViewModel.restoreSavedConversation()
         }
-    }
-
-    private var keyboardShortcutButtons: some View {
-        HStack {
-            ForEach(Array(TabSelection.allCases.enumerated()), id: \.element) { index, tab in
-                Button(tab.displayName) {
-                    navigationCoordinator.navigate(to: tab)
-                }
-                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-            }
-        }
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private var tabBasedNavigation: some View {

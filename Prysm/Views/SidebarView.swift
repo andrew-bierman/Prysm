@@ -13,56 +13,16 @@ struct SidebarView: View {
     var body: some View {
         List(selection: $selection) {
             Section {
-                NavigationLink(value: TabSelection.chat) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(TabSelection.chat.displayName)
-                                .font(.body)
-                            Text(TabSelection.chat.description)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: TabSelection.chat.systemImage)
-                            .symbolRenderingMode(.multicolor)
-                    }
-                }
+                row(for: .chat)
             }
 
             Section("Configuration") {
-                ForEach([TabSelection.assistant, TabSelection.model], id: \.self) { tab in
-                    NavigationLink(value: tab) {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tab.displayName)
-                                    .font(.body)
-                                Text(tab.description)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: tab.systemImage)
-                                .symbolRenderingMode(.multicolor)
-                        }
-                    }
-                }
+                row(for: .assistant)
+                row(for: .model)
             }
 
             Section {
-                NavigationLink(value: TabSelection.settings) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(TabSelection.settings.displayName)
-                                .font(.body)
-                            Text(TabSelection.settings.description)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: TabSelection.settings.systemImage)
-                            .symbolRenderingMode(.multicolor)
-                    }
-                }
+                row(for: .settings)
             }
         }
         .navigationTitle(AppConfig.appName)
@@ -70,6 +30,23 @@ struct SidebarView: View {
         .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 350)
 #endif
         .listStyle(.sidebar)
+    }
+
+    private func row(for tab: TabSelection) -> some View {
+        NavigationLink(value: tab) {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tab.displayName)
+                        .font(.body)
+                    Text(tab.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: tab.systemImage)
+                    .symbolRenderingMode(.multicolor)
+            }
+        }
     }
 }
 

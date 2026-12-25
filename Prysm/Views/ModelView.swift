@@ -11,19 +11,8 @@ struct ModelView: View {
     @Binding var selectedTab: Int
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Segmented picker for sub-sections
-            Picker("Model Configuration", selection: $selectedTab) {
-                Text("Models").tag(0)
-                Text("Parameters").tag(1)
-            }
-            .pickerStyle(.segmented)
-            .padding()
-
-            // Content based on selection
+        Group {
             switch selectedTab {
-            case 0:
-                LanguagesView()
             case 1:
                 GenerationOptionsView(showsNavigationTitle: false)
             default:
@@ -32,8 +21,18 @@ struct ModelView: View {
         }
         .navigationTitle("Model")
 #if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
 #endif
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Model Configuration", selection: $selectedTab) {
+                    Text("Models").tag(0)
+                    Text("Parameters").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+        }
     }
 }
 

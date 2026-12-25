@@ -10,80 +10,95 @@ import SwiftUI
 struct WelcomeView: View {
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @Binding var isPresented: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentPage = 0
 
-    var body: some View {
-        VStack(spacing: 0) {
-#if os(iOS)
-            TabView(selection: $currentPage) {
-                pagesContent
-            }
-            .tabViewStyle(.page)
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
-#else
-            Group {
-                switch currentPage {
-                case 0:
-                    page0
-                case 1:
-                    page1
-                case 2:
-                    page2
-                default:
-                    page3
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private let lastPage = 3
 
+    var body: some View {
+        NavigationStack {
+            pages
+                .safeAreaInset(edge: .bottom) {
+                    bottomBar
+                }
+                .toolbar {
+                    if currentPage < lastPage {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Skip", action: finish)
+                        }
+                    }
+                }
+        }
+#if os(macOS)
+        .frame(minWidth: 520, minHeight: 560)
+#endif
+    }
+
+    @ViewBuilder
+    private var pages: some View {
+#if os(iOS)
+        TabView(selection: $currentPage) {
+            pagesContent
+        }
+        .tabViewStyle(.page)
+        .indexViewStyle(.page(backgroundDisplayMode: .always))
+#else
+        Group {
+            switch currentPage {
+            case 0:
+                page0
+            case 1:
+                page1
+            case 2:
+                page2
+            default:
+                page3
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+#endif
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: Spacing.medium) {
+#if !os(iOS)
             HStack(spacing: Spacing.small) {
-                ForEach(0..<4, id: \.self) { index in
+                ForEach(0...lastPage, id: \.self) { index in
                     Circle()
                         .fill(index == currentPage ? Color.accentColor : Color.secondary.opacity(0.3))
                         .frame(width: 8, height: 8)
                 }
             }
-            .padding(.bottom, Spacing.medium)
+            .accessibilityHidden(true)
 #endif
 
-            VStack(spacing: Spacing.medium) {
-                if currentPage < 3 {
-                    Button {
-                        withAnimation {
-                            currentPage += 1
-                        }
-                    } label: {
-                        Text("Continue")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-
-                    Button {
-                        hasSeenWelcome = true
-                        isPresented = false
-                    } label: {
-                        Text("Skip")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Button {
-                        hasSeenWelcome = true
-                        isPresented = false
-                    } label: {
-                        Text("Get Started")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+            if currentPage < lastPage {
+                Button(action: advance) {
+                    Text("Continue")
+                        .frame(maxWidth: .infinity)
+                }
+            } else {
+                Button(action: finish) {
+                    Text("Get Started")
+                        .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.horizontal)
-            .padding(.bottom)
         }
-#if os(macOS)
-        .frame(minWidth: 520, minHeight: 560)
-#endif
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .padding()
+        .background(.bar)
+    }
+
+    private func advance() {
+        withAnimation(reduceMotion ? nil : .default) {
+            currentPage += 1
+        }
+    }
+
+    private func finish() {
+        hasSeenWelcome = true
+        isPresented = false
     }
 
     @ViewBuilder
@@ -142,6 +157,7 @@ struct WelcomePageView: View {
     let description: String
     let gradient: [Color]
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animate = false
 
     var body: some View {
@@ -174,7 +190,9 @@ struct WelcomePageView: View {
                             )
                             .scaleEffect(animate ? 1.0 : 0.95)
                     }
+                    .accessibilityHidden(true)
                     .onAppear {
+                        guard !reduceMotion else { return }
                         withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
                             animate = true
                         }
