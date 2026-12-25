@@ -12,8 +12,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect Apple changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      apple: ${{ steps.filter.outputs.apple }}
+
+    steps:
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            apple:
+              - 'Prysm/**'
+              - 'PrysmTests/**'
+              - 'PrysmUITests/**'
+              - 'Prysm.xcodeproj/**'
+              - '.github/workflows/**'
+              - 'build.sh'
+              - '**/*.swift'
+              - '**/*.xcodeproj/**'
+              - '**/*.xcworkspace/**'
+              - '**/*.xcassets/**'
+              - '**/*.xcconfig'
+              - '**/*.xctestplan'
+              - '**/*.plist'
+              - '**/*.entitlements'
+              - '**/*.xcprivacy'
+              - '**/Package.resolved'
+
   macos:
     name: Build & Test (macOS)
+    needs: changes
+    # Skip only when the filter succeeded and found no Apple changes; a failed filter runs the job.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.apple == 'true') }}
     runs-on: macos-26
     timeout-minutes: 20
 
@@ -59,6 +97,9 @@ jobs:
 
   ios:
     name: Build & Test (iOS Simulator)
+    needs: changes
+    # Skip only when the filter succeeded and found no Apple changes; a failed filter runs the job.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.apple == 'true') }}
     runs-on: macos-26
     timeout-minutes: 30
 
@@ -126,6 +167,9 @@ jobs:
 
   ios-e2e:
     name: UI E2E Tests (iOS Simulator)
+    needs: changes
+    # Skip only when the filter succeeded and found no Apple changes; a failed filter runs the job.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.apple == 'true') }}
     runs-on: macos-26
     timeout-minutes: 30
 
