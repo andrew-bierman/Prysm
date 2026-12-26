@@ -13,7 +13,7 @@ on:
           - macos
           - all
       build_number:
-        description: Optional CFBundleVersion override (defaults to GitHub run number)
+        description: Optional CFBundleVersion override (defaults to ASC max build + 1)
         required: false
         type: string
   push:
@@ -64,6 +64,7 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '666HGMV2LU' }}
+          ASC_BUNDLE_ID: andrewbierman.prysm
           INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -eo pipefail
@@ -81,15 +82,98 @@ jobs:
           echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
           printf "%s" "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d "[:space:]" | base64 --decode > "$KEY_PATH"
 
-          BUILD_NUM="${INPUT_BUILD_NUMBER:-$((GITHUB_RUN_NUMBER + 10))}"
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          cp "$KEY_PATH" "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+
+          BUILD_NUM=$(python3 - <<'PY'
+          import base64, json, os, re, subprocess, sys, time, urllib.parse, urllib.request
+
+          key_id = os.environ["APP_STORE_CONNECT_API_KEY_ID"]
+          issuer_id = os.environ["APP_STORE_CONNECT_ISSUER_ID"]
+          key_path = os.path.join(os.environ["RUNNER_TEMP"], f"AuthKey_{key_id}.p8")
+          bundle_id = os.environ["ASC_BUNDLE_ID"]
+          override = os.environ.get("INPUT_BUILD_NUMBER", "").strip()
+
+          def b64u(data: bytes) -> str:
+              return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+          def der_to_raw_es256(der: bytes) -> bytes:
+              if der[0] != 0x30:
+                  raise ValueError("Expected ASN.1 SEQUENCE")
+              idx = 2 + (der[1] & 0x7F) if (der[1] & 0x80) else 2
+              if der[idx] != 0x02:
+                  raise ValueError("Expected INTEGER for R")
+              r_len = der[idx + 1]
+              r = der[idx + 2 : idx + 2 + r_len]
+              idx += 2 + r_len
+              if der[idx] != 0x02:
+                  raise ValueError("Expected INTEGER for S")
+              s_len = der[idx + 1]
+              s = der[idx + 2 : idx + 2 + s_len]
+              return r.lstrip(b"\x00").rjust(32, b"\x00") + s.lstrip(b"\x00").rjust(32, b"\x00")
+
+          now = int(time.time())
+          header = b64u(json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}, separators=(",", ":")).encode())
+          payload = b64u(json.dumps({"iss": issuer_id, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, separators=(",", ":")).encode())
+          signing_input = f"{header}.{payload}".encode("ascii")
+          der_sig = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key_path], input=signing_input)
+          token = f"{header}.{payload}.{b64u(der_to_raw_es256(der_sig))}"
+
+          def asc_get(url: str) -> dict:
+              req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  if resp.status != 200:
+                      raise RuntimeError(f"ASC API HTTP {resp.status} for {url}")
+                  return json.loads(resp.read().decode("utf-8"))
+
+          apps = asc_get(
+              "https://api.appstoreconnect.apple.com/v1/apps?"
+              + urllib.parse.urlencode({"filter[bundleId]": bundle_id, "fields[apps]": "bundleId"})
+          )
+          data = apps.get("data") or []
+          if not data:
+              sys.exit(f"No App Store Connect app found for bundleId={bundle_id}")
+          app_id = data[0]["id"]
+
+          max_build = 0
+          next_url = (
+              "https://api.appstoreconnect.apple.com/v1/builds?"
+              + urllib.parse.urlencode({"filter[app]": app_id, "fields[builds]": "version", "limit": "200"})
+          )
+          while next_url:
+              page = asc_get(next_url)
+              for item in page.get("data") or []:
+                  ver = str((item.get("attributes") or {}).get("version") or "").strip()
+                  if re.fullmatch(r"[0-9]+", ver):
+                      max_build = max(max_build, int(ver))
+                  elif re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", ver):
+                      max_build = max(max_build, int(ver.split(".")[0]))
+              next_url = (page.get("links") or {}).get("next")
+
+          if override:
+              if not re.fullmatch(r"[0-9]+(\.[0-9]+){0,2}", override):
+                  sys.exit(f"Expected numeric CFBundleVersion, got {override!r}")
+              if int(override.split(".")[0]) <= max_build:
+                  sys.exit(f"Override build_number {override} must be > existing ASC max build {max_build}")
+              chosen = override
+          else:
+              chosen = str(max_build + 1)
+
+          print(f"ASC app {bundle_id} ({app_id}) max build={max_build}; selected BUILD_NUMBER={chosen}", file=sys.stderr)
+          print(chosen)
+          PY
+          )
+
           if ! [[ "$BUILD_NUM" =~ ^[0-9]+([.][0-9]+){0,2}$ ]]; then
-            echo "::error::Expected a numeric CFBundleVersion"
+            echo "::error::Expected a numeric CFBundleVersion, got '$BUILD_NUM'"
             exit 1
           fi
           echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$BUILD_NUM" >> "$GITHUB_ENV"
 
           /usr/bin/plutil -replace teamID -string "$APPLE_TEAM_ID" ExportOptions-AppStore.plist
+          /usr/bin/plutil -replace destination -string "export" ExportOptions-AppStore.plist
 
       - name: Archive & upload iOS build to TestFlight
         if: ${{ github.event_name == 'push' || inputs.platform == 'ios' || inputs.platform == 'all' }}
@@ -111,14 +195,47 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
+          EXPORT_DIR="$RUNNER_TEMP/export-ios"
+          rm -rf "$EXPORT_DIR"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Prysm-iOS.xcarchive" \
             -exportOptionsPlist ExportOptions-AppStore.plist \
-            -exportPath "$RUNNER_TEMP/export-ios" \
+            -exportPath "$EXPORT_DIR" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+
+          ARTIFACT=$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' | head -n 1)
+          if [ -z "$ARTIFACT" ] || [ ! -f "$ARTIFACT" ]; then
+            echo "::error::Exported iOS .ipa not found in $EXPORT_DIR"
+            exit 1
+          fi
+
+          UPLOAD_LOG="$RUNNER_TEMP/altool-ios.json"
+          if ! xcrun altool --upload-app \
+            --type ios \
+            --file "$ARTIFACT" \
+            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
+            --output-format json > "$UPLOAD_LOG" 2>&1; then
+            cat "$UPLOAD_LOG"
+            echo "::error::altool upload failed for $ARTIFACT"
+            exit 1
+          fi
+          cat "$UPLOAD_LOG"
+          python3 - "$UPLOAD_LOG" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1]).read().strip()
+          if not raw:
+              sys.exit("altool returned empty output")
+          data = json.loads(raw)
+          errors = data.get("product-errors") or []
+          if errors:
+              sys.exit(f"altool reported product-errors: {errors}")
+          if not data.get("success-message") and not data.get("delivery-uuid"):
+              sys.exit(f"altool did not report success-message or delivery-uuid: {data}")
+          PY
 
       - name: Archive & upload macOS build to TestFlight
         if: ${{ github.event_name == 'push' || inputs.platform == 'macos' || inputs.platform == 'all' }}
@@ -140,15 +257,50 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
+          EXPORT_DIR="$RUNNER_TEMP/export-macos"
+          rm -rf "$EXPORT_DIR"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Prysm-macOS.xcarchive" \
             -exportOptionsPlist ExportOptions-AppStore.plist \
-            -exportPath "$RUNNER_TEMP/export-macos" \
+            -exportPath "$EXPORT_DIR" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
 
+          ARTIFACT=$(find "$EXPORT_DIR" -maxdepth 1 -name '*.pkg' | head -n 1)
+          if [ -z "$ARTIFACT" ] || [ ! -f "$ARTIFACT" ]; then
+            echo "::error::Exported macOS .pkg not found in $EXPORT_DIR"
+            exit 1
+          fi
+
+          UPLOAD_LOG="$RUNNER_TEMP/altool-macos.json"
+          if ! xcrun altool --upload-app \
+            --type macos \
+            --file "$ARTIFACT" \
+            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
+            --output-format json > "$UPLOAD_LOG" 2>&1; then
+            cat "$UPLOAD_LOG"
+            echo "::error::altool upload failed for $ARTIFACT"
+            exit 1
+          fi
+          cat "$UPLOAD_LOG"
+          python3 - "$UPLOAD_LOG" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1]).read().strip()
+          if not raw:
+              sys.exit("altool returned empty output")
+          data = json.loads(raw)
+          errors = data.get("product-errors") or []
+          if errors:
+              sys.exit(f"altool reported product-errors: {errors}")
+          if not data.get("success-message") and not data.get("delivery-uuid"):
+              sys.exit(f"altool did not report success-message or delivery-uuid: {data}")
+          PY
+
       - name: Clean up ASC API key
         if: always()
-        run: rm -f "${ASC_KEY_PATH:-}"
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+        run: rm -f "${ASC_KEY_PATH:-}" "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID:-}.p8"
