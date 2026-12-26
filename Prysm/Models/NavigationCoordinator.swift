@@ -20,7 +20,15 @@ final class NavigationCoordinator {
         splitViewSelection ?? tabSelection
     }
 
-    private init() {}
+    private init() {
+#if DEBUG
+        if let raw = UserDefaults.standard.string(forKey: "uiTestInitialTab"),
+           let tab = TabSelection(rawValue: raw) {
+            tabSelection = tab
+            splitViewSelection = tab
+        }
+#endif
+    }
 
     /// Highlights the open section again after the split view lost its selection.
     @MainActor
