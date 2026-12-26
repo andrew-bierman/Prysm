@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** December 24, 2026
+**Last updated:** December 25, 2026
 
 Canonical URL: https://biermancollective.com/privacy-policy
 
@@ -13,14 +13,14 @@ Prysm AI ("we," "our," or "us") is committed to protecting your privacy. Prysm i
 Prysm does **not** collect, transmit, sell, or share personal data, usage analytics, device identifiers, diagnostics, or crash telemetry:
 - **No Analytics or Tracking**: We do not use third-party analytics, advertising SDKs, or tracking domains.
 - **On-Device Processing**: All AI conversations and structured generation run locally on your device using Apple's Foundation Models framework.
-- **Local Storage Only**: Preferences and custom instructions are stored in `UserDefaults`. Your current conversation is stored in a file in the app's private storage, which is excluded from device backups. Clearing the chat deletes that file.
+- **Local Storage Only**: Preferences and custom instructions are stored in `UserDefaults`. Every chat with an answer is kept in the app's private storage, one file for each chat, until you delete it. These files are excluded from device backups. Deleting a chat deletes its file.
 - **No Cloud Sync or External Servers**: Prysm does not transmit prompts, responses, or user preferences to our servers or third parties.
 
 ## Your Controls
 
 You can:
-- Clear your current conversation at any time in the app, which also deletes its saved copy.
-- Export your conversation transcript locally from **Settings → Export**.
+- Delete one chat from **Chats**, or every chat with **Settings → Delete All Chats**.
+- Share a chat as a document from the chat's **More** menu or **Settings → Export Conversation**. It goes only where you send it.
 - Delete all stored preferences and app data by uninstalling the app.
 
 ## Children's Privacy
