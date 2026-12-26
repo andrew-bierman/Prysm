@@ -23,7 +23,7 @@ Linux has no SwiftUI or FoundationModels, so it can only parse the Swift files (
 
 ## Versions
 
-Never edit a version. `MARKETING_VERSION` reads `0.0.0` on `main`, and CI fails a pull request that changes it. A merge to `main` tags the next `vX.Y.Z` from its commits (`.github/workflows/version.yml`) and starts TestFlight on the tag. To choose a number, raise `start` in `.github/version.json`. Start App Store submissions on a tag.
+Never edit a version. `MARKETING_VERSION` reads `0.0.0` on `main`, and CI fails a pull request that changes it. A merge to `main` tags the next `vX.Y.Z` from its commits (`.github/workflows/version.yml`) and starts TestFlight on the tag when the app changed. To choose a number, raise `start` in `.github/version.json`; if nothing in the app changed with it, start the build by hand (`gh workflow run testflight.yml --ref vX.Y.Z`). Start App Store submissions on a tag.
 
 ## Native SwiftUI
 

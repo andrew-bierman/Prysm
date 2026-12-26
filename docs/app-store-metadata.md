@@ -65,7 +65,6 @@ Built with SwiftUI and powered by Apple Intelligence, Prysm AI represents the fu
 ### What's New
 
 ```text
-Version 1.0.2
 • Responses now stream live as they are generated
 • Clear guidance when Apple Intelligence is unavailable on your device
 • New empty-chat state and loading indicator
