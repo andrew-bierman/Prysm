@@ -181,6 +181,9 @@ jobs:
           - part: iPad
             device: iPad
             tests: -only-testing:PrysmUITests/RegularWidthUITests
+          - part: iPhone C
+            device: iPhone
+            tests: -only-testing:PrysmUITests/SavedChatsUITests
           # Runs everything the other parts do not name, so a new test class always runs somewhere.
           - part: iPhone B
             device: iPhone
@@ -188,6 +191,7 @@ jobs:
               -only-testing:PrysmUITests
               -skip-testing:PrysmUITests/MainFlowsUITests
               -skip-testing:PrysmUITests/RegularWidthUITests
+              -skip-testing:PrysmUITests/SavedChatsUITests
 
     steps:
       - name: Checkout repository
