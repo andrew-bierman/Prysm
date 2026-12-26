@@ -285,6 +285,27 @@ extension SettingsTests {
         #expect(AppAppearanceSettings.dynamicTypeSize(for: "medium") == .medium)
         #expect(AppAppearanceSettings.dynamicTypeSize(for: "large") == .large)
         #expect(AppAppearanceSettings.dynamicTypeSize(for: "xlarge") == .xLarge)
+        #expect(AppAppearanceSettings.dynamicTypeSize(for: "system") == nil, "The system's size must not be replaced")
+    }
+
+    @Test(
+        "Sent messages are readable with every accent color",
+        arguments: ["blue", "purple", "pink", "green", "orange"], [ColorScheme.light, .dark]
+    )
+    func testBubbleContrast(accent: String, colorScheme: ColorScheme) {
+        var environment = EnvironmentValues()
+        environment.colorScheme = colorScheme
+        func luminance(_ color: Color) -> Double {
+            let resolved = color.resolve(in: environment)
+            return 0.2126 * Double(resolved.linearRed)
+                + 0.7152 * Double(resolved.linearGreen)
+                + 0.0722 * Double(resolved.linearBlue)
+        }
+        let luminances = [AppAppearanceSettings.bubbleTextColor, AppAppearanceSettings.bubbleColor(for: accent)]
+            .map(luminance)
+            .sorted()
+        // The contrast that WCAG asks of normal text
+        #expect((luminances[1] + 0.05) / (luminances[0] + 0.05) >= 4.5)
     }
 
     @Test("CacheStorageCalculator measures directory bytes and formats output")

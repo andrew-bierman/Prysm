@@ -40,7 +40,7 @@ struct SettingsView: View {
     @Environment(ChatViewModel.self) private var chatViewModel
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("accentColor") private var accentColorName = "blue"
-    @AppStorage("fontSize") private var fontSize = "medium"
+    @AppStorage("fontSize") private var fontSize = "system"
     @AppStorage("useBaseInstructions") private var useBaseInstructions = true
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
@@ -123,12 +123,16 @@ struct SettingsView: View {
                 }.tag("orange")
             }
 
+#if !os(macOS)
+            // Text on macOS does not follow the Dynamic Type size
             Picker("Font Size", selection: $fontSize) {
+                Text("System").tag("system")
                 Text("Small").tag("small")
                 Text("Medium").tag("medium")
                 Text("Large").tag("large")
                 Text("Extra Large").tag("xlarge")
             }
+#endif
         } header: {
             Text("Appearance")
                 .textCase(nil)
