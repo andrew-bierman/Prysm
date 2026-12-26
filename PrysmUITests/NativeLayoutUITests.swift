@@ -238,6 +238,16 @@ final class NativeLayoutUITests: XCTestCase {
     // MARK: - Chat
 
     @MainActor
+    func testEmptyChatStacksPromptsBelowIntroduction() throws {
+        let app = launchApp()
+        let subtitle = app.staticTexts["Ask anything — all responses run on-device."]
+        XCTAssertTrue(subtitle.waitForExistence(timeout: Self.slowRunnerTimeout), "The empty state should be shown")
+        let prompt = button(containing: "Explain quantum computing", in: app)
+        XCTAssertTrue(prompt.exists, "Starter prompts should be shown")
+        XCTAssertGreaterThanOrEqual(prompt.frame.minY, subtitle.frame.maxY, "A phone should keep one column")
+    }
+
+    @MainActor
     func testMessageBarStaysAboveTabBarAndKeyboard() throws {
         let app = launchApp()
         let input = app.textViews["Message input"].exists

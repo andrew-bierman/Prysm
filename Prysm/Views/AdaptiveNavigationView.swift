@@ -8,14 +8,22 @@
 import SwiftUI
 import FoundationModels
 
+/// Switches between a tab bar and a sidebar as the width changes, for example when a device unfolds.
+///
+/// The switch rebuilds every screen, so state that has to survive it is owned here.
 struct AdaptiveNavigationView: View {
     @State private var chatViewModel = ChatViewModel.makeForLaunch()
     @State private var messageText = ""
     @State private var showChatInstructionsSheet = false
+    @State private var showTokenCount = false
     @State private var assistantSelectedTab = 0
     @State private var modelSelectedTab = 0
     @State private var showingInstructionsSheet = false
     @State private var selectedExample: ExampleType?
+    // One per container: a container that goes away empties its own path.
+    @State private var compactSettingsPath: [SettingsRoute] = []
+    @State private var regularSettingsPath: [SettingsRoute] = []
+    @State private var sheetDrafts = SheetDrafts()
     @State private var examplesViewModel = ContentViewModel()
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -37,6 +45,17 @@ struct AdaptiveNavigationView: View {
 #endif
         }
         .environment(navigationCoordinator)
+        .environment(sheetDrafts)
+        .onChange(of: showChatInstructionsSheet || showingInstructionsSheet) { _, isEditing in
+            if !isEditing { sheetDrafts.endInstructions() }
+        }
+        .onChange(of: horizontalSizeClass) { _, newValue in
+            if newValue == .regular {
+                regularSettingsPath = compactSettingsPath
+            } else {
+                compactSettingsPath = regularSettingsPath
+            }
+        }
         // Synchronous, so a saved chat never flashes the empty state first.
         .onAppear {
             chatViewModel.restoreSavedConversation()
@@ -50,7 +69,8 @@ struct AdaptiveNavigationView: View {
                     ChatView(
                         viewModel: $chatViewModel,
                         messageText: $messageText,
-                        showInstructionsSheet: $showChatInstructionsSheet
+                        showInstructionsSheet: $showChatInstructionsSheet,
+                        showTokenCount: $showTokenCount
                     )
                 }
             }
@@ -74,7 +94,7 @@ struct AdaptiveNavigationView: View {
             }
 
             Tab(TabSelection.settings.displayName, systemImage: TabSelection.settings.systemImage, value: TabSelection.settings) {
-                NavigationStack {
+                NavigationStack(path: $compactSettingsPath) {
                     SettingsView()
                 }
                 .environment(chatViewModel)
@@ -96,6 +116,9 @@ struct AdaptiveNavigationView: View {
             detailView
         }
         .navigationSplitViewStyle(.balanced)
+        .onAppear {
+            navigationCoordinator.restoreSplitViewSelection()
+        }
         .onChange(of: navigationCoordinator.splitViewSelection) { _, newValue in
             if let newValue {
                 navigationCoordinator.tabSelection = newValue
@@ -105,13 +128,14 @@ struct AdaptiveNavigationView: View {
 
     @ViewBuilder
     private var detailView: some View {
-        switch navigationCoordinator.splitViewSelection ?? .chat {
+        switch navigationCoordinator.visibleSection {
         case .chat:
             NavigationStack {
                 ChatView(
                     viewModel: $chatViewModel,
                     messageText: $messageText,
-                    showInstructionsSheet: $showChatInstructionsSheet
+                    showInstructionsSheet: $showChatInstructionsSheet,
+                    showTokenCount: $showTokenCount
                 )
             }
         case .assistant:
@@ -129,7 +153,7 @@ struct AdaptiveNavigationView: View {
                 ModelView(selectedTab: $modelSelectedTab)
             }
         case .settings:
-            NavigationStack {
+            NavigationStack(path: $regularSettingsPath) {
                 SettingsView()
             }
             .environment(chatViewModel)
