@@ -38,8 +38,12 @@ final class ChatLibrary {
     /// Remembered so that a late save cannot bring a deleted chat back.
     @ObservationIgnored private var deletedIDs: Set<UUID> = []
 
-    /// Chats whose latest messages could not be written yet.
-    @ObservationIgnored private var unwrittenIDs: Set<UUID> = []
+    /// Chats whose latest changes could not be written yet.
+    private var unwrittenIDs: Set<UUID> = []
+
+    var hasUnsavedChanges: Bool {
+        !unwrittenIDs.isEmpty
+    }
 
     init(store: ConversationStore? = nil) {
         self.store = store
@@ -151,6 +155,7 @@ final class ChatLibrary {
     func delete(_ id: UUID, for owner: any ChatOwner) -> Bool {
         guard !isOpenElsewhere(id, for: owner), removeFile(id) else { return false }
         deletedIDs.insert(id)
+        unwrittenIDs.remove(id)
         chats.removeAll { $0.id == id }
         claims[id] = nil
         return true
@@ -158,7 +163,9 @@ final class ChatLibrary {
 
     /// Deletes every chat, including those open in any window, and has each
     /// window start an empty one. Files that could not be read are kept.
-    func deleteAll() {
+    /// Returns false if a chat could not be deleted; it is then still listed.
+    @discardableResult
+    func deleteAll() -> Bool {
         let owners = claims.values.compactMap(\.owner)
         // A chat that is still waiting for its first answer has only a claim
         deletedIDs.formUnion(claims.keys)
@@ -167,21 +174,30 @@ final class ChatLibrary {
         let remaining = chats.filter { !removeFile($0.id) }
         deletedIDs.formUnion(chats.map(\.id))
         deletedIDs.subtract(remaining.map(\.id))
+        unwrittenIDs.formIntersection(remaining.map(\.id))
         chats = remaining
 
         setOpenChat(nil)
         owners.forEach { $0.openChatWasDeleted() }
+        return remaining.isEmpty
     }
 
     // MARK: - Helpers
 
     private func write(_ chat: StoredChat) {
         insert(chat)
-        // Kept in memory if it fails, and tried again with the next answer
-        if store?.save(chat) ?? true {
-            unwrittenIDs.remove(chat.id)
-        } else {
-            unwrittenIDs.insert(chat.id)
+        unwrittenIDs.insert(chat.id)
+        saveUnwrittenChats()
+    }
+
+    /// Chats that cannot be written stay in memory and are tried again with
+    /// every later change to any chat, and when the app is opened or left.
+    func saveUnwrittenChats() {
+        for id in unwrittenIDs {
+            guard let chat = chat(id) else { continue }
+            if store?.save(chat) ?? true {
+                unwrittenIDs.remove(id)
+            }
         }
     }
 

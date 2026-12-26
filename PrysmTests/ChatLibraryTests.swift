@@ -78,11 +78,16 @@ struct ChatLibraryTests {
         let window = Window()
         library.setOpenChat(kept)
         #expect(library.restoreLastChat(for: window)?.id == kept)
+        let oldCopies = store.loadAllChats()
+        #expect(oldCopies.count == 2)
 
-        async let loading: Void = library.loadAll()
         library.save(exchange(1) + exchange(3), as: kept, for: window)
         library.delete(deleted, for: window)
-        await loading
+        // What loading finds when it read the files before those changes
+        for copy in oldCopies {
+            #expect(store.save(copy))
+        }
+        await library.loadAll()
 
         #expect(library.chats.map(\.id) == [kept])
         #expect(library.chat(kept)?.messages.map(\.id) == ["p1", "r1", "p3", "r3"])
@@ -163,6 +168,53 @@ struct ChatLibraryTests {
         try FileManager.default.removeItem(at: store.directory)
         library.save(exchange(1), as: id, for: window)
         #expect(store.loadChat(id)?.messages.map(\.id) == ["p1", "r1"])
+    }
+
+    @Test("A chat that could not be written is saved later, even after it was left", arguments: [true, false])
+    func testFailedWriteIsRetriedFromAnotherChat(savesAnotherChat: Bool) throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        try Data("in the way".utf8).write(to: store.directory)
+        let left = add(exchange(1), to: library)
+        #expect(library.hasUnsavedChanges)
+        library.saveUnwrittenChats()
+        #expect(library.hasUnsavedChanges)
+
+        try FileManager.default.removeItem(at: store.directory)
+        if savesAnotherChat {
+            _ = add(exchange(2), to: library)
+        } else {
+            library.saveUnwrittenChats()
+        }
+
+        #expect(store.loadChat(left)?.messages.map(\.id) == ["p1", "r1"])
+        #expect(!library.hasUnsavedChanges)
+    }
+
+    @Test("A chat that could not be deleted is reported, stays listed and can still be saved")
+    func testFailedDelete() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        let id = UUID()
+        library.save(exchange(1), as: id, for: window)
+        let chatsDirectory = store.fileURL(for: id).deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: chatsDirectory)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: chatsDirectory) }
+
+        #expect(!library.delete(id, for: window))
+        #expect(library.chats.map(\.id) == [id])
+        #expect(!library.deleteAll())
+        #expect(library.chats.map(\.id) == [id])
+        #expect(window.deletionCount == 1)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: chatsDirectory)
+        library.save(exchange(1) + exchange(2), as: id, for: window)
+        #expect(store.loadChat(id)?.messages.count == 4)
+        #expect(library.deleteAll())
+        #expect(store.loadAllChats().isEmpty)
     }
 
     // MARK: - Renaming

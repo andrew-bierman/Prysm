@@ -14,6 +14,7 @@ struct ChatsView: View {
     @State private var chatToRename: StoredChat?
     @State private var newTitle = ""
     @State private var chatToDelete: StoredChat?
+    @State private var showDeleteFailedAlert = false
 
     private var library: ChatLibrary { viewModel.library }
 
@@ -28,6 +29,12 @@ struct ChatsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if library.hasUnsavedChanges {
+                    Label(
+                        "Some changes could not be saved. Free up storage and keep the app open.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                }
                 ForEach(ChatDaySection.sections(for: shownChats)) { section in
                     Section(section.title) {
                         ForEach(section.chats) { chat in
@@ -73,10 +80,13 @@ struct ChatsView: View {
             .alert("Delete Chat?", isPresented: isPresented($chatToDelete), presenting: chatToDelete) { chat in
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive) {
-                    viewModel.deleteChat(chat.id)
+                    showDeleteFailedAlert = !viewModel.deleteChat(chat.id)
                 }
             } message: { chat in
                 Text("“\(chat.title)” will be deleted. This action cannot be undone.")
+            }
+            .alert("The chat could not be deleted. Try again.", isPresented: $showDeleteFailedAlert) {
+                Button("OK") { }
             }
         }
         .task {

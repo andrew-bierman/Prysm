@@ -541,6 +541,29 @@ struct ChatGenerationTests {
         #expect(messages(viewModel).last == "assistant: \(reply(to: "Next", earlierMessages: 2))")
     }
 
+    @Test("Leaving a chat before any text arrives keeps its earlier messages and drops the unanswered one")
+    func testSwitchBeforeText() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let first = ChatViewModel(service: ScriptedModelService(), library: library, defaults: makeDefaults())
+        #expect(await first.sendMessage("Answered"))
+        let chat = first.chatID
+        let before = messages(first)
+        first.startNewChat()
+        let viewModel = ChatViewModel(service: ScriptedModelService(.silent), library: library, defaults: makeDefaults())
+        #expect(viewModel.openChat(chat))
+        let send = Task { await viewModel.sendMessage("Unanswered") }
+        await wait { viewModel.isGenerating }
+
+        viewModel.startNewChat()
+
+        #expect(await send.value, "The message must not go back to the composer")
+        #expect(viewModel.openChat(chat))
+        #expect(messages(viewModel) == before)
+        #expect(store.loadChat(chat)?.messages.count == before.count)
+    }
+
     @Test("Deleting all chats during an answer leaves nothing, even when the answer ends later")
     func testDeleteAllDuringAnswer() async {
         let store = makeStore()

@@ -296,6 +296,46 @@ struct ConversationStoreTests {
         #expect(first != second)
         #expect(store.loadChat(first)?.messages.map(\.id) == ["p1", "r1"])
         #expect(store.loadChat(second)?.messages.map(\.id) == ["p8", "r8"])
+
+        // Stopped before the old file was removed
+        try writeEarlierChat("p8", "r8", in: store)
+        #expect(store.importEarlierChat() == second)
+        #expect(store.loadAllChats().count == 2)
+        #expect(!FileManager.default.fileExists(atPath: store.earlierChatURL.path))
+    }
+
+    @Test("An import that cannot write keeps the old file and works the next time")
+    func testFailedImport() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        try writeEarlierChat("p1", "r1", in: store)
+        let old = data(store.earlierChatURL)
+        // A file where the directory of chats should be
+        let blocker = store.fileURL(for: UUID()).deletingLastPathComponent()
+        try write(Data("in the way".utf8), to: blocker)
+
+        #expect(store.importEarlierChat() == nil)
+        #expect(old != nil && data(store.earlierChatURL) == old)
+
+        try FileManager.default.removeItem(at: blocker)
+        let id = try #require(store.importEarlierChat())
+        #expect(store.loadChat(id)?.messages.map(\.id) == ["p1", "r1"])
+    }
+
+    @Test("An import never replaces a file it cannot read")
+    func testImportBesideUnreadableChat() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let taken = store.fileURL(for: ConversationStore.importedChatID)
+        let damaged = Data("damaged".utf8)
+        try write(damaged, to: taken)
+        try writeEarlierChat("p1", "r1", in: store)
+
+        let id = try #require(store.importEarlierChat())
+
+        #expect(id != ConversationStore.importedChatID)
+        #expect(store.loadChat(id)?.messages.map(\.id) == ["p1", "r1"])
+        #expect(data(taken) == damaged)
     }
 
     @Test("An old file that cannot be read is neither imported nor removed")

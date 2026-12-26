@@ -48,6 +48,7 @@ struct SettingsView: View {
     @State private var cacheSizeText = CacheStorageCalculator.formattedByteCount(0)
     @State private var showingResetAlert = false
     @State private var showingDeleteAllAlert = false
+    @State private var showingDeleteAllFailedAlert = false
     @State private var showingAbout = false
     @State private var showInstructionsResetAlert = false
 
@@ -175,10 +176,13 @@ struct SettingsView: View {
             .alert("Delete All Chats?", isPresented: $showingDeleteAllAlert) {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete All", role: .destructive) {
-                    chatViewModel.library.deleteAll()
+                    showingDeleteAllFailedAlert = !chatViewModel.library.deleteAll()
                 }
             } message: {
                 Text("^[\(chatViewModel.library.chats.count) saved chat](inflect: true) will be deleted, including chats open in other windows. This action cannot be undone.")
+            }
+            .alert("Some chats could not be deleted. Try again.", isPresented: $showingDeleteAllFailedAlert) {
+                Button("OK") { }
             }
         } header: {
             Text("Privacy & Security")

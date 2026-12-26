@@ -111,6 +111,7 @@ struct PrysmApp: App {
                 presentWelcomeIfNeeded()
             }
             .onChange(of: scenePhase) { _, newPhase in
+                chatLibrary.saveUnwrittenChats()
                 if newPhase == .active {
                     checkModelAvailability()
                 }

@@ -300,7 +300,7 @@ final class ChatViewModel {
     /// Sends a message and waits until it is answered, stopped or failed.
     ///
     /// Returns false when the message was not answered and the caller should give
-    /// the text back. Sends superseded by clearing or refreshing the chat return
+    /// the text back. Sends superseded by leaving or deleting the chat return
     /// true because their text is no longer wanted.
     @MainActor
     @discardableResult
@@ -321,7 +321,7 @@ final class ChatViewModel {
         return await withCheckedContinuation { continuation in
             let task = Task {
                 let isHandled = await generateResponse(to: content, generation: generation)
-                // A stopped, cleared or refreshed chat has finished this send already
+                // Stopping, leaving or deleting the chat has finished this send already
                 guard activeSessionGeneration == generation else { return }
                 persistConversation()
                 finishSend(isHandled: isHandled)
@@ -403,7 +403,7 @@ final class ChatViewModel {
     /// Returns false only when generation failed, matching `sendMessage`.
     @MainActor
     private func generateResponse(to content: String, generation: UInt64) async -> Bool {
-        // Stopped or cleared before this first ran
+        // Stopped, left or deleted before this first ran
         guard activeSessionGeneration == generation else { return true }
         do {
             // Check if we need to apply sliding window BEFORE sending
@@ -666,7 +666,7 @@ final class ChatViewModel {
 
         if streamResponses {
             try await session.streamResponse(to: userMessage, options: options) { partial in
-                // Ignore text that arrives after the chat was cleared or refreshed
+                // Ignore text that arrives after the chat was stopped, left or deleted
                 guard activeSessionGeneration == generation else { return }
                 streamingResponseText = partial
             }

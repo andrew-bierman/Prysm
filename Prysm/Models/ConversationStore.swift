@@ -226,6 +226,10 @@ nonisolated struct ConversationStore: Sendable {
 
         // Going back to an earlier version and forward again leaves a second chat to import
         let isIDFree = !FileManager.default.fileExists(atPath: fileURL(for: Self.importedChatID).path)
+        if !isIDFree, let imported = loadAllChats().first(where: { $0.messages.starts(with: messages) }) {
+            _ = remove(earlierChatURL)
+            return imported.id
+        }
         let attributes = try? FileManager.default.attributesOfItem(atPath: earlierChatURL.path)
         let chat = StoredChat(
             id: isIDFree ? Self.importedChatID : UUID(),

@@ -113,7 +113,10 @@ struct ChatView: View {
         .alert("Delete Chat?", isPresented: $showDeleteChatAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
-                viewModel.deleteChat(viewModel.chatID)
+                if !viewModel.deleteChat(viewModel.chatID) {
+                    viewModel.errorMessage = "The chat could not be deleted. Try again."
+                    viewModel.showError = true
+                }
             }
         } message: {
             Text("\(viewModel.chatTitle.map { "“\($0)”" } ?? "This chat") will be deleted. This action cannot be undone.")
