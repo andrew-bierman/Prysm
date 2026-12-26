@@ -16,6 +16,7 @@ struct GenerationOptionsView: View {
     @AppStorage("contextWindowSize") private var contextWindowSize: Int = 4096
 
     @State private var showingResetConfirmation = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let limits: GenerationLimits
     var showsNavigationTitle = true
 
@@ -30,6 +31,10 @@ struct GenerationOptionsView: View {
         .optionalNavigationTitle("Generation Options", isEnabled: showsNavigationTitle)
     }
 
+    /// At accessibility sizes the words would squeeze the slider and break
+    /// apart. The value and the footer say the same.
+    private var showsSliderEnds: Bool { !dynamicTypeSize.isAccessibilitySize }
+
     private var temperatureSection: some View {
         Section {
             LabeledContent("Temperature") {
@@ -43,9 +48,9 @@ struct GenerationOptionsView: View {
             ), in: limits.temperatures, step: 0.1) {
                 Text("Creativity")
             } minimumValueLabel: {
-                Text("Conservative").font(.caption)
+                if showsSliderEnds { Text("Conservative").font(.caption) }
             } maximumValueLabel: {
-                Text("Creative").font(.caption)
+                if showsSliderEnds { Text("Creative").font(.caption) }
             }
             .labelsHidden()
             .accessibilityLabel("Creativity")
@@ -70,9 +75,9 @@ struct GenerationOptionsView: View {
             ), in: Double(limits.responseLengths.lowerBound)...Double(limits.responseLengths.upperBound), step: 256) {
                 Text("Response Length")
             } minimumValueLabel: {
-                Text("Short").font(.caption)
+                if showsSliderEnds { Text("Short").font(.caption) }
             } maximumValueLabel: {
-                Text("Long").font(.caption)
+                if showsSliderEnds { Text("Long").font(.caption) }
             }
             .labelsHidden()
             .accessibilityLabel("Response Length")
