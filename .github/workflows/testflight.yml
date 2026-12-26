@@ -1,5 +1,7 @@
 name: TestFlight Release
 
+# version.yml starts this on each new version tag when the app changed. By hand:
+# gh workflow run testflight.yml --ref vX.Y.Z
 on:
   workflow_dispatch:
     inputs:
@@ -16,21 +18,13 @@ on:
         description: Optional CFBundleVersion override (defaults to ASC max build + 1)
         required: false
         type: string
-  push:
-    branches: [main]
-    paths:
-      - "Prysm/**"
-      - "Prysm.xcodeproj/**"
-      - "ExportOptions-AppStore.plist"
-      - "Scripts/**"
-      - "AppIcon.png"
-      - ".github/workflows/testflight.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Every tag is its own ref, and only the newest needs a build. A run on a branch is refused, so it must not cancel one.
+  group: ${{ github.workflow }}-${{ github.ref_type }}
   cancel-in-progress: true
 
 jobs:
@@ -39,6 +33,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
+      - name: Require a version tag
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Run this on a version tag, not on $GITHUB_REF_NAME: branches hold the version 0.0.0"
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -176,7 +177,7 @@ jobs:
           /usr/bin/plutil -replace destination -string "export" ExportOptions-AppStore.plist
 
       - name: Archive & upload iOS build to TestFlight
-        if: ${{ github.event_name == 'push' || inputs.platform == 'ios' || inputs.platform == 'all' }}
+        if: ${{ inputs.platform == 'ios' || inputs.platform == 'all' }}
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -194,6 +195,12 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          ARCHIVED="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$RUNNER_TEMP/Prysm-iOS.xcarchive/Info.plist")"
+          if [ "v$ARCHIVED" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The archive says $ARCHIVED, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "Archived iOS $ARCHIVED ($BUILD_NUMBER)"
 
           EXPORT_DIR="$RUNNER_TEMP/export-ios"
           rm -rf "$EXPORT_DIR"
@@ -238,7 +245,7 @@ jobs:
           PY
 
       - name: Archive & upload macOS build to TestFlight
-        if: ${{ github.event_name == 'push' || inputs.platform == 'macos' || inputs.platform == 'all' }}
+        if: ${{ inputs.platform == 'macos' || inputs.platform == 'all' }}
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -256,6 +263,12 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          ARCHIVED="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$RUNNER_TEMP/Prysm-macOS.xcarchive/Info.plist")"
+          if [ "v$ARCHIVED" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The archive says $ARCHIVED, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "Archived macOS $ARCHIVED ($BUILD_NUMBER)"
 
           EXPORT_DIR="$RUNNER_TEMP/export-macos"
           rm -rf "$EXPORT_DIR"

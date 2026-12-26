@@ -1,0 +1,20 @@
+name: Version
+
+# Pull requests: fail when a version was edited by hand.
+# Merges to main: tag the next version, worked out from the merged commits, and start
+# testflight.yml on that tag when the app changed. See .github/version.json.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    permissions:
+      contents: write # push the tag
+      actions: write # start testflight.yml on it
+    uses: andrew-bierman/.github/.github/workflows/version.yml@main
