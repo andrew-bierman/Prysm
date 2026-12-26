@@ -178,20 +178,26 @@ final class ConversationUITests: XCTestCase {
         )
         XCTAssertFalse(app.staticTexts["Thinking..."].exists, "A seeded conversation should not be loading")
 
-        // Every assistant response offers feedback; user prompts do not.
-        let thumbsUp = app.buttons.matching(identifier: "Thumbs up")
-        let thumbsDown = app.buttons.matching(identifier: "Thumbs down")
-        XCTAssertTrue(thumbsUp.firstMatch.waitForExistence(timeout: Self.slowRunnerTimeout), "Responses should offer thumbs up")
-        XCTAssertEqual(thumbsUp.count, 2, "Each seeded response should offer thumbs up")
-        XCTAssertEqual(thumbsDown.count, 2, "Each seeded response should offer thumbs down")
+        // Every assistant response can be rated; user prompts cannot.
+        let helpful = app.buttons.matching(identifier: "Mark as helpful")
+        let notHelpful = app.buttons.matching(identifier: "Mark as not helpful")
+        XCTAssertTrue(helpful.firstMatch.waitForExistence(timeout: Self.slowRunnerTimeout), "Responses should offer a rating")
+        XCTAssertEqual(helpful.count, 2, "Each seeded response should offer Mark as helpful")
+        XCTAssertEqual(notHelpful.count, 2, "Each seeded response should offer Mark as not helpful")
 
-        // Rating one response replaces its buttons and leaves the other response alone.
-        thumbsUp.firstMatch.tap()
+        // Rating one response leaves the other alone, and the rating can be changed.
+        helpful.firstMatch.tap()
         XCTAssertTrue(
-            message("Positive feedback submitted", in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
-            "Thumbs up should confirm that feedback was submitted"
+            app.buttons["Marked as helpful"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "A rating should be shown"
         )
-        XCTAssertEqual(thumbsUp.count, 1, "Only the unrated response should still offer thumbs up")
+        XCTAssertEqual(helpful.count, 1, "Only the unrated response should still offer Mark as helpful")
+        notHelpful.firstMatch.tap()
+        XCTAssertTrue(
+            app.buttons["Marked as not helpful"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "A rating should be changeable"
+        )
+        XCTAssertFalse(app.buttons["Marked as helpful"].exists, "The new rating should replace the old one")
 
         // The input stays usable alongside existing messages.
         let input = app.textViews["Message input"].exists
@@ -210,6 +216,28 @@ final class ConversationUITests: XCTestCase {
         let deleteChat = app.buttons["Delete Chat"]
         XCTAssertTrue(deleteChat.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Delete Chat")
         XCTAssertTrue(deleteChat.isEnabled, "Delete Chat should be enabled when the conversation has messages")
+    }
+
+    // MARK: - Sharing
+
+    @MainActor
+    func testShareSheetShowsChatTitle() throws {
+        let app = launchSeededApp()
+        assertSeededConversationVisible(in: app, "Seeded message should be shown")
+
+        openMoreMenu(in: app)
+        let share = app.buttons["Share Conversation"]
+        XCTAssertTrue(share.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Share Conversation")
+        share.tap()
+
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 30), "The share sheet should open")
+        XCTAssertTrue(
+            sheet.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS 'What is Prysm?'")).firstMatch
+                .waitForExistence(timeout: Self.slowRunnerTimeout),
+            "The share sheet should show the chat's title"
+        )
     }
 
     // MARK: - Delete Chat
@@ -237,7 +265,7 @@ final class ConversationUITests: XCTestCase {
         XCTAssertTrue(waitForDisappearance(of: alert), "Deleting should dismiss the alert")
 
         assertConversationCleared(in: app, "After confirming Delete Chat")
-        XCTAssertEqual(app.buttons.matching(identifier: "Thumbs up").count, 0, "Feedback buttons should go with the messages")
+        XCTAssertEqual(app.buttons.matching(identifier: "Mark as helpful").count, 0, "Rating buttons should go with the messages")
     }
 
     // MARK: - Settings

@@ -47,11 +47,8 @@ struct ConversationSeedTests {
         #expect(viewModel.hasConversationHistory)
         #expect(viewModel.displayedEntries.count == ConversationSeed.exchanges.count * 2)
 
-        let export = viewModel.formattedTranscriptForExport()
-        for exchange in ConversationSeed.exchanges {
-            #expect(export.contains("User: \(exchange.prompt)"))
-            #expect(export.contains("Assistant: \(exchange.response)"))
-        }
+        viewModel.restoreSavedConversation()
+        #expect(viewModel.savedChat?.messages.map(\.text) == ConversationSeed.exchanges.flatMap { [$0.prompt, $0.response] })
     }
 
     @Test("Launching without the seed argument starts empty")
@@ -59,7 +56,7 @@ struct ConversationSeedTests {
         let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), library: ChatLibrary(), arguments: ["Prysm"])
 
         #expect(!viewModel.hasConversationHistory)
-        #expect(viewModel.formattedTranscriptForExport().isEmpty)
+        #expect(viewModel.savedChat == nil)
     }
 
     @Test("Clearing a seeded conversation empties it")

@@ -19,6 +19,7 @@ struct ChatInputView: View {
                 HStack(spacing: Spacing.xSmall) {
                     Image(systemName: "wand.and.stars")
                         .font(.caption2)
+                        .accessibilityHidden(true)
                     Text("Custom instructions active")
                         .font(.caption2)
                 }
@@ -27,7 +28,7 @@ struct ChatInputView: View {
                 .padding(.bottom, 4)
             }
 
-            HStack(alignment: .bottom, spacing: Spacing.small) {
+            HStack(alignment: .center, spacing: Spacing.small) {
                 TextField("Type your message...", text: $messageText, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...5)
@@ -46,6 +47,7 @@ struct ChatInputView: View {
                             .font(.title2)
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(Color.accentColor)
+                            .messageActionTarget()
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.cancelAction)
@@ -57,6 +59,7 @@ struct ChatInputView: View {
                             .font(.title2)
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(trimmedMessage.isEmpty ? Color.secondary : Color.accentColor)
+                            .messageActionTarget()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Send message")

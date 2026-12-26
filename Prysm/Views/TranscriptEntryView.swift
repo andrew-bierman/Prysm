@@ -43,81 +43,28 @@ struct TranscriptEntryView: View {
     }
 }
 
-enum MarkdownBlock: Equatable {
-    case text(String)
-    case codeBlock(language: String?, code: String)
-}
-
-enum MarkdownRenderer {
-    static func parseBlocks(from content: String) -> [MarkdownBlock] {
-        guard !content.isEmpty else { return [] }
-
-        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
-        let lines = normalized.components(separatedBy: "\n")
-
-        var blocks: [MarkdownBlock] = []
-        var textBuffer: [String] = []
-        var codeBuffer: [String] = []
-        var currentLanguage: String?
-        var inCodeBlock = false
-
-        func flushTextBuffer() {
-            guard !textBuffer.isEmpty else { return }
-            let joined = textBuffer.joined(separator: "\n")
-            if !joined.isEmpty {
-                blocks.append(.text(joined))
-            }
-            textBuffer.removeAll()
-        }
-
-        func flushCodeBuffer() {
-            let joined = codeBuffer.joined(separator: "\n")
-            blocks.append(.codeBlock(language: currentLanguage, code: joined))
-            codeBuffer.removeAll()
-            currentLanguage = nil
-        }
-
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") {
-                if inCodeBlock {
-                    flushCodeBuffer()
-                    inCodeBlock = false
-                } else {
-                    flushTextBuffer()
-                    let lang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
-                    currentLanguage = lang.isEmpty ? nil : lang
-                    inCodeBlock = true
-                }
-            } else if inCodeBlock {
-                codeBuffer.append(line)
-            } else {
-                textBuffer.append(line)
-            }
-        }
-
-        if inCodeBlock {
-            flushCodeBuffer()
-        } else {
-            flushTextBuffer()
-        }
-
-        return blocks
-    }
-
+extension MarkdownRenderer {
     static func parseInlineAttributedString(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
-        if let attributed = try? AttributedString(markdown: text, options: options) {
-            return attributed
+        guard var attributed = try? AttributedString(markdown: text, options: options) else {
+            return AttributedString(text)
         }
-        return AttributedString(text)
+        // Links have the color of the text around them, so the line is what marks them
+        let links = attributed.runs.filter { $0.link != nil }.map(\.range)
+        for range in links {
+            attributed[range].swiftUI.underlineStyle = .single
+        }
+        return attributed
     }
 }
 
 struct MarkdownTextView: View {
     let content: String
+
+    /// How far each list level is moved in. Grows with the text.
+    @ScaledMetric private var listIndent: CGFloat = 16
 
     var body: some View {
         let blocks = MarkdownRenderer.parseBlocks(from: content)
@@ -127,32 +74,89 @@ struct MarkdownTextView: View {
         } else {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    switch block {
-                    case .text(let text):
-                        Text(MarkdownRenderer.parseInlineAttributedString(text))
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                    case .codeBlock(let language, let code):
-                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            if let language, !language.isEmpty {
-                                Text(language)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                Text(code)
-                                    .font(.system(.callout, design: .monospaced))
-                                    .textSelection(.enabled)
-                            }
-                        }
-                        .padding(Spacing.small)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.primary.opacity(0.06))
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
-                    }
+                    view(for: block)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func view(for block: MarkdownBlock) -> some View {
+        switch block {
+        case .text(let text):
+            inlineText(text)
+
+        case .heading(let level, let text):
+            inlineText(text)
+                .font(headingFont(level))
+                .bold()
+                .accessibilityAddTraits(.isHeader)
+
+        case .listItem(let level, let marker, let text):
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                Text(marker)
+                    .monospacedDigit()
+                inlineText(text)
+            }
+            // Deep lists would otherwise leave no room for text
+            .padding(.leading, CGFloat(min(level, 4)) * listIndent)
+            .accessibilityElement(children: .combine)
+
+        case .codeBlock(let language, let code):
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                HStack {
+                    if let language {
+                        Text(language)
+                            .font(.caption)
+                    }
+                    Spacer()
+                    Button {
+                        Pasteboard.copy(code)
+                    } label: {
+                        Label("Copy Code", systemImage: "doc.on.doc")
+                            .labelStyle(.iconOnly)
+                            .messageActionTarget()
+                    }
+                    .buttonStyle(.plain)
+                    .help("Copy code")
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(code)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+            }
+            .padding(Spacing.small)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.small))
+        }
+    }
+
+    private func inlineText(_ text: String) -> some View {
+        Text(MarkdownRenderer.parseInlineAttributedString(text))
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func headingFont(_ level: Int) -> Font {
+        switch level {
+        case 1: .title2
+        case 2: .title3
+        default: .headline
+        }
+    }
+}
+
+extension View {
+    /// Gives a small symbol inside a message a target that is easy to hit.
+    func messageActionTarget() -> some View {
+#if os(macOS)
+        let size: CGFloat = 28
+#else
+        let size: CGFloat = 44
+#endif
+        return frame(minWidth: size, minHeight: size)
+            .contentShape(Rectangle())
     }
 }

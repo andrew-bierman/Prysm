@@ -13,9 +13,11 @@ Prysm/
 │   │   ├── AppConfig.swift         # App configuration and branding
 │   │   └── Spacing.swift           # Design system constants
 │   ├── Models/
+│   │   ├── ChatAnnouncement.swift  # What VoiceOver says when an answer ends
 │   │   ├── ChatDaySection.swift    # Chats grouped by day for the list
 │   │   ├── ChatLibrary.swift       # Saved chats shared by all windows
 │   │   ├── ChatMessage.swift       # Chat message model
+│   │   ├── ConversationExport.swift # A chat as a Markdown file or plain text
 │   │   ├── ConversationDisplay.swift # Displayed entries and recent-turn selection
 │   │   ├── ConversationSeed.swift  # Debug-only seeded conversation for UI tests
 │   │   ├── ConversationStore.swift # Reads and writes saved chat files
@@ -24,6 +26,7 @@ Prysm/
 │   │   ├── ExampleType.swift       # Example categories enum
 │   │   ├── FoundationModelsError.swift # Error handling
 │   │   ├── GenerationLimits.swift  # Settings values the model accepts
+│   │   ├── MarkdownBlock.swift     # Splits a message into headings, lists, code and text
 │   │   ├── ModelService.swift      # The only code that calls the on-device model
 │   │   ├── ModelUnavailabilityReason.swift # Explains an unavailable model
 │   │   ├── NavigationCoordinator.swift # Navigation state
@@ -55,18 +58,21 @@ Prysm/
 │   │   ├── Color+Extensions.swift  # Color utilities
 │   │   └── Transcript+TokenCounting.swift # Token estimation
 │   └── Utilities/
-│       └── IconGenerator.swift     # Icon generation utility
+│       └── Pasteboard.swift        # Copying text on every platform
 ├── PrysmTests/                     # Unit tests
+│   ├── ChatAnnouncementTests.swift
 │   ├── ChatGenerationTests.swift
 │   ├── ChatLibraryTests.swift
 │   ├── ChatViewModelTests.swift
 │   ├── ContentViewModelTests.swift
+│   ├── ConversationExportTests.swift
 │   ├── ConversationPersistenceTests.swift
 │   ├── ConversationStoreTests.swift
 │   ├── PrysmTests.swift
 │   ├── SettingsTests.swift
 │   └── UIComponentTests.swift
 ├── PrysmUITests/                   # UI tests
+│   ├── AccessibilityUITests.swift
 │   ├── ChatAvailabilityUITests.swift
 │   ├── ConversationPersistenceUITests.swift
 │   ├── ConversationUITests.swift
@@ -96,6 +102,9 @@ Prysm/
 Run tests in Xcode with `⌘U`:
 
 - `ChatGenerationTests` — Sending, trimming, overflow recovery, errors, and stopping, with a scripted model
+- `ChatAnnouncementTests` — VoiceOver announcements and when the chat follows new text
+- `ConversationExportTests` — The shared Markdown file, plain text and file name
+- `MarkdownBlockTests` — Headings, lists, code and tables, and answers that are still arriving
 - `ChatLibraryTests` — Loading, search, window ownership, renaming, and deleting saved chats
 - `ChatViewModelTests` — Session state, custom instructions, sliding window, and error handling
 - `ContentViewModelTests` — Structured `@Generable` output models
@@ -110,14 +119,14 @@ Run tests in Xcode with `⌘U`:
 CI has no on-device model, so tests that need answers use `ScriptedModelService`. UI tests choose a script with the launch argument `-uiTestModel`; it exists only in Debug builds:
 
 - `reply` streams an answer that quotes the prompt and says how many earlier messages the session held.
-- `hold` streams three chunks, then waits until stopped. `silent` waits before any text.
+- `hold` streams three chunks, then waits until stopped. `silent` waits before any text. `endless` adds paragraphs until stopped.
 - `fail-once` and `overflow-once` fail the first message, then behave as `reply`.
 
 Only inference is replaced. The scripts say nothing about answer quality, speed, guardrails, or how Apple's framework leaves a transcript after an error; check those on a device.
 
 ### UI tests in CI
 
-CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, "iPhone C" runs `SavedChatsUITests`, and "iPhone B" runs every class the others do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
+CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, "iPhone C" runs `SavedChatsUITests` and `AccessibilityUITests`, and "iPhone B" runs every class the others do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
 
 ### Seeded conversations in UI tests
 

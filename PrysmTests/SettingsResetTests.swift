@@ -70,7 +70,7 @@ struct SettingsResetTests {
 
             #expect(defaults.string(forKey: "appearanceMode") == "system")
             #expect(defaults.string(forKey: "accentColor") == "blue")
-            #expect(defaults.string(forKey: "fontSize") == "medium")
+            #expect(defaults.string(forKey: "fontSize") == "system")
             #expect(defaults.bool(forKey: "useBaseInstructions") == true)
             #expect(defaults.bool(forKey: "useCustomInstructions") == false)
             #expect(defaults.string(forKey: "customInstructions") == "")

@@ -57,8 +57,12 @@ final class ChatViewModel {
     private(set) var chatID = UUID()
 
     /// Nil until the chat has been saved.
+    var savedChat: StoredChat? {
+        library.chat(chatID)
+    }
+
     var chatTitle: String? {
-        library.chat(chatID)?.title
+        savedChat?.title
     }
 
     // MARK: - Feedback State
@@ -146,6 +150,7 @@ final class ChatViewModel {
     @ObservationIgnored let library: ChatLibrary
     @ObservationIgnored private let service: any ModelService
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let announce: (ChatAnnouncement) -> Void
     @ObservationIgnored private var hasAttemptedRestore = false
 
     // MARK: - Initialization
@@ -155,11 +160,13 @@ final class ChatViewModel {
         service: any ModelService = LiveModelService(),
         transcript: Transcript? = nil,
         library: ChatLibrary = ChatLibrary(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        announce: @escaping (ChatAnnouncement) -> Void = { $0.post() }
     ) {
         self.service = service
         self.library = library
         self.defaults = defaults
+        self.announce = announce
         self.session = if let transcript {
             service.makeSession(transcript: transcript)
         } else {
@@ -325,6 +332,7 @@ final class ChatViewModel {
                 guard activeSessionGeneration == generation else { return }
                 persistConversation()
                 finishSend(isHandled: isHandled)
+                announce(isHandled ? .finished : .failed)
             }
             activeSend = ActiveSend(
                 content: content,
@@ -344,6 +352,7 @@ final class ChatViewModel {
         invalidateGeneration()
         persistConversation()
         finishSend(isHandled: isAnswered)
+        announce(.stopped)
     }
 
     /// Replaces the session with one that holds what is on screen: the entries
@@ -473,10 +482,6 @@ final class ChatViewModel {
         }
         guard entries.count != originalCount else { return }
         session = service.makeSession(transcript: Transcript(entries: entries))
-    }
-
-    func formattedTranscriptForExport() -> String {
-        createConversationText(from: displayedEntries)
     }
 
     // MARK: - Sliding Window Implementation
