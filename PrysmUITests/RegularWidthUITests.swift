@@ -4,9 +4,10 @@
 //
 //  End-to-end coverage for the sidebar layout. Needs an iPad: every test first
 //  checks that the sidebar is shown, so it fails on an iPhone instead of
-//  passing against the tab bar.
+//  passing against the tab bar. Left out on macOS, which cannot rotate.
 //
 
+#if os(iOS)
 import XCTest
 
 final class RegularWidthUITests: XCTestCase {
@@ -232,3 +233,4 @@ final class RegularWidthUITests: XCTestCase {
         }
     }
 }
+#endif
