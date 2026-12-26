@@ -47,12 +47,15 @@ final class RegularWidthUITests: XCTestCase {
 
     /// Launches in landscape, where the sidebar sits beside the detail pane.
     @MainActor
-    private func launchApp(seeded: Bool = false) throws -> XCUIApplication {
+    private func launchApp(seeded: Bool = false, model script: String? = nil) throws -> XCUIApplication {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
         app.launchArguments = ["-hasSeenWelcome", "YES", "-uiTestConversationStore", "memory"]
         if seeded {
             app.launchArguments += ["-uiTestSeedConversation", "YES"]
+        }
+        if let script {
+            app.launchArguments += ["-uiTestModel", script]
         }
         app.launch()
         let continueAnyway = app.buttons["Continue Anyway"]
@@ -176,6 +179,28 @@ final class RegularWidthUITests: XCTestCase {
     }
 
     // MARK: - Conversation
+
+    @MainActor
+    func testStopKeepsPartialAnswerInDetailPane() throws {
+        let app = try launchApp(model: "hold")
+        let input = messageInput(in: app)
+        XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout), "Chat input should exist")
+        input.tap()
+        input.typeText("First question")
+        app.buttons["Send message"].tap()
+
+        // Must match what ScriptedModelService sends before it holds.
+        let partial = app.staticTexts["You asked: “First question”. Earlier messages:"]
+        XCTAssertTrue(partial.waitForExistence(timeout: 30), "Text should arrive")
+        app.buttons["Stop generating"].tap()
+
+        XCTAssertTrue(
+            app.buttons["Send message"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Send should return after stopping"
+        )
+        XCTAssertFalse(app.buttons["Stop generating"].exists, "Stop should leave with the answer")
+        XCTAssertTrue(partial.exists, "The text that arrived should stay")
+    }
 
     @MainActor
     func testSeededChatShowsInDetailPaneAndSettingsDeletesIt() throws {

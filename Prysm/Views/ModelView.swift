@@ -8,15 +8,19 @@
 import SwiftUI
 
 struct ModelView: View {
+    let modelService: any ModelService
     @Binding var selectedTab: Int
 
     var body: some View {
         Group {
             switch selectedTab {
             case 1:
-                GenerationOptionsView(showsNavigationTitle: false)
+                GenerationOptionsView(
+                    limits: GenerationLimits(contextSize: modelService.contextSize),
+                    showsNavigationTitle: false
+                )
             default:
-                LanguagesView()
+                LanguagesView(availability: { modelService.availability })
             }
         }
         .navigationTitle("Model")
@@ -38,6 +42,6 @@ struct ModelView: View {
 
 #Preview {
     NavigationStack {
-        ModelView(selectedTab: .constant(0))
+        ModelView(modelService: LiveModelService(), selectedTab: .constant(0))
     }
 }

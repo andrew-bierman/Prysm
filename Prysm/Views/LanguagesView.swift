@@ -14,7 +14,7 @@ struct LanguagesView: View {
     @AppStorage("selectedLanguageModel") private var selectedModel = "default"
     @State private var state: ModelsTabState?
 
-    init(availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }) {
+    init(availability: @escaping () -> SystemLanguageModel.Availability) {
         self.availability = availability
     }
 
@@ -82,57 +82,6 @@ struct LanguagesView: View {
 
     private func refreshAvailability() {
         state = ModelsTabState(availability: availability())
-    }
-}
-
-/// Reason the on-device model is unavailable, including a fallback for reasons introduced in future OS versions.
-enum ModelUnavailabilityReason: Equatable, Sendable {
-    case deviceNotEligible
-    case appleIntelligenceNotEnabled
-    case modelNotReady
-    case unknown
-
-    init(_ reason: SystemLanguageModel.Availability.UnavailableReason) {
-        switch reason {
-        case .deviceNotEligible:
-            self = .deviceNotEligible
-        case .appleIntelligenceNotEnabled:
-            self = .appleIntelligenceNotEnabled
-        case .modelNotReady:
-            self = .modelNotReady
-        @unknown default:
-            self = .unknown
-        }
-    }
-
-    /// Maps an optional framework reason, preserving `nil`.
-    static func from(_ reason: SystemLanguageModel.Availability.UnavailableReason?) -> ModelUnavailabilityReason? {
-        reason.map(ModelUnavailabilityReason.init)
-    }
-
-    /// Fallback copy used when no specific reason is known.
-    static let unavailableDescriptionText = "Apple Intelligence is not available on this device."
-
-    /// Description text for an optional reason, including the nil fallback.
-    static func descriptionText(for reason: ModelUnavailabilityReason?) -> String {
-        reason?.descriptionText ?? unavailableDescriptionText
-    }
-
-    var descriptionText: String {
-        switch self {
-        case .deviceNotEligible:
-            return "This device is not eligible for Apple Intelligence. Foundation Models Framework requires an iPhone 15 Pro or later, iPad with A17 Pro or M1 and newer, Apple Vision Pro, or a Mac with Apple silicon."
-        case .appleIntelligenceNotEnabled:
-            return "Apple Intelligence is not enabled. Please enable Apple Intelligence in Settings to use Foundation Models Framework."
-        case .modelNotReady:
-            return "Apple Intelligence models are still downloading. Please wait for the download to complete and try again."
-        case .unknown:
-            return "Apple Intelligence is currently unavailable. Please try again later."
-        }
-    }
-
-    var showsOpenSettings: Bool {
-        self == .appleIntelligenceNotEnabled
     }
 }
 
@@ -244,6 +193,6 @@ struct ModelRow: View {
 
 #Preview {
     NavigationStack {
-        LanguagesView()
+        LanguagesView(availability: { .available })
     }
 }

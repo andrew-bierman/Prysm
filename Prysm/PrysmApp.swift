@@ -86,6 +86,7 @@ enum LaunchSheet: Identifiable, Equatable {
 
 @main
 struct PrysmApp: App {
+    @State private var modelService = ModelServiceFactory.makeForLaunch()
     @Environment(\.scenePhase) private var scenePhase
     @State private var activeSheet: LaunchSheet?
     @State private var presentedUnavailableReason: SystemLanguageModel.Availability.UnavailableReason?
@@ -97,7 +98,7 @@ struct PrysmApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AdaptiveNavigationView()
+            AdaptiveNavigationView(modelService: modelService)
 #if os(macOS)
             .frame(minWidth: 900, minHeight: 600)
 #endif
@@ -148,7 +149,7 @@ struct PrysmApp: App {
     }
 
     private func checkModelAvailability() {
-        let availability = SystemLanguageModel.default.availability
+        let availability = modelService.availability
         let next = LaunchSheet.afterAvailabilityCheck(
             availability,
             current: activeSheet,

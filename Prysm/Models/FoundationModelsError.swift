@@ -36,15 +36,15 @@ struct FoundationModelsErrorHandler: Sendable {
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "FoundationModels")
 
     static let genericMessage = "Something went wrong while generating a response. Please try again."
-    static let modelNotReadyMessage = "The on-device model isn't ready yet. Make sure Apple Intelligence is enabled and finished downloading in Settings, then try again."
+    static let modelNotReadyMessage = ModelUnavailabilityReason.missingModelText
 
     static func userMessage(for error: Error) -> String {
         let nsError = error as NSError
         logger.error("Generation failed: \(String(describing: type(of: error)), privacy: .public) domain=\(nsError.domain, privacy: .public) code=\(nsError.code, privacy: .public)")
         // Full reflection can include transcript entries or model output, so keep it private.
         logger.error("Generation failure detail: \(String(reflecting: error), privacy: .private)")
-        if let generationError = error as? LanguageModelSession.GenerationError {
-            return handleGenerationError(generationError)
+        if let modelError = ModelError.mapping(error) as? ModelError {
+            return message(for: modelError)
         } else if let toolCallError = error as? LanguageModelSession.ToolCallError {
             return handleToolCallError(toolCallError)
         } else if let customError = error as? FoundationModelsError {
@@ -67,9 +67,9 @@ struct FoundationModelsErrorHandler: Sendable {
         return matches(error as NSError, depth: 0)
     }
 
-    static func handleGenerationError(_ error: LanguageModelSession.GenerationError) -> String {
+    static func message(for error: ModelError) -> String {
         switch error {
-        case .exceededContextWindowSize:
+        case .contextWindowExceeded:
             return "This conversation is too long for the model. Start a new chat or shorten the conversation."
         case .assetsUnavailable:
             return modelNotReadyMessage
@@ -79,7 +79,7 @@ struct FoundationModelsErrorHandler: Sendable {
             return "The model's response couldn't be read. Please try again."
         case .unsupportedGuide:
             return "This request uses a feature the model doesn't support."
-        case .unsupportedLanguageOrLocale:
+        case .unsupportedLanguage:
             return "The model doesn't support this language yet. Try again in a supported language."
         case .rateLimited:
             return "Too many requests right now. Please wait a moment and try again."
@@ -87,8 +87,6 @@ struct FoundationModelsErrorHandler: Sendable {
             return "The model is still answering a previous request. Please wait and try again."
         case .refusal:
             return "The model declined to respond to this request. Try rephrasing or adjusting the system instructions in Settings."
-        @unknown default:
-            return genericMessage
         }
     }
 

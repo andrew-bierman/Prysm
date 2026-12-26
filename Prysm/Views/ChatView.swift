@@ -220,7 +220,7 @@ struct ChatView: View {
 
     /// Sharing and clearing need a conversation that is not mid-generation.
     private var canActOnConversation: Bool {
-        viewModel.hasConversationHistory && !viewModel.isLoading && !viewModel.isSummarizing && !viewModel.isApplyingWindow
+        viewModel.hasConversationHistory && !viewModel.isGenerating
     }
 
     private var lastTranscriptEntryIsResponse: Bool {
@@ -249,8 +249,8 @@ struct ChatView: View {
                     .multilineTextAlignment(.center)
             }
 
-            if case .unavailable(let reason) = SystemLanguageModel.default.availability {
-                Text(ChatViewModel.availabilityErrorMessage(for: reason))
+            if case .unavailable(let reason) = viewModel.availability {
+                Text(ModelUnavailabilityReason(reason).descriptionText)
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .multilineTextAlignment(.center)
@@ -264,7 +264,7 @@ struct ChatView: View {
                     Button {
                         Task {
                             let wasHandled = await viewModel.sendMessage(prompt)
-                            // Keep a failed prompt for retry, unless something has been typed meanwhile.
+                            // Keep an unanswered prompt for retry, unless something has been typed meanwhile.
                             if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 messageText = prompt
                             }

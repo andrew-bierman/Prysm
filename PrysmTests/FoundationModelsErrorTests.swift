@@ -30,34 +30,39 @@ struct FoundationModelsErrorTests {
     }
 
     @Test("FoundationModelsErrorHandler formats GenerationError cases")
-    func testHandleGenerationErrors() {
+    func testHandleGenerationErrors() throws {
+        func message(for error: LanguageModelSession.GenerationError) throws -> String {
+            let modelError = try #require(ModelError.mapping(error) as? ModelError)
+            #expect(FoundationModelsErrorHandler.userMessage(for: error) == FoundationModelsErrorHandler.message(for: modelError))
+            return FoundationModelsErrorHandler.message(for: modelError)
+        }
         let context = LanguageModelSession.GenerationError.Context(debugDescription: "detail")
 
-        let exceeded = FoundationModelsErrorHandler.handleGenerationError(.exceededContextWindowSize(context))
+        let exceeded = try message(for: .exceededContextWindowSize(context))
         #expect(exceeded == "This conversation is too long for the model. Start a new chat or shorten the conversation.")
 
-        let unavailable = FoundationModelsErrorHandler.handleGenerationError(.assetsUnavailable(context))
+        let unavailable = try message(for: .assetsUnavailable(context))
         #expect(unavailable == FoundationModelsErrorHandler.modelNotReadyMessage)
 
-        let guardrail = FoundationModelsErrorHandler.handleGenerationError(.guardrailViolation(context))
+        let guardrail = try message(for: .guardrailViolation(context))
         #expect(guardrail == "The model's built-in safety guardrails prevented this response. Try rephrasing your request or disable base system instructions in Settings.")
 
-        let decoding = FoundationModelsErrorHandler.handleGenerationError(.decodingFailure(context))
+        let decoding = try message(for: .decodingFailure(context))
         #expect(decoding == "The model's response couldn't be read. Please try again.")
 
-        let guide = FoundationModelsErrorHandler.handleGenerationError(.unsupportedGuide(context))
+        let guide = try message(for: .unsupportedGuide(context))
         #expect(guide == "This request uses a feature the model doesn't support.")
 
-        let locale = FoundationModelsErrorHandler.handleGenerationError(.unsupportedLanguageOrLocale(context))
+        let locale = try message(for: .unsupportedLanguageOrLocale(context))
         #expect(locale == "The model doesn't support this language yet. Try again in a supported language.")
 
-        let rateLimited = FoundationModelsErrorHandler.handleGenerationError(.rateLimited(context))
+        let rateLimited = try message(for: .rateLimited(context))
         #expect(rateLimited == "Too many requests right now. Please wait a moment and try again.")
 
-        let concurrent = FoundationModelsErrorHandler.handleGenerationError(.concurrentRequests(context))
+        let concurrent = try message(for: .concurrentRequests(context))
         #expect(concurrent == "The model is still answering a previous request. Please wait and try again.")
 
-        let refusal = FoundationModelsErrorHandler.handleGenerationError(
+        let refusal = try message(for: 
             .refusal(LanguageModelSession.GenerationError.Refusal(transcriptEntries: []), context)
         )
         #expect(refusal == "The model declined to respond to this request. Try rephrasing or adjusting the system instructions in Settings.")

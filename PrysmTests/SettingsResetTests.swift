@@ -112,7 +112,7 @@ struct SettingsResetTests {
                 segments: [.text(Transcript.TextSegment(content: "Hello there"))]
             )
             let transcript = Transcript(entries: [.prompt(prompt)])
-            let chatWithHistory = ChatViewModel(session: LanguageModelSession(transcript: transcript))
+            let chatWithHistory = ChatViewModel(transcript: transcript)
             let originalSession = chatWithHistory.session
             #expect(InstructionChangePolicy.apply(to: chatWithHistory) == .needsConfirmation)
             #expect(chatWithHistory.session === originalSession)
