@@ -12,7 +12,8 @@ struct ChatView: View {
     @Binding var viewModel: ChatViewModel
     @Binding var messageText: String
     @Binding var showInstructionsSheet: Bool
-    @State private var scrollID: String?
+    @State private var following = ScrollFollowing()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showInstructionsResetAlert = false
     @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
     @State private var showTokenCount = false
@@ -177,7 +178,7 @@ struct ChatView: View {
                                 .scaleEffect(0.8)
                             Text("Summarizing conversation...")
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.secondary)
                             Spacer()
                         }
                         .padding(.horizontal)
@@ -190,7 +191,7 @@ struct ChatView: View {
                                 .scaleEffect(0.8)
                             Text("Optimizing conversation history...")
                                 .font(.caption)
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(.secondary)
                             Spacer()
                         }
                         .padding(.horizontal)
@@ -202,42 +203,58 @@ struct ChatView: View {
 #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
 #endif
-            .scrollPosition(id: $scrollID, anchor: .bottom)
+            .onScrollGeometryChange(for: ScrollFollowing.Position.self) { geometry in
+                ScrollFollowing.Position(
+                    visibleEnd: geometry.visibleRect.maxY,
+                    contentHeight: geometry.contentSize.height,
+                    containerHeight: geometry.containerSize.height
+                )
+            } action: { old, new in
+                following.update(from: old, to: new)
+            }
             .onChange(of: viewModel.displayedEntries.count) { _, _ in
                 if let lastEntry = viewModel.displayedEntries.last {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        proxy.scrollTo(lastEntry.id, anchor: .bottom)
-                    }
+                    follow(lastEntry.id, with: proxy)
+                }
+            }
+            .onChange(of: viewModel.chatID) { _, _ in
+                following.resume()
+                if let lastEntry = viewModel.displayedEntries.last {
+                    proxy.scrollTo(lastEntry.id, anchor: .bottom)
                 }
             }
             .onChange(of: viewModel.streamingResponseText) { _, newValue in
                 if let newValue, !newValue.isEmpty {
-                    proxy.scrollTo("streaming", anchor: .bottom)
+                    follow("streaming", with: proxy, animated: false)
                 }
             }
             .onChange(of: viewModel.isLoading) { _, isLoading in
                 if isLoading {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        proxy.scrollTo("loading", anchor: .bottom)
-                    }
+                    // The person has just sent a message
+                    following.resume()
+                    follow("loading", with: proxy)
                 }
             }
             .onChange(of: viewModel.isSummarizing) { _, isSummarizing in
                 if isSummarizing {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        proxy.scrollTo("summarizing", anchor: .bottom)
-                    }
+                    follow("summarizing", with: proxy)
                 }
             }
             .onChange(of: viewModel.isApplyingWindow) { _, isApplyingWindow in
                 if isApplyingWindow {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        proxy.scrollTo("windowing", anchor: .bottom)
-                    }
+                    follow("windowing", with: proxy)
                 }
             }
         }
         .defaultScrollAnchor(.bottom)
+    }
+
+    /// Scrolls to new content, unless the person is reading further up.
+    private func follow(_ id: String, with proxy: ScrollViewProxy, animated: Bool = true) {
+        guard following.isFollowing else { return }
+        withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.3) : nil) {
+            proxy.scrollTo(id, anchor: .bottom)
+        }
     }
 
     /// Sharing and deleting need a conversation that is not mid-generation.
@@ -259,6 +276,7 @@ struct ChatView: View {
             Image(systemName: "sparkles")
                 .font(.system(size: 48))
                 .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
 
             VStack(spacing: Spacing.xSmall) {
                 Text(AppConfig.appName)
@@ -273,8 +291,7 @@ struct ChatView: View {
 
             if case .unavailable(let reason) = viewModel.availability {
                 Text(ModelUnavailabilityReason(reason).descriptionText)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                    .font(.callout)
                     .multilineTextAlignment(.center)
                     .padding()
                     .background(.regularMaterial)
@@ -299,6 +316,7 @@ struct ChatView: View {
                             Spacer()
                             Image(systemName: "arrow.up.circle")
                                 .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                         }
                         .padding()
                         .background(.regularMaterial)

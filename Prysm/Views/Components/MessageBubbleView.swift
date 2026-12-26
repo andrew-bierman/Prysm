@@ -7,22 +7,11 @@
 
 import SwiftUI
 import FoundationModels
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 
 struct MessageBubbleView: View {
     let message: ChatMessage
     @Environment(ChatViewModel.self) var viewModel
-
-    /// Minimum hit target for the feedback buttons.
-#if os(macOS)
-    private static let feedbackTargetSize: CGFloat = 28
-#else
-    private static let feedbackTargetSize: CGFloat = 44
-#endif
+    @AppStorage("accentColor") private var accentColorName = "blue"
 
     var body: some View {
         HStack {
@@ -36,85 +25,83 @@ struct MessageBubbleView: View {
         }
         .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
         .padding(.horizontal)
+        // Names the speaker while the text and buttons inside stay reachable
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(message.isFromUser ? "You said" : "Prysm said")
     }
 
     private var messageContent: some View {
         VStack(alignment: message.isFromUser ? .trailing : .leading, spacing: Spacing.xSmall) {
-            MarkdownTextView(content: String(message.content.characters))
+            bubble
                 .padding(.horizontal, Spacing.medium)
                 .padding(.vertical, Spacing.small)
                 .background(
-                    message.isFromUser ?
-                    Color.accentColor : Color.gray.opacity(0.2)
-                )
-                .foregroundStyle(
-                    message.isFromUser ? .white : .primary
+                    message.isFromUser
+                        ? AppAppearanceSettings.bubbleColor(for: accentColorName)
+                        : Color.gray.opacity(0.2)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: CornerRadius.large))
                 .contextMenu {
                     Button {
-                        copyToPasteboard(String(message.content.characters))
+                        Pasteboard.copy(String(message.content.characters))
                     } label: {
                         Label("Copy", systemImage: "doc.on.doc")
                     }
                 }
 
-            if message.timestamp != nil || (!message.isFromUser && message.entryID != nil) {
-                HStack(spacing: Spacing.small) {
-                    if let timestamp = message.timestamp {
-                        Text(timestamp, style: .relative)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+            if let timestamp = message.timestamp {
+                Text(timestamp, style: .relative)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
 
-                    if !message.isFromUser, let entryID = message.entryID {
-                        // Feedback buttons for AI responses
-                        HStack(spacing: 0) {
-                            if let sentiment = viewModel.getFeedback(for: entryID) {
-                                Image(systemName: sentiment == .positive ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(sentiment == .positive ? .green : .red)
-                                    .frame(width: Self.feedbackTargetSize, height: Self.feedbackTargetSize)
-                                    .accessibilityLabel(sentiment == .positive ? "Positive feedback submitted" : "Negative feedback submitted")
-                            } else {
-                                Button {
-                                    viewModel.submitFeedback(for: entryID, sentiment: .positive)
-                                } label: {
-                                    Image(systemName: "hand.thumbsup")
-                                        .font(.caption2)
-                                        .frame(width: Self.feedbackTargetSize, height: Self.feedbackTargetSize)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel("Thumbs up")
-
-                                Button {
-                                    viewModel.submitFeedback(for: entryID, sentiment: .negative)
-                                } label: {
-                                    Image(systemName: "hand.thumbsdown")
-                                        .font(.caption2)
-                                        .frame(width: Self.feedbackTargetSize, height: Self.feedbackTargetSize)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel("Thumbs down")
-                            }
-                        }
-                    }
+            if !message.isFromUser, let entryID = message.entryID {
+                HStack(spacing: 0) {
+                    ratingButton(.positive, for: entryID)
+                    ratingButton(.negative, for: entryID)
                 }
             }
         }
         .frame(maxWidth: 680, alignment: message.isFromUser ? .trailing : .leading)
     }
 
-    private func copyToPasteboard(_ text: String) {
-#if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-#else
-        UIPasteboard.general.string = text
-#endif
+    @ViewBuilder
+    private var bubble: some View {
+        let text = MarkdownTextView(content: String(message.content.characters))
+        if message.isFromUser {
+            text
+                .foregroundStyle(AppAppearanceSettings.bubbleTextColor)
+                // Links in the accent color would vanish into the bubble
+                .tint(AppAppearanceSettings.bubbleTextColor)
+        } else {
+            text
+        }
+    }
+
+    private func ratingButton(
+        _ sentiment: LanguageModelFeedback.Sentiment,
+        for entryID: Transcript.Entry.ID
+    ) -> some View {
+        let isSelected = viewModel.getFeedback(for: entryID) == sentiment
+        let isPositive = sentiment == .positive
+        let symbol = isPositive ? "hand.thumbsup" : "hand.thumbsdown"
+        let label = switch (isPositive, isSelected) {
+        case (true, false): "Mark as helpful"
+        case (true, true): "Marked as helpful"
+        case (false, false): "Mark as not helpful"
+        case (false, true): "Marked as not helpful"
+        }
+        return Button {
+            guard !isSelected else { return }
+            viewModel.submitFeedback(for: entryID, sentiment: sentiment)
+        } label: {
+            Image(systemName: isSelected ? "\(symbol).fill" : symbol)
+                .font(.footnote)
+                .messageActionTarget()
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(isSelected ? .primary : .secondary)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

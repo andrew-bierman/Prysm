@@ -379,6 +379,17 @@ struct ChatViewModelTests {
         #expect(export.contains("Assistant: world"))
     }
 
+    @Test("A rating can be changed")
+    func testChangeRating() {
+        let viewModel = ChatViewModel()
+
+        viewModel.submitFeedback(for: "r1", sentiment: .positive)
+        viewModel.submitFeedback(for: "r1", sentiment: .negative)
+
+        #expect(viewModel.getFeedback(for: "r1") == .negative)
+        #expect(viewModel.feedbackState.count == 1)
+    }
+
     @Test("Update instructions wipes archived display entries")
     func testUpdateInstructionsWipesArchivedEntries() async {
         let viewModel = ChatViewModel()
