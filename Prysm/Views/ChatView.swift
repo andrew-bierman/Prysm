@@ -205,9 +205,16 @@ struct ChatView: View {
                     visibleEnd: geometry.visibleRect.maxY,
                     contentHeight: geometry.contentSize.height,
                     containerHeight: geometry.containerSize.height
+                        - geometry.contentInsets.top - geometry.contentInsets.bottom
                 )
             } action: { old, new in
                 following.update(from: old, to: new)
+            }
+            .onScrollPhaseChange { _, phase in
+                following.isBeingScrolled = switch phase {
+                case .tracking, .interacting, .decelerating: true
+                default: false
+                }
             }
             .onChange(of: viewModel.displayedEntries.count) { _, _ in
                 if let lastEntry = viewModel.displayedEntries.last {
@@ -248,7 +255,7 @@ struct ChatView: View {
 
     /// Scrolls to new content, unless the person is reading further up.
     private func follow(_ id: String, with proxy: ScrollViewProxy, animated: Bool = true) {
-        guard following.isFollowing else { return }
+        guard following.shouldScroll else { return }
         withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.3) : nil) {
             proxy.scrollTo(id, anchor: .bottom)
         }

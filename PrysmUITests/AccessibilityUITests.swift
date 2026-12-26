@@ -26,11 +26,11 @@ final class AccessibilityUITests: XCTestCase {
     // MARK: - Helpers
 
     @MainActor
-    private func launchApp(_ arguments: [String]) -> XCUIApplication {
+    private func launchApp(_ arguments: [String], model script: String = "reply") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-hasSeenWelcome", "YES", "-uiTestConversationStore", "memory",
-            "-uiTestSeedConversation", "YES", "-uiTestModel", "reply",
+            "-uiTestSeedConversation", "YES", "-uiTestModel", script,
             // Settings a person may have changed on this simulator
             "-fontSize", "system", "-accentColor", "blue", "-useCustomInstructions", "NO"
         ] + arguments
@@ -101,6 +101,40 @@ final class AccessibilityUITests: XCTestCase {
             "-appearanceMode", "light",
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
         ])
+    }
+
+    // MARK: - Reading position
+
+    @MainActor
+    func testScrollingUpDuringAnswerKeepsThePlace() throws {
+        // At this size the seeded chat is several screens long
+        let app = launchApp(
+            ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"],
+            model: "endless"
+        )
+        let first = app.otherElements.matching(NSPredicate(format: "label == 'You said'")).firstMatch
+        let input = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Message input'")).firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout))
+        input.tap()
+        input.typeText("Next")
+        app.buttons["Send message"].tap()
+        XCTAssertTrue(app.buttons["Stop generating"].waitForExistence(timeout: Self.slowRunnerTimeout))
+
+        for _ in 0..<8 where !(first.exists && first.isHittable) {
+            app.scrollViews.firstMatch.swipeDown(velocity: .fast)
+        }
+        XCTAssertTrue(first.isHittable, "The start of the chat should be reachable during an answer")
+
+        // Long enough for several more paragraphs
+        let moreText = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == false"), object: first)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [moreText], timeout: 6), .timedOut,
+            "An arriving answer should not move the person away"
+        )
+        let stop = app.buttons["Stop generating"]
+        XCTAssertTrue(stop.exists, "The answer should still be arriving")
+        stop.tap()
     }
 
     // MARK: - Speakers

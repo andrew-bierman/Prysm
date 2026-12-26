@@ -13,6 +13,7 @@ struct ScrollFollowing: Equatable {
         /// The lowest point of the content that is visible.
         var visibleEnd: CGFloat
         var contentHeight: CGFloat
+        /// The height left for content, which the keyboard and the composer reduce.
         var containerHeight: CGFloat
 
         /// Allows for the space below the last message.
@@ -22,6 +23,10 @@ struct ScrollFollowing: Equatable {
     }
 
     private(set) var isFollowing = true
+    /// Whether a scroll gesture is under way. New text must not pull against it.
+    var isBeingScrolled = false
+
+    var shouldScroll: Bool { isFollowing && !isBeingScrolled }
 
     mutating func update(from old: Position, to new: Position) {
         if new.isAtEnd {

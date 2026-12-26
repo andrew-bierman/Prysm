@@ -78,6 +78,16 @@ struct ChatAnnouncementTests {
 
     private typealias Position = ScrollFollowing.Position
 
+    @Test("New text does not pull against a scroll in progress")
+    func testScrollInProgress() {
+        var following = ScrollFollowing()
+        #expect(following.shouldScroll)
+        following.isBeingScrolled = true
+        #expect(!following.shouldScroll)
+        following.isBeingScrolled = false
+        #expect(following.shouldScroll, "A scroll that ends at the end goes on following")
+    }
+
     @Test("New text is followed until the person scrolls up, and again at the end")
     func testFollowing() {
         var following = ScrollFollowing()

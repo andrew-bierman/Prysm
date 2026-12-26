@@ -119,7 +119,7 @@ Run tests in Xcode with `⌘U`:
 CI has no on-device model, so tests that need answers use `ScriptedModelService`. UI tests choose a script with the launch argument `-uiTestModel`; it exists only in Debug builds:
 
 - `reply` streams an answer that quotes the prompt and says how many earlier messages the session held.
-- `hold` streams three chunks, then waits until stopped. `silent` waits before any text.
+- `hold` streams three chunks, then waits until stopped. `silent` waits before any text. `endless` adds paragraphs until stopped.
 - `fail-once` and `overflow-once` fail the first message, then behave as `reply`.
 
 Only inference is replaced. The scripts say nothing about answer quality, speed, guardrails, or how Apple's framework leaves a transcript after an error; check those on a device.
