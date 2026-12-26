@@ -49,24 +49,47 @@ enum AppAppearanceSettings {
     }
 }
 
-@main
-struct PrysmApp: App {
-    private enum ActiveSheet: Identifiable, Equatable {
-        case welcome
-        case modelUnavailable(SystemLanguageModel.Availability.UnavailableReason)
+/// The sheet presented over the main window.
+enum LaunchSheet: Identifiable, Equatable {
+    case welcome
+    case modelUnavailable(SystemLanguageModel.Availability.UnavailableReason)
 
-        var id: String {
-            switch self {
-            case .welcome:
-                return "welcome"
-            case .modelUnavailable(let reason):
-                return "modelUnavailable-\(String(describing: reason))"
-            }
+    var id: String {
+        switch self {
+        case .welcome:
+            return "welcome"
+        case .modelUnavailable(let reason):
+            return "modelUnavailable-\(String(describing: reason))"
         }
     }
 
+    /// The sheet to show after checking model availability. A reason that has
+    /// already been presented is not presented again, so "Continue Anyway"
+    /// holds when the app returns to the foreground.
+    static func afterAvailabilityCheck(
+        _ availability: SystemLanguageModel.Availability,
+        current: LaunchSheet?,
+        presentedReason: SystemLanguageModel.Availability.UnavailableReason?,
+        hasSeenWelcome: Bool
+    ) -> LaunchSheet? {
+        switch availability {
+        case .available:
+            if case .modelUnavailable = current {
+                return hasSeenWelcome ? nil : .welcome
+            }
+            return current
+        case .unavailable(let reason):
+            return reason == presentedReason ? current : .modelUnavailable(reason)
+        }
+    }
+}
+
+@main
+struct PrysmApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var activeSheet: ActiveSheet?
+    @State private var activeSheet: LaunchSheet?
+    @State private var presentedUnavailableReason: SystemLanguageModel.Availability.UnavailableReason?
+    @State private var hasPresentedWelcome = false
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("accentColor") private var accentColorName = "blue"
@@ -83,16 +106,15 @@ struct PrysmApp: App {
             .dynamicTypeSize(AppAppearanceSettings.dynamicTypeSize(for: fontSize))
             .onAppear {
                 checkModelAvailability()
-                if activeSheet == nil && !hasSeenWelcome {
-                    activeSheet = .welcome
-                }
+                presentWelcomeIfNeeded()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     checkModelAvailability()
                 }
             }
-            .sheet(item: $activeSheet) { sheet in
+            // Onboarding still follows when the unavailability sheet came first.
+            .sheet(item: $activeSheet, onDismiss: { presentWelcomeIfNeeded() }) { sheet in
                 switch sheet {
                 case .modelUnavailable(let reason):
                     ModelUnavailableView(reason: reason)
@@ -126,14 +148,30 @@ struct PrysmApp: App {
     }
 
     private func checkModelAvailability() {
-        let model = SystemLanguageModel.default
-        switch model.availability {
-        case .available:
-            if case .modelUnavailable = activeSheet {
-                activeSheet = !hasSeenWelcome ? .welcome : nil
-            }
-        case .unavailable(let reason):
-            activeSheet = .modelUnavailable(reason)
+        let availability = SystemLanguageModel.default.availability
+        let next = LaunchSheet.afterAvailabilityCheck(
+            availability,
+            current: activeSheet,
+            presentedReason: presentedUnavailableReason,
+            hasSeenWelcome: hasSeenWelcome
+        )
+        if case .unavailable(let reason) = availability {
+            presentedUnavailableReason = reason
+        } else {
+            presentedUnavailableReason = nil
         }
+        if next == .welcome {
+            hasPresentedWelcome = true
+        } else if activeSheet == .welcome {
+            // Replaced before it was finished, so it is still owed.
+            hasPresentedWelcome = false
+        }
+        activeSheet = next
+    }
+
+    private func presentWelcomeIfNeeded() {
+        guard activeSheet == nil, !hasSeenWelcome, !hasPresentedWelcome else { return }
+        hasPresentedWelcome = true
+        activeSheet = .welcome
     }
 }

@@ -226,6 +226,22 @@ final class MainFlowsUITests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testOnboardingFollowsUnavailableModelSheet() throws {
+        let app = launchApp(hasSeenWelcome: false, modelUnavailable: true)
+
+        let skipButton = app.buttons["Skip"]
+        XCTAssertTrue(
+            skipButton.waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Onboarding should follow the availability sheet"
+        )
+        skipButton.tap()
+        XCTAssertTrue(
+            messageInput(in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Chat input should be visible after skipping onboarding"
+        )
+    }
+
     // MARK: - Chat
 
     @MainActor
@@ -262,6 +278,15 @@ final class MainFlowsUITests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts["Ask anything — all responses run on-device."].waitForExistence(timeout: Self.slowRunnerTimeout),
             "Empty state should remain after a blocked starter prompt"
+        )
+        let promptKept = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", prompts[1]),
+            object: messageInput(in: app)
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [promptKept], timeout: Self.slowRunnerTimeout),
+            .completed,
+            "A blocked starter prompt should be kept in the message field"
         )
     }
 

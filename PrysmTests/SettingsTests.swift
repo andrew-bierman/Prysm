@@ -8,6 +8,7 @@
 import Testing
 import Foundation
 import SwiftUI
+import FoundationModels
 @testable import Prysm
 
 @MainActor
@@ -31,6 +32,37 @@ struct SettingsTests {
         defaults.removeObject(forKey: "enableNotifications")
         defaults.removeObject(forKey: "enableHaptics")
         defaults.removeObject(forKey: "developerMode")
+    }
+
+    @Test("An unavailability sheet is not presented again after it was dismissed")
+    func testDismissedUnavailabilitySheetStaysDismissed() {
+        let unavailable = SystemLanguageModel.Availability.unavailable(.appleIntelligenceNotEnabled)
+
+        #expect(LaunchSheet.afterAvailabilityCheck(
+            unavailable, current: nil, presentedReason: nil, hasSeenWelcome: true
+        ) == .modelUnavailable(.appleIntelligenceNotEnabled))
+        #expect(LaunchSheet.afterAvailabilityCheck(
+            unavailable, current: nil, presentedReason: .appleIntelligenceNotEnabled, hasSeenWelcome: true
+        ) == nil)
+        #expect(LaunchSheet.afterAvailabilityCheck(
+            unavailable, current: .welcome, presentedReason: .appleIntelligenceNotEnabled, hasSeenWelcome: false
+        ) == .welcome)
+        // A different reason is news to the user.
+        #expect(LaunchSheet.afterAvailabilityCheck(
+            unavailable, current: nil, presentedReason: .modelNotReady, hasSeenWelcome: true
+        ) == .modelUnavailable(.appleIntelligenceNotEnabled))
+    }
+
+    @Test("The unavailability sheet gives way once the model is available")
+    func testAvailableModelReplacesUnavailabilitySheet() {
+        let shown = LaunchSheet.modelUnavailable(.modelNotReady)
+
+        #expect(LaunchSheet.afterAvailabilityCheck(
+            .available, current: shown, presentedReason: .modelNotReady, hasSeenWelcome: false
+        ) == .welcome)
+        #expect(LaunchSheet.afterAvailabilityCheck(
+            .available, current: shown, presentedReason: .modelNotReady, hasSeenWelcome: true
+        ) == nil)
     }
 
     @Test("Support and policy links use canonical destinations")

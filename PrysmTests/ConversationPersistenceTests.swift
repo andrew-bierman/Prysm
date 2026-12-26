@@ -296,6 +296,25 @@ struct ConversationPersistenceTests {
         #expect(savedData(store) == nil)
     }
 
+    @Test("Applying instructions in an empty window keeps a closed window's saved chat")
+    func testApplyInstructionsInEmptyWindowKeepsSavedChat() {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = makeStore(in: directory)
+        store.save([prompt("p1"), response("r1")])
+        let secondWindow = ChatViewModel(store: store)
+
+        let closed = openAndCloseWindow(on: store, whileOpen: {
+            secondWindow.restoreSavedConversation()
+        })
+        #expect(closed.isReleased())
+        #expect(!secondWindow.hasConversationHistory)
+
+        #expect(secondWindow.applyInstructionsIfEmpty())
+
+        #expect(store.load().map(\.id) == ["p1", "r1"])
+    }
+
     // MARK: - Without a store
 
     @Test("A chat without a store works and keeps its session")
@@ -316,6 +335,22 @@ struct ConversationPersistenceTests {
     }
 
     // MARK: - Failed sends
+
+    @Test("Discarding unanswered prompts keeps every answered turn")
+    func testDiscardUnansweredPrompts() {
+        let viewModel = makeViewModel(
+            showing: [prompt("p1"), response("r1"), prompt("p2"), prompt("p3")],
+            store: nil
+        )
+
+        viewModel.discardUnansweredPrompts()
+
+        #expect(viewModel.displayedEntries.map(\.id) == ["p1", "r1"])
+
+        let session = viewModel.session
+        viewModel.discardUnansweredPrompts()
+        #expect(viewModel.session === session)
+    }
 
     @Test("Sending while the model is unavailable fails and keeps the saved chat")
     func testSendWhileUnavailable() async {
