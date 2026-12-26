@@ -255,15 +255,20 @@ final class SavedChatsUITests: XCTestCase {
 
     @MainActor
     func testDeleteAllLeavesNothingAcrossRelaunch() throws {
-        let app = launchApp(seeded: true)
-        startNewChat(in: app)
-        send("Something new", in: app, expectingEarlierMessages: 0)
+        let firstLaunch = launchApp(seeded: true)
+        startNewChat(in: firstLaunch)
+        send("Something new", in: firstLaunch, expectingEarlierMessages: 0)
+
+        // Both chats now come from disk. It also closes the keyboard, which covers the tab bar.
+        let app = relaunch(firstLaunch)
         app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.slowRunnerTimeout))
         let deleteAll = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Delete All Chats'")).firstMatch
         for _ in 0...8 {
             if deleteAll.waitForExistence(timeout: 1) && deleteAll.isHittable { break }
             app.swipeUp()
         }
+        XCTAssertTrue(deleteAll.exists && deleteAll.isHittable, "Delete All Chats should be reachable")
         deleteAll.tap()
         let alert = app.alerts["Delete All Chats?"]
         XCTAssertTrue(alert.waitForExistence(timeout: Self.slowRunnerTimeout), "Delete All should ask first")
