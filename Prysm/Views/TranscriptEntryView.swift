@@ -48,10 +48,15 @@ extension MarkdownRenderer {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
-        if let attributed = try? AttributedString(markdown: text, options: options) {
-            return attributed
+        guard var attributed = try? AttributedString(markdown: text, options: options) else {
+            return AttributedString(text)
         }
-        return AttributedString(text)
+        // Links have the color of the text around them, so the line is what marks them
+        let links = attributed.runs.filter { $0.link != nil }.map(\.range)
+        for range in links {
+            attributed[range].swiftUI.underlineStyle = .single
+        }
+        return attributed
     }
 }
 

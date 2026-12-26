@@ -123,6 +123,16 @@ extension UIComponentTests {
         #expect(plain.contains("Line 1 bold and code\nLine 2 link"))
     }
 
+    @Test("Links, and nothing else, are underlined")
+    func testLinksAreUnderlined() {
+        let attributed = MarkdownRenderer.parseInlineAttributedString("See [the site](https://example.com) or **ask**")
+        let underlined = attributed.runs
+            .filter { $0.swiftUI.underlineStyle != nil }
+            .map { String(attributed[$0.range].characters) }
+
+        #expect(underlined == ["the site"])
+    }
+
     @Test("MarkdownRenderer extracts fenced code blocks and handles unclosed streaming fences")
     func testMarkdownFencedCodeBlocks() {
         let input = """

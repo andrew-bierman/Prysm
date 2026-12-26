@@ -67,14 +67,15 @@ struct MessageBubbleView: View {
 
     @ViewBuilder
     private var bubble: some View {
+        // The accent color of links is too close to either bubble color to read
         let text = MarkdownTextView(content: String(message.content.characters))
         if message.isFromUser {
             text
                 .foregroundStyle(AppAppearanceSettings.bubbleTextColor)
-                // Links in the accent color would vanish into the bubble
                 .tint(AppAppearanceSettings.bubbleTextColor)
         } else {
             text
+                .tint(Color.primary)
         }
     }
 
