@@ -180,6 +180,38 @@ final class RegularWidthUITests: XCTestCase {
     // MARK: - Conversation
 
     @MainActor
+    func testSearchReopensOldChatWithItsContext() throws {
+        let app = try launchApp(seeded: true, model: "reply")
+        assertSeededConversationVisible(in: app, "Seeded message should be shown")
+        app.buttons["New Chat"].tap()
+        XCTAssertTrue(
+            app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "New Chat should show an empty chat"
+        )
+
+        app.buttons["Chats"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: Self.slowRunnerTimeout), "Chats should offer search")
+        search.tap()
+        search.typeText("api key")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'What is Prysm?'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.slowRunnerTimeout), "A word from an answer should find its chat")
+        row.tap()
+        assertSeededConversationVisible(in: app, "The whole chat should be shown again")
+
+        let input = messageInput(in: app)
+        input.tap()
+        input.typeText("Next question")
+        app.buttons["Send message"].tap()
+        // Must match ScriptedModelService.chunks(answering:earlierMessages:).
+        XCTAssertTrue(
+            app.staticTexts["You asked: “Next question”. Earlier messages: \(Self.seededMessages.count)."]
+                .waitForExistence(timeout: 30),
+            "The next answer should know the reopened chat's messages"
+        )
+    }
+
+    @MainActor
     func testStopKeepsPartialAnswerInDetailPane() throws {
         let app = try launchApp(model: "hold")
         let input = messageInput(in: app)
