@@ -48,7 +48,7 @@ struct ConversationDisplay {
         return Array(newestFirst.reversed().drop(while: { isResponse($0) }))
     }
 
-    private static func isResponse(_ entry: Transcript.Entry) -> Bool {
+    static func isResponse(_ entry: Transcript.Entry) -> Bool {
         if case .response = entry { return true }
         return false
     }

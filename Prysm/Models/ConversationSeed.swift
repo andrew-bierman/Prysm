@@ -86,21 +86,21 @@ extension ChatViewModel {
     /// `ConversationSeed.launchArgument` and `ConversationSeed.storeLaunchArgument`;
     /// every other launch uses the user's saved chat. Nothing is read from disk
     /// until the view calls `restoreSavedConversation()`.
-    static func makeForLaunch(arguments: [String] = ProcessInfo.processInfo.arguments) -> ChatViewModel {
+    static func makeForLaunch(
+        service: any ModelService,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> ChatViewModel {
 #if DEBUG
         let storeRequest = ConversationSeed.storeRequest(in: arguments)
         let testStore = storeRequest == .disk ? ConversationSeed.makeDiskStore() : nil
 
         if ConversationSeed.isRequested(in: arguments) {
-            return ChatViewModel(
-                session: LanguageModelSession(transcript: ConversationSeed.transcript()),
-                store: testStore
-            )
+            return ChatViewModel(service: service, transcript: ConversationSeed.transcript(), store: testStore)
         }
         if storeRequest != nil {
-            return ChatViewModel(store: testStore)
+            return ChatViewModel(service: service, store: testStore)
         }
 #endif
-        return ChatViewModel(store: ConversationStore.shared)
+        return ChatViewModel(service: service, store: ConversationStore.shared)
     }
 }

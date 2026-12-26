@@ -16,6 +16,7 @@ struct GenerationOptionsView: View {
     @AppStorage("contextWindowSize") private var contextWindowSize: Int = 4096
 
     @State private var showingResetConfirmation = false
+    let limits: GenerationLimits
     var showsNavigationTitle = true
 
     var body: some View {
@@ -33,11 +34,14 @@ struct GenerationOptionsView: View {
     private var temperatureSection: some View {
         Section {
             LabeledContent("Temperature") {
-                Text(temperature, format: .number.precision(.fractionLength(1)))
+                Text(limits.temperature(temperature), format: .number.precision(.fractionLength(1)))
                     .monospacedDigit()
             }
 
-            Slider(value: $temperature, in: 0...2, step: 0.1) {
+            Slider(value: Binding(
+                get: { limits.temperature(temperature) },
+                set: { temperature = $0 }
+            ), in: limits.temperatures, step: 0.1) {
                 Text("Creativity")
             } minimumValueLabel: {
                 Text("Conservative").font(.caption)
@@ -57,14 +61,14 @@ struct GenerationOptionsView: View {
     private var tokensSection: some View {
         Section {
             LabeledContent("Maximum Tokens") {
-                Text("\(maxTokens)")
+                Text("\(limits.responseLength(maxTokens))")
                     .monospacedDigit()
             }
 
             Slider(value: Binding(
-                get: { Double(maxTokens) },
+                get: { Double(limits.responseLength(maxTokens)) },
                 set: { maxTokens = Int($0) }
-            ), in: 256...8192, step: 256) {
+            ), in: Double(limits.responseLengths.lowerBound)...Double(limits.responseLengths.upperBound), step: 256) {
                 Text("Response Length")
             } minimumValueLabel: {
                 Text("Short").font(.caption)
@@ -93,10 +97,13 @@ struct GenerationOptionsView: View {
                 Text("Automatically summarize long conversations")
             }
 
-            Stepper(value: $contextWindowSize, in: 1024...16384, step: 1024) {
+            Stepper(value: Binding(
+                get: { limits.contextWindow(contextWindowSize) },
+                set: { contextWindowSize = $0 }
+            ), in: limits.contextWindows, step: 1024) {
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
                     Text("Context Window")
-                    Text("\(contextWindowSize) tokens")
+                    Text("\(limits.contextWindow(contextWindowSize)) tokens")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -153,6 +160,6 @@ private extension View {
 
 #Preview {
     NavigationStack {
-        GenerationOptionsView()
+        GenerationOptionsView(limits: GenerationLimits(contextSize: 4096))
     }
 }

@@ -22,21 +22,21 @@ final class ChatViewModel {
     var baseInstructions: String = AppConfig.assistantInstructions
 
     var instructions: String {
-        Self.resolveInstructions(baseInstructions: baseInstructions)
+        Self.resolveInstructions(baseInstructions: baseInstructions, defaults: defaults)
     }
 
-    private static func resolveInstructions(baseInstructions: String) -> String {
+    private static func resolveInstructions(baseInstructions: String, defaults: UserDefaults) -> String {
         var fullInstructions = ""
 
         // Only use base instructions if enabled
-        let useBaseInstructions = UserDefaults.standard.object(forKey: "useBaseInstructions") as? Bool ?? true
+        let useBaseInstructions = defaults.object(forKey: "useBaseInstructions") as? Bool ?? true
         if useBaseInstructions {
             fullInstructions = baseInstructions
         }
 
         // Add custom instructions if enabled
-        if UserDefaults.standard.bool(forKey: "useCustomInstructions") {
-            if let customInstructions = UserDefaults.standard.string(forKey: "customInstructions"), !customInstructions.isEmpty {
+        if defaults.bool(forKey: "useCustomInstructions") {
+            if let customInstructions = defaults.string(forKey: "customInstructions"), !customInstructions.isEmpty {
                 if !fullInstructions.isEmpty {
                     fullInstructions += "\n\n"
                 }
@@ -51,7 +51,7 @@ final class ChatViewModel {
 
     // MARK: - Public Properties
 
-    private(set) var session: LanguageModelSession
+    private(set) var session: any ModelSession
 
     // MARK: - Feedback State
 
@@ -82,38 +82,44 @@ final class ChatViewModel {
     private let windowThreshold = 0.75
     private var activeSessionGeneration: UInt64 = 0
 
+    /// The message being answered.
+    private struct ActiveSend {
+        let content: String
+        /// The session's transcript just before the message went to it.
+        var entriesBefore: [Transcript.Entry]
+        let task: Task<Void, Never>
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
+    @ObservationIgnored private var activeSend: ActiveSend?
+
     // MARK: - Generation Options (read from UserDefaults / @AppStorage)
 
     /// Reads the current generation options from UserDefaults, matching keys set by GenerationOptionsView.
     private var generationOptions: GenerationOptions {
-        let defaults = UserDefaults.standard
-
         let temperature = defaults.object(forKey: "temperature") as? Double ?? 0.7
         let maxResponseTokens = defaults.object(forKey: "maxTokens") as? Int ?? 2048
 
         return GenerationOptions(
-            temperature: temperature,
-            maximumResponseTokens: maxResponseTokens
+            temperature: generationLimits.temperature(temperature),
+            maximumResponseTokens: generationLimits.responseLength(maxResponseTokens)
         )
     }
 
     /// Whether to stream responses (set in GenerationOptionsView).
     private var streamResponses: Bool {
-        let defaults = UserDefaults.standard
         return defaults.object(forKey: "streamResponses") as? Bool ?? true
     }
 
     /// Whether to auto-summarize when context window is exceeded (set in GenerationOptionsView).
     private var autoSummarize: Bool {
-        let defaults = UserDefaults.standard
         return defaults.object(forKey: "autoSummarize") as? Bool ?? true
     }
 
     /// Context window size for sliding window logic (set in GenerationOptionsView).
     private var contextWindowSize: Int {
-        let defaults = UserDefaults.standard
         let value = defaults.integer(forKey: "contextWindowSize")
-        return value > 0 ? value : 4096
+        return generationLimits.contextWindow(value > 0 ? value : GenerationLimits.defaultContextWindow)
     }
 
     /// Target window size is half the context window, used when trimming history.
@@ -130,31 +136,40 @@ final class ChatViewModel {
 
     /// Where the chat is saved between launches. Nil keeps it in memory only.
     @ObservationIgnored private let store: ConversationStore?
-    @ObservationIgnored private let availability: () -> SystemLanguageModel.Availability
+    @ObservationIgnored private let service: any ModelService
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var hasAttemptedRestore = false
 
     // MARK: - Initialization
 
+    /// Starts from `transcript` when there is one, and otherwise with an empty chat.
     init(
+        service: any ModelService = LiveModelService(),
+        transcript: Transcript? = nil,
         store: ConversationStore? = nil,
-        availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }
+        defaults: UserDefaults = .standard
     ) {
+        self.service = service
         self.store = store
-        self.availability = availability
-        let initialInstructions = Self.resolveInstructions(baseInstructions: AppConfig.assistantInstructions)
-        self.session = LanguageModelSession(
-            instructions: Instructions(initialInstructions)
-        )
+        self.defaults = defaults
+        self.session = if let transcript {
+            service.makeSession(transcript: transcript)
+        } else {
+            service.makeSession(instructions: Self.resolveInstructions(
+                baseInstructions: AppConfig.assistantInstructions,
+                defaults: defaults
+            ))
+        }
     }
 
-    init(
-        session: LanguageModelSession,
-        store: ConversationStore? = nil,
-        availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }
-    ) {
-        self.store = store
-        self.availability = availability
-        self.session = session
+    /// What the model accepts, whatever the settings say.
+    var generationLimits: GenerationLimits {
+        GenerationLimits(contextSize: service.contextSize)
+    }
+
+    /// Whether the model can answer right now.
+    var availability: SystemLanguageModel.Availability {
+        service.availability
     }
 
     // MARK: - Persistence
@@ -190,7 +205,7 @@ final class ChatViewModel {
             )))
         }
         sessionEntries += ConversationDisplay.recentTurns(in: savedEntries, tokenBudget: historyTokenBudget)
-        session = LanguageModelSession(transcript: Transcript(entries: sessionEntries))
+        session = service.makeSession(transcript: Transcript(entries: sessionEntries))
     }
 
     /// Saves the chat up to its last response. An unanswered prompt alone is not
@@ -212,31 +227,24 @@ final class ChatViewModel {
 
     // MARK: - Public Methods
 
-    static func availabilityErrorMessage(for reason: SystemLanguageModel.Availability.UnavailableReason) -> String {
-        switch reason {
-        case .deviceNotEligible:
-            return "This device does not support Apple Intelligence. Prysm requires an Apple silicon Mac, iPhone 15 Pro or later, or iPad with A17 Pro / M1 or newer."
-        case .appleIntelligenceNotEnabled:
-            return "Apple Intelligence is turned off. Enable Apple Intelligence in System Settings / Settings to chat with Prysm."
-        case .modelNotReady:
-            return "Apple Intelligence models are still downloading. Please wait for the download to finish and try again."
-        @unknown default:
-            return "Apple Intelligence is currently unavailable. Please try again later."
-        }
+    /// Whether a message is being answered, including any work done first to
+    /// make room for it. `stopGenerating()` ends all of it.
+    var isGenerating: Bool {
+        isLoading || isSummarizing || isApplyingWindow
     }
 
-    /// Sends a message and waits for the response.
+    /// Sends a message and waits until it is answered, stopped or failed.
     ///
     /// Returns false when the message was not answered and the caller should give
-    /// the text back. Cancelled sends, and sends superseded by clearing or
-    /// refreshing the chat, return true because their text is no longer wanted.
+    /// the text back. Sends superseded by clearing or refreshing the chat return
+    /// true because their text is no longer wanted.
     @MainActor
     @discardableResult
     func sendMessage(_ content: String) async -> Bool {
-        guard !isLoading, !isApplyingWindow, !isSummarizing else { return false }
+        guard !isGenerating else { return false }
 
-        if case .unavailable(let reason) = availability() {
-            errorMessage = Self.availabilityErrorMessage(for: reason)
+        if case .unavailable(let reason) = availability {
+            errorMessage = ModelUnavailabilityReason(reason).descriptionText
             showError = true
             return false
         }
@@ -244,25 +252,95 @@ final class ChatViewModel {
         let generation = activeSessionGeneration
         isLoading = true
         streamingResponseText = nil
-        defer {
-            if activeSessionGeneration == generation {
-                isLoading = false
-                streamingResponseText = nil
+
+        // Resumed by `finishSend`, which stopping calls without waiting for the model to notice.
+        return await withCheckedContinuation { continuation in
+            let task = Task {
+                let isHandled = await generateResponse(to: content, generation: generation)
+                // A stopped, cleared or refreshed chat has finished this send already
+                guard activeSessionGeneration == generation else { return }
+                persistConversation()
+                finishSend(isHandled: isHandled)
             }
+            activeSend = ActiveSend(
+                content: content,
+                entriesBefore: Array(session.transcript),
+                task: task,
+                continuation: continuation
+            )
         }
+    }
 
-        let isHandled = await generateResponse(to: content, generation: generation)
+    /// Ends the answer in progress. Text that has already arrived becomes the
+    /// answer; without any, the message goes back to whoever sent it.
+    @MainActor
+    func stopGenerating() {
+        guard activeSend != nil else { return }
+        let isAnswered = keepPartialAnswer()
+        invalidateGeneration()
+        persistConversation()
+        finishSend(isHandled: isAnswered)
+    }
 
-        // A cleared or refreshed chat must not be written back to disk
-        if activeSessionGeneration == generation {
-            persistConversation()
+    /// Replaces the session with one that holds what is on screen: the entries
+    /// from before the send, then the message and as much of its answer as
+    /// arrived. The session's own transcript is not used because systems differ
+    /// in what a cancelled answer leaves there. Returns false if there was no text.
+    @MainActor
+    private func keepPartialAnswer() -> Bool {
+        guard let activeSend else { return false }
+        let earlierIDs = Set(activeSend.entriesBefore.map(\.id))
+        // The answer may have landed in the transcript just before the stop
+        let landedAnswer = session.transcript
+            .last { !earlierIDs.contains($0.id) && ConversationDisplay.isResponse($0) }
+            .flatMap { StoredMessage(entry: $0)?.text }
+
+        var entries = activeSend.entriesBefore
+        // Either one can be ahead of the other when the answer is nearly complete
+        let answer = [streamingResponseText, landedAnswer].compactMap(\.self).max { $0.count < $1.count }
+        let hasAnswer = answer?.isEmpty == false
+        if let answer, hasAnswer {
+            entries += [
+                StoredMessage(id: UUID().uuidString, role: .user, text: activeSend.content).entry,
+                StoredMessage(id: UUID().uuidString, role: .assistant, text: answer).entry
+            ]
         }
-        return isHandled
+        session = service.makeSession(transcript: Transcript(entries: entries))
+        return hasAnswer
+    }
+
+    /// Makes anything still running for the current session unable to change the chat.
+    @MainActor
+    private func invalidateGeneration() {
+        activeSessionGeneration &+= 1
+        activeSend?.task.cancel()
+        isLoading = false
+        isSummarizing = false
+        isApplyingWindow = false
+        streamingResponseText = nil
+    }
+
+    /// Drops the answer in progress along with the chat it belongs to.
+    @MainActor
+    private func abandonGeneration() {
+        invalidateGeneration()
+        finishSend(isHandled: true)
+    }
+
+    @MainActor
+    private func finishSend(isHandled: Bool) {
+        isLoading = false
+        streamingResponseText = nil
+        let continuation = activeSend?.continuation
+        activeSend = nil
+        continuation?.resume(returning: isHandled)
     }
 
     /// Returns false only when generation failed, matching `sendMessage`.
     @MainActor
     private func generateResponse(to content: String, generation: UInt64) async -> Bool {
+        // Stopped or cleared before this first ran
+        guard activeSessionGeneration == generation else { return true }
         do {
             // Check if we need to apply sliding window BEFORE sending
             if shouldApplyWindow() {
@@ -273,7 +351,7 @@ final class ChatViewModel {
             return true
         } catch is CancellationError {
             return true
-        } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+        } catch ModelError.contextWindowExceeded {
             guard activeSessionGeneration == generation else { return true }
             // Fallback: Handle context window exceeded by summarizing and creating new session
             return await handleContextWindowExceeded(userMessage: content, generation: generation)
@@ -292,8 +370,7 @@ final class ChatViewModel {
         // Store the feedback state
         feedbackState[entryID] = sentiment
 
-        // Use the new session method to log feedback attachment
-        _ = session.logFeedbackAttachment(sentiment: sentiment)
+        session.rate(sentiment)
     }
 
     @MainActor
@@ -303,33 +380,21 @@ final class ChatViewModel {
 
     @MainActor
     func clearChat() {
-        activeSessionGeneration &+= 1
-        isLoading = false
-        isSummarizing = false
-        isApplyingWindow = false
-        streamingResponseText = nil
+        abandonGeneration()
         sessionCount = 1
         feedbackState.removeAll()
         conversationDisplay.clear()
         deleteSavedConversation()
-        session = LanguageModelSession(
-            instructions: Instructions(instructions)
-        )
+        session = service.makeSession(instructions: instructions)
     }
 
     @MainActor
     func updateInstructions(_ newInstructions: String) {
-        activeSessionGeneration &+= 1
-        isLoading = false
-        isSummarizing = false
-        isApplyingWindow = false
-        streamingResponseText = nil
+        abandonGeneration()
         baseInstructions = newInstructions
         conversationDisplay.clear()
         deleteSavedConversation()
-        session = LanguageModelSession(
-            instructions: Instructions(instructions)
-        )
+        session = service.makeSession(instructions: instructions)
     }
 
     var hasConversationHistory: Bool {
@@ -354,16 +419,10 @@ final class ChatViewModel {
 
     @MainActor
     private func replaceSession() {
-        activeSessionGeneration &+= 1
-        isLoading = false
-        isSummarizing = false
-        isApplyingWindow = false
-        streamingResponseText = nil
+        abandonGeneration()
         conversationDisplay.clear()
         // Refresh the session with potentially updated custom instructions
-        session = LanguageModelSession(
-            instructions: Instructions(instructions)
-        )
+        session = service.makeSession(instructions: instructions)
     }
 
     /// Drops trailing prompts that never got a response, so a message handed
@@ -376,7 +435,7 @@ final class ChatViewModel {
             entries.removeLast()
         }
         guard entries.count != originalCount else { return }
-        session = LanguageModelSession(transcript: Transcript(entries: entries))
+        session = service.makeSession(transcript: Transcript(entries: entries))
     }
 
     func formattedTranscriptForExport() -> String {
@@ -418,7 +477,7 @@ final class ChatViewModel {
         // Create new session with kept history embedded in instructions
         // so the model retains context from the recent conversation
         if conversationHistory.isEmpty {
-            session = LanguageModelSession(instructions: Instructions(instructions))
+            session = service.makeSession(instructions: instructions)
         } else {
             let contextInstructions = """
             \(instructions)
@@ -430,7 +489,7 @@ final class ChatViewModel {
 
             Continue the conversation naturally, maintaining context from the history above.
             """
-            session = LanguageModelSession(instructions: Instructions(contextInstructions))
+            session = service.makeSession(instructions: contextInstructions)
         }
 
         sessionCount += 1
@@ -479,7 +538,7 @@ final class ChatViewModel {
             } else {
                 // Nothing to summarize with: start a fresh session and retry
                 archiveCurrentSessionForDisplay()
-                session = LanguageModelSession(instructions: Instructions(instructions))
+                session = service.makeSession(instructions: instructions)
                 sessionCount += 1
             }
 
@@ -523,12 +582,6 @@ final class ChatViewModel {
 
     @MainActor
     private func generateConversationSummary(of entries: [Transcript.Entry]) async throws -> ConversationSummary {
-        let summarySession = LanguageModelSession(
-            instructions: Instructions(
-                "You are an expert at summarizing conversations. Create comprehensive summaries that preserve all important context and details."
-            )
-        )
-
         let conversationText = createConversationText(from: entries)
         let summaryPrompt = """
       Please summarize the following entire conversation comprehensively. Include all key points, topics discussed, user preferences, and important context that would help continue the conversation naturally:
@@ -536,12 +589,11 @@ final class ChatViewModel {
       \(conversationText)
       """
 
-        let summaryResponse = try await summarySession.respond(
-            to: Prompt(summaryPrompt),
-            generating: ConversationSummary.self
+        return try await service.generate(
+            ConversationSummary.self,
+            from: summaryPrompt,
+            instructions: "You are an expert at summarizing conversations. Create comprehensive summaries that preserve all important context and details."
         )
-
-        return summaryResponse.content
     }
 
     private func createNewSessionWithContext(summary: ConversationSummary) {
@@ -563,7 +615,7 @@ final class ChatViewModel {
       """
 
         archiveCurrentSessionForDisplay()
-        session = LanguageModelSession(instructions: Instructions(contextInstructions))
+        session = service.makeSession(instructions: contextInstructions)
         sessionCount += 1
     }
 
@@ -571,17 +623,18 @@ final class ChatViewModel {
     private func respond(to userMessage: String, generation: UInt64) async throws {
         guard activeSessionGeneration == generation else { return }
         let options = generationOptions
+        // Making room for the message may have replaced the session
+        activeSend?.entriesBefore = Array(session.transcript)
+        streamingResponseText = nil
 
         if streamResponses {
-            let responseStream = session.streamResponse(to: Prompt(userMessage), options: options)
-
-            for try await partial in responseStream {
-                // Abort if the chat was cleared or refreshed mid-stream
+            try await session.streamResponse(to: userMessage, options: options) { partial in
+                // Ignore text that arrives after the chat was cleared or refreshed
                 guard activeSessionGeneration == generation else { return }
-                streamingResponseText = partial.content
+                streamingResponseText = partial
             }
         } else {
-            _ = try await session.respond(to: Prompt(userMessage), options: options)
+            _ = try await session.respond(to: userMessage, options: options)
         }
     }
 

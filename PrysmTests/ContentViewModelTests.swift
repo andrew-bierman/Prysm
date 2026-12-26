@@ -270,7 +270,7 @@ struct ContentViewModelTests {
 
     @Test("Unavailable model blocks every example without generating")
     func testUnavailableExamples() async {
-        let viewModel = ContentViewModel(modelAvailability: { .unavailable(.modelNotReady) })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .unavailable(.modelNotReady)))
         await viewModel.generateRecipe(prompt: "Dinner")
         #expect(viewModel.generatedRecipe == nil)
         await viewModel.generateBookRecommendation(prompt: "Fiction")
@@ -289,12 +289,12 @@ struct ContentViewModelTests {
     @Test("Unavailable reasons explain the recovery action")
     func testUnavailableReasons() async {
         let reasons: [(SystemLanguageModel.Availability.UnavailableReason, String)] = [
-            (.deviceNotEligible, "not supported"),
+            (.deviceNotEligible, "does not support"),
             (.appleIntelligenceNotEnabled, "Settings"),
             (.modelNotReady, "downloading")
         ]
         for (reason, message) in reasons {
-            let viewModel = ContentViewModel(modelAvailability: { .unavailable(reason) })
+            let viewModel = ContentViewModel(service: ScriptedModelService(availability: .unavailable(reason)))
             var called = false
             let result = await viewModel.generate(prompt: "Hello") {
                 called = true
@@ -308,7 +308,7 @@ struct ContentViewModelTests {
 
     @Test("Blank and overlapping requests preserve the current state")
     func testRejectedRequests() async {
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         viewModel.lastGeneratedContent = "Previous"
         var called = false
         let blank = await viewModel.generate(prompt: " \n\t") {
@@ -336,11 +336,11 @@ struct ContentViewModelTests {
 
     @Test("Availability is rechecked and old results and errors are cleared")
     func testAvailabilityRecovery() async {
-        var availability: SystemLanguageModel.Availability = .unavailable(.modelNotReady)
-        let viewModel = ContentViewModel(modelAvailability: { availability })
+        let service = ScriptedModelService(availability: .unavailable(.modelNotReady))
+        let viewModel = ContentViewModel(service: service)
         let blocked = await viewModel.generate(prompt: "Hello") { "Unexpected" }
         #expect(blocked == nil)
-        availability = .available
+        service.availability = .available
         viewModel.lastGeneratedContent = "Stale result"
         let result = await viewModel.generate(prompt: "Hello") {
             #expect(viewModel.lastGeneratedContent == nil)
@@ -356,7 +356,7 @@ struct ContentViewModelTests {
         struct Failure: LocalizedError {
             var errorDescription: String? { "Test failure" }
         }
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         let result: String? = await viewModel.generate(prompt: "Hello") { throw Failure() }
         #expect(result == nil)
         #expect(viewModel.errorMessage == FoundationModelsErrorHandler.userMessage(for: Failure()))
@@ -368,7 +368,7 @@ struct ContentViewModelTests {
 
     @Test("Cancellation is silent and resets loading")
     func testCancellation() async {
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         let result: String? = await viewModel.generate(prompt: "Hello") {
             throw CancellationError()
         }
@@ -379,7 +379,7 @@ struct ContentViewModelTests {
 
     @Test("Late completion after cancellation is discarded")
     func testLateCancelledCompletion() async {
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         let task = Task { @MainActor in
             await viewModel.generate(prompt: "Hello") {
                 withUnsafeCurrentTask { $0?.cancel() }
@@ -394,7 +394,7 @@ struct ContentViewModelTests {
 
     @Test("Clearing suspended generation discards its result and error", arguments: [false, true])
     func testClearSuspendedGeneration(fails: Bool) async {
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         let started = AsyncStream<Void>.makeStream()
         var continuation: CheckedContinuation<String, Error>?
         var published = false
@@ -427,7 +427,7 @@ struct ContentViewModelTests {
 
     @Test("Caller cancellation discards a suspended provider's completion", arguments: [false, true])
     func testCallerCancellation(fails: Bool) async {
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         let started = AsyncStream<Void>.makeStream()
         var continuation: CheckedContinuation<String, Error>?
         var published = false
@@ -466,7 +466,7 @@ struct ContentViewModelTests {
 
     @Test("Typed old result is cleared and new result publishes while guarded")
     func testTypedResultReplacement() async {
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         viewModel.generatedRecipe = Recipe(
             name: "Old", cuisine: "Test", difficulty: .easy,
             prepTimeMinutes: 1, servings: 1, ingredients: [], instructions: []
@@ -487,7 +487,7 @@ struct ContentViewModelTests {
 
     @Test("Cancellation before generation starts preserves previous content")
     func testCancelledBeforeStart() async {
-        let viewModel = ContentViewModel(modelAvailability: { .available })
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
         viewModel.lastGeneratedContent = "Previous"
         var operationCalled = false
         var published = false

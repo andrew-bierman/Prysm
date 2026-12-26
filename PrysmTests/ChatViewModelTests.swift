@@ -319,17 +319,6 @@ struct ChatViewModelTests {
         #expect(viewModel.streamingResponseText == nil)
     }
 
-    @Test("availabilityErrorMessage returns clear guidance for all unavailable reasons")
-    func testAvailabilityErrorMessages() {
-        let ineligible = ChatViewModel.availabilityErrorMessage(for: .deviceNotEligible)
-        let disabled = ChatViewModel.availabilityErrorMessage(for: .appleIntelligenceNotEnabled)
-        let notReady = ChatViewModel.availabilityErrorMessage(for: .modelNotReady)
-
-        #expect(ineligible.contains("Apple silicon") || ineligible.contains("iPhone 15 Pro"))
-        #expect(disabled.contains("Settings"))
-        #expect(notReady.contains("downloading"))
-    }
-
     private func displayPrompt(_ id: String) -> Transcript.Entry {
         .prompt(Transcript.Prompt(
             id: id,

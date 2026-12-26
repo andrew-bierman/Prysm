@@ -12,7 +12,8 @@ import FoundationModels
 ///
 /// The switch rebuilds every screen, so state that has to survive it is owned here.
 struct AdaptiveNavigationView: View {
-    @State private var chatViewModel = ChatViewModel.makeForLaunch()
+    let modelService: any ModelService
+    @State private var chatViewModel: ChatViewModel
     @State private var messageText = ""
     @State private var showChatInstructionsSheet = false
     @State private var showTokenCount = false
@@ -24,10 +25,16 @@ struct AdaptiveNavigationView: View {
     @State private var compactSettingsPath: [SettingsRoute] = []
     @State private var regularSettingsPath: [SettingsRoute] = []
     @State private var sheetDrafts = SheetDrafts()
-    @State private var examplesViewModel = ContentViewModel()
+    @State private var examplesViewModel: ContentViewModel
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationCoordinator = NavigationCoordinator.shared
+
+    init(modelService: any ModelService) {
+        self.modelService = modelService
+        _chatViewModel = State(initialValue: ChatViewModel.makeForLaunch(service: modelService))
+        _examplesViewModel = State(initialValue: ContentViewModel(service: modelService))
+    }
 
     var body: some View {
         Group {
@@ -89,7 +96,7 @@ struct AdaptiveNavigationView: View {
 
             Tab(TabSelection.model.displayName, systemImage: TabSelection.model.systemImage, value: TabSelection.model) {
                 NavigationStack {
-                    ModelView(selectedTab: $modelSelectedTab)
+                    ModelView(modelService: modelService, selectedTab: $modelSelectedTab)
                 }
             }
 
@@ -150,7 +157,7 @@ struct AdaptiveNavigationView: View {
             .environment(chatViewModel)
         case .model:
             NavigationStack {
-                ModelView(selectedTab: $modelSelectedTab)
+                ModelView(modelService: modelService, selectedTab: $modelSelectedTab)
             }
         case .settings:
             NavigationStack(path: $regularSettingsPath) {
@@ -178,5 +185,5 @@ private extension View {
 }
 
 #Preview {
-    AdaptiveNavigationView()
+    AdaptiveNavigationView(modelService: LiveModelService())
 }

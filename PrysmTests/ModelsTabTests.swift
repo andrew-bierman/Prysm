@@ -31,7 +31,7 @@ struct ModelsTabTests {
         #expect(state.unavailableReason == .deviceNotEligible)
         #expect(
             state.unavailableReason?.descriptionText
-                == "This device is not eligible for Apple Intelligence. Foundation Models Framework requires an iPhone 15 Pro or later, iPad with A17 Pro or M1 and newer, Apple Vision Pro, or a Mac with Apple silicon."
+                == "This device does not support Apple Intelligence. Prysm needs an iPhone 15 Pro or later, an iPad with A17 Pro or M1 or newer, an Apple Vision Pro, or a Mac with Apple silicon."
         )
         #expect(state.unavailableReason?.showsOpenSettings == false)
     }
@@ -44,7 +44,7 @@ struct ModelsTabTests {
         #expect(state.models.isEmpty)
         #expect(
             state.unavailableReason?.descriptionText
-                == "Apple Intelligence is not enabled. Please enable Apple Intelligence in Settings to use Foundation Models Framework."
+                == "Apple Intelligence is turned off. Enable Apple Intelligence in Settings to use Prysm."
         )
         #expect(state.unavailableReason?.showsOpenSettings == true)
     }
@@ -57,7 +57,7 @@ struct ModelsTabTests {
         #expect(state.models.isEmpty)
         #expect(
             state.unavailableReason?.descriptionText
-                == "Apple Intelligence models are still downloading. Please wait for the download to complete and try again."
+                == "Apple Intelligence is still downloading. Wait for the download to finish, then try again."
         )
         #expect(state.unavailableReason?.showsOpenSettings == false)
     }
@@ -100,4 +100,27 @@ struct ModelsTabTests {
         #expect(unavailable.availability() == .unavailable(.deviceNotEligible))
         #expect(available.availability() == .available)
     }
+
+#if DEBUG
+    @Test("The sheet, chat alert, Model tab and examples explain a reason in the same words")
+    func testSameExplanationEverywhere() async {
+        let reasons: [SystemLanguageModel.Availability.UnavailableReason] = [
+            .deviceNotEligible, .appleIntelligenceNotEnabled, .modelNotReady
+        ]
+        for reason in reasons {
+            let service = ScriptedModelService(availability: .unavailable(reason))
+            let sheet = ModelUnavailabilityReason.descriptionText(for: ModelUnavailabilityReason.from(reason))
+            let modelTab = ModelsTabState(availability: service.availability).unavailableReason?.descriptionText
+            let chat = ChatViewModel(service: service)
+            #expect(!(await chat.sendMessage("Hello")))
+            let example = ContentViewModel(service: service)
+            await example.generateRecipe(prompt: "Pasta")
+
+            #expect(modelTab == sheet)
+            #expect(chat.errorMessage == sheet)
+            #expect(example.errorMessage == sheet)
+            #expect(!sheet.contains("Foundation Models"))
+        }
+    }
+#endif
 }

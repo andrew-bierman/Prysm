@@ -40,21 +40,29 @@ struct ChatInputView: View {
                     .submitLabel(.send)
 #endif
 
-                Button(action: sendMessage) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.title2)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.accentColor)
+                if chatViewModel.isGenerating {
+                    Button(action: chatViewModel.stopGenerating) {
+                        Image(systemName: "stop.circle.fill")
+                            .font(.title2)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityLabel("Stop generating")
+                    .help("Stop generating")
+                } else {
+                    Button(action: sendMessage) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.title2)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(trimmedMessage.isEmpty ? Color.secondary : Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Send message")
+                    .help("Send message")
+                    .disabled(trimmedMessage.isEmpty)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Send message")
-                .help("Send message")
-                .disabled(
-                    messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                    chatViewModel.isLoading ||
-                    chatViewModel.isSummarizing ||
-                    chatViewModel.isApplyingWindow
-                )
             }
             .padding(Spacing.small)
             .background(.regularMaterial)
@@ -63,22 +71,22 @@ struct ChatInputView: View {
         }
     }
 
-    private func sendMessage() {
-        guard !chatViewModel.isLoading,
-              !chatViewModel.isSummarizing,
-              !chatViewModel.isApplyingWindow else { return }
+    private var trimmedMessage: String {
+        messageText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
-        let trimmedMessage = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedMessage.isEmpty else { return }
+    private func sendMessage() {
+        let message = trimmedMessage
+        guard !chatViewModel.isGenerating, !message.isEmpty else { return }
 
         messageText = ""
         isTextFieldFocused = true
 
         Task {
-            let wasHandled = await chatViewModel.sendMessage(trimmedMessage)
-            // Give a failed message back, unless a new one has been started meanwhile.
-            if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                messageText = trimmedMessage
+            let wasHandled = await chatViewModel.sendMessage(message)
+            // Give an unanswered message back, unless a new one has been started meanwhile.
+            if !wasHandled && trimmedMessage.isEmpty {
+                messageText = message
             }
         }
     }

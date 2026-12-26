@@ -21,7 +21,11 @@ Prysm/
 │   │   ├── DataModels.swift        # @Generable structured output models
 │   │   ├── ExampleType.swift       # Example categories enum
 │   │   ├── FoundationModelsError.swift # Error handling
+│   │   ├── GenerationLimits.swift  # Settings values the model accepts
+│   │   ├── ModelService.swift      # The only code that calls the on-device model
+│   │   ├── ModelUnavailabilityReason.swift # Explains an unavailable model
 │   │   ├── NavigationCoordinator.swift # Navigation state
+│   │   ├── ScriptedModelService.swift # Debug-only stand-in for the model, for tests
 │   │   ├── SheetDrafts.swift       # Unsaved sheet text that survives a fold
 │   │   └── TabSelection.swift      # Tab navigation enum
 │   ├── ViewModels/
@@ -52,6 +56,7 @@ Prysm/
 │       └── IconGenerator.swift     # Icon generation utility
 ├── PrysmTests/                     # Unit tests
 │   ├── AdaptiveLayoutTests.swift
+│   ├── ChatGenerationTests.swift
 │   ├── ChatViewModelTests.swift
 │   ├── ContentViewModelTests.swift
 │   ├── ConversationPersistenceTests.swift
@@ -65,6 +70,7 @@ Prysm/
 │   ├── ConversationPersistenceUITests.swift
 │   ├── ConversationUITests.swift
 │   ├── FoldUITests.swift
+│   ├── GenerationUITests.swift
 │   ├── MainFlowsUITests.swift
 │   ├── NativeLayoutUITests.swift
 │   ├── PrysmUITests.swift
@@ -76,8 +82,9 @@ Prysm/
 ## Key Components
 
 - **State Management**: `ChatViewModel` and `ContentViewModel` use `@Observable` and drive SwiftUI views without Combine boilerplate.
-- **Session & Context**: `ChatViewModel` manages a `LanguageModelSession`, streams responses, applies a token-budget sliding window (`Transcript+TokenCounting`), and summarizes context when the window is exceeded.
+- **Session & Context**: `ChatViewModel` manages a `ModelSession`, streams responses, owns the task that answers a message so it can be stopped, applies a token-budget sliding window (`Transcript+TokenCounting`), and summarizes context when the window is exceeded.
 - **Persistence**: `ConversationStore` keeps the one current conversation in `Application Support/Conversation/conversation.json`, in a directory excluded from backups. `AdaptiveNavigationView` restores it on appear, `ChatViewModel` saves after each answered message, and clearing the chat, refreshing the session, or changing instructions deletes it. The whole chat is shown again, but only recent turns that fit the token budget go back into the model session. With several windows open, one window owns the saved chat at a time; another can take over once the owner closes.
+- **Model Access**: `ModelService` is the only code that calls `SystemLanguageModel` or creates a `LanguageModelSession`. `PrysmApp` makes one service and passes it down. `LiveModelService` wraps Apple's model and maps its errors to `ModelError`.
 - **Structured Output**: `DataModels.swift` defines `@Generable` types for recipes, book recommendations, travel plans, stories, business ideas, emails, and product reviews.
 - **Platform Navigation**: `AdaptiveNavigationView` uses `TabView` on compact iOS and `NavigationSplitView` on regular-width iPadOS and macOS. The ⌘1–⌘4 section shortcuts live in a `CommandMenu("Go")` in `PrysmApp`.
 - **Adaptive Layout**: Layout follows the offered width, so iPhone Duo, iPad, Split View and resized windows need no device checks. `AdaptiveNavigationView` rebuilds its screens when it switches containers, so state that has to survive a fold (section, chat draft, segments, the Settings path, and the unsaved sheet text in `SheetDrafts`) is owned there. `AdaptiveLayout.swift` has the shared pieces: `TwoColumnReflow` for the empty chat and onboarding, `.centeredColumn()` for the chat column, and `.readableFormWidth()` for the main `Form` and `List` screens.
@@ -87,6 +94,7 @@ Prysm/
 
 Run tests in Xcode with `⌘U`:
 
+- `ChatGenerationTests` — Sending, trimming, overflow recovery, errors, and stopping, with a scripted model
 - `ChatViewModelTests` — Session state, custom instructions, sliding window, and error handling
 - `ContentViewModelTests` — Structured `@Generable` output models
 - `AdaptiveLayoutTests` — Width decisions and two-column frames
@@ -95,6 +103,16 @@ Run tests in Xcode with `⌘U`:
 - `SettingsTests` — Configuration, appearance mapping, cache storage, and persistence
 - `UIComponentTests` — Design constants, navigation observation, and Markdown rendering
 - `PrysmTests` & `PrysmUITests` — App-level and UI launch checks
+
+### Scripted model
+
+CI has no on-device model, so tests that need answers use `ScriptedModelService`. UI tests choose a script with the launch argument `-uiTestModel`; it exists only in Debug builds:
+
+- `reply` streams an answer that quotes the prompt and says how many earlier messages the session held.
+- `hold` streams three chunks, then waits until stopped. `silent` waits before any text.
+- `fail-once` and `overflow-once` fail the first message, then behave as `reply`.
+
+Only inference is replaced. The scripts say nothing about answer quality, speed, guardrails, or how Apple's framework leaves a transcript after an error; check those on a device.
 
 ### UI tests in CI
 

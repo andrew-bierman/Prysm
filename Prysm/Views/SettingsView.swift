@@ -84,7 +84,7 @@ struct SettingsView: View {
         .navigationDestination(for: SettingsRoute.self) { route in
             switch route {
             case .generationOptions:
-                GenerationOptionsView()
+                GenerationOptionsView(limits: chatViewModel.generationLimits)
             }
         }
 #if os(iOS)
