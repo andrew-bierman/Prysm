@@ -22,8 +22,8 @@ final class ScriptedModelService: ModelService {
     /// Launch argument that chooses a script by its raw value.
     static let launchArgument = "-uiTestModel"
 
-    /// Slow enough for a UI test to see an answer grow.
-    static let uiTestChunkDelay = Duration.milliseconds(800)
+    /// Slow enough for a UI test on a loaded machine to see an answer grow.
+    static let uiTestChunkDelay = Duration.milliseconds(1500)
 
     enum Script: String {
         /// Quotes the prompt and says how many earlier messages the session held.
