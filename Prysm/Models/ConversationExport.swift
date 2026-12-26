@@ -60,9 +60,15 @@ nonisolated extension ConversationExport {
     /// A stopped answer can end inside a code block, which would take in every
     /// message after it.
     private func closingCodeFence(in text: String) -> String {
-        let fences = text.split(whereSeparator: \.isNewline).filter {
-            $0.trimmingCharacters(in: .whitespaces).hasPrefix("```")
+        var openFence: CodeFence?
+        for line in text.components(separatedBy: .newlines) {
+            if let fence = openFence {
+                if fence.isClosed(by: line) { openFence = nil }
+            } else {
+                openFence = CodeFence(opening: line)
+            }
         }
-        return fences.count.isMultiple(of: 2) ? text : text + "\n```"
+        guard let openFence else { return text }
+        return text + "\n" + openFence.indentation + openFence.backticks
     }
 }

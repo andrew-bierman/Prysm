@@ -6,7 +6,9 @@
 //
 
 import Testing
+import CoreTransferable
 import Foundation
+import UniformTypeIdentifiers
 @testable import Prysm
 
 @MainActor
@@ -65,12 +67,33 @@ struct ConversationExportTests {
         """)
     }
 
+    @Test("Sharing sends the Markdown file, and plain text to apps that take only text")
+    func testTransfer() async throws {
+        let export = makeExport((.user, "Hi 👋"), (.assistant, "- One"))
+        let markdownType = try #require(UTType("net.daringfireball.markdown"))
+
+        #expect(try await export.exported(as: markdownType) == Data(export.markdown.utf8))
+        #expect(try await export.exported(as: .utf8PlainText) == Data(export.plainText.utf8))
+    }
+
     @Test("A code block that was cut off does not take in later messages")
     func testOpenCodeFence() {
         let export = makeExport((.user, "Code?"), (.assistant, "```\nlet x"), (.user, "More"))
 
         #expect(export.markdown.contains("```\nlet x\n```\n\n**You**\n\nMore"))
         #expect(!export.plainText.contains("let x\n```"), "Plain text has no code blocks to close")
+    }
+
+    @Test("The closing fence matches the one it closes", arguments: [
+        ("1. Run:\n   ```sh\n   ls", "\n   ```"),
+        ("````md\n```\nx\n```", "\n````"),
+        ("```\nx\n```", ""),
+        ("Use ```x``` here", "")
+    ])
+    func testClosingFence(text: String, closing: String) {
+        let export = makeExport((.assistant, text), (.user, "More"))
+
+        #expect(export.markdown.contains(text + closing + "\n\n**You**"))
     }
 
     @Test("The file name is the title without characters that file systems reserve", arguments: [

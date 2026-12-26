@@ -67,6 +67,24 @@ struct MarkdownBlockTests {
         #expect(parse("```") == [.codeBlock(language: nil, code: "")])
     }
 
+    @Test("A code block can show other code blocks")
+    func testNestedFences() {
+        #expect(parse("````md\n```swift\nlet x\n```\n````\nDone") == [
+            .codeBlock(language: "md", code: "```swift\nlet x\n```"),
+            .text("Done")
+        ])
+        #expect(parse("```\n```swift\nlet x\n```") == [.codeBlock(language: nil, code: "```swift\nlet x")])
+        #expect(parse("```x``` is code") == [.text("```x``` is code")])
+    }
+
+    @Test("Code in a list item loses only the indentation of its fence")
+    func testIndentedCode() {
+        #expect(parse("1. Run:\n   ```python\n   if x:\n       y()\n\n z\n   ```") == [
+            .listItem(level: 0, marker: "1.", text: "Run:"),
+            .codeBlock(language: "python", code: "if x:\n    y()\n\nz")
+        ])
+    }
+
     @Test("Tables stay as typed")
     func testTables() {
         let table = "| Name | Size |\n| --- | ---: |\n| **A** | 1 |"

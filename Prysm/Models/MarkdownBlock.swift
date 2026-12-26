@@ -15,6 +15,37 @@ enum MarkdownBlock: Equatable {
     case codeBlock(language: String?, code: String)
 }
 
+/// The line that opens a code block.
+nonisolated struct CodeFence {
+    /// The spaces or tabs before the fence, as in a block that belongs to a list item.
+    let indentation: Substring
+    let backticks: Substring
+    let language: String?
+
+    /// Nil when the line does not open a code block.
+    init?(opening line: String) {
+        indentation = line.prefix { $0 == " " || $0 == "\t" }
+        let rest = line.dropFirst(indentation.count)
+        backticks = rest.prefix { $0 == "`" }
+        let info = rest.dropFirst(backticks.count).trimmingCharacters(in: .whitespaces)
+        // With more backticks on the line, it is code within a sentence
+        guard backticks.count >= 3, !info.contains("`") else { return nil }
+        language = info.isEmpty ? nil : info
+    }
+
+    /// Code can hold shorter fences, and fences that name a language.
+    func isClosed(by line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.count >= backticks.count && trimmed.allSatisfy { $0 == "`" }
+    }
+
+    /// The line without the indentation that it shares with the fence.
+    func code(in line: String) -> String {
+        let shared = line.prefix(indentation.count).prefix { $0 == " " || $0 == "\t" }
+        return String(line.dropFirst(shared.count))
+    }
+}
+
 enum MarkdownRenderer {
     /// Splits a message into blocks. A code fence that is still open, as it is
     /// while an answer arrives, runs to the end.
@@ -25,8 +56,8 @@ enum MarkdownRenderer {
 
         var blocks: [MarkdownBlock] = []
         var textLines: [String] = []
-        var codeLines: [String]?
-        var codeLanguage: String?
+        var codeLines: [String] = []
+        var openFence: CodeFence?
         /// Indentation of each list that the current line may belong to.
         var listIndents: [Int] = []
 
@@ -41,25 +72,23 @@ enum MarkdownRenderer {
         }
 
         func endCode() {
-            guard let lines = codeLines else { return }
-            blocks.append(.codeBlock(language: codeLanguage, code: lines.joined(separator: "\n")))
-            codeLines = nil
-            codeLanguage = nil
+            guard let fence = openFence else { return }
+            blocks.append(.codeBlock(language: fence.language, code: codeLines.joined(separator: "\n")))
+            codeLines = []
+            openFence = nil
         }
 
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") {
-                if codeLines != nil {
+            if let fence = openFence {
+                if fence.isClosed(by: line) {
                     endCode()
                 } else {
-                    endText()
-                    let language = trimmed.dropFirst(3).trimmingCharacters(in: .whitespaces)
-                    codeLanguage = language.isEmpty ? nil : language
-                    codeLines = []
+                    codeLines.append(fence.code(in: line))
                 }
-            } else if codeLines != nil {
-                codeLines?.append(line)
+            } else if let fence = CodeFence(opening: line) {
+                endText()
+                openFence = fence
             } else if let (level, text) = heading(in: trimmed) {
                 endText()
                 listIndents = []
