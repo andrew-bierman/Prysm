@@ -17,6 +17,14 @@ final class AccessibilityUITests: XCTestCase {
 
     private static let emptyStateSubtitle = "Ask anything — all responses run on-device."
 
+    private static let formScreens = ["Settings", "Parameters"]
+
+    /// Texts far down on each of these screens.
+    private static let lastTexts = [
+        "Settings": ["Cache Size", "Clear Cache", "Terms of Service"],
+        "Parameters": ["Behavior", "Context Window", "Reset to Defaults"]
+    ]
+
     /// Findings of every screen, so that one run reports them all.
     private var findings: [String] = []
 
@@ -52,6 +60,15 @@ final class AccessibilityUITests: XCTestCase {
         findings += try issues(for: everythingElse, on: screen, in: app).map(\.text)
 
         var contrast = try issues(for: .contrast, on: screen, in: app)
+        let covered = contrast.filter(\.isUnderTabBar)
+        if !covered.isEmpty {
+            // The tab bar shows through to these. Scrolled clear of it, they have to pass.
+            scrollForward(in: app)
+            let clear = try issues(for: .contrast, on: "\(screen), scrolled", in: app)
+            let coveredLabels = Set(covered.map(\.label))
+            contrast = contrast.filter { !$0.isUnderTabBar }
+                + clear.filter { !$0.isUnderTabBar || coveredLabels.contains($0.label) }
+        }
         if contrast.contains(where: { !$0.hasElement }) {
             // Text that fades out under the tab bar is reported without an element.
             // Nothing is under it at the end of the screen, so there it has to pass.
@@ -64,7 +81,18 @@ final class AccessibilityUITests: XCTestCase {
 
     private struct Issue {
         let text: String
-        let hasElement: Bool
+        var label = ""
+        var hasElement = true
+        var isUnderTabBar = false
+    }
+
+    /// Moves the screen up by less than half its height. Drags along the margin,
+    /// where there is no slider or button.
+    @MainActor
+    private func scrollForward(in app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     @MainActor
@@ -74,6 +102,10 @@ final class AccessibilityUITests: XCTestCase {
         in app: XCUIApplication
     ) throws -> [Issue] {
         let navigationBars = app.navigationBars.allElementsBoundByIndex.map(\.frame)
+        let tabBars = app.tabBars.allElementsBoundByIndex.map(\.frame)
+        // Text that grows during the audit pushes the rows below it off these screens, and
+        // the audit then reports those rows. testTextGrowsWithTheTextSize measures them.
+        let measuresTextSize = Self.formScreens.contains(screen)
         let textSizeTypes: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]
         let attempts = 3
         for attempt in 1...attempts {
@@ -89,8 +121,15 @@ final class AccessibilityUITests: XCTestCase {
                         && navigationBars.contains { bar in element.map { bar.contains($0.frame) } ?? false }
                     if isSystemText {
                         XCTContext.runActivity(named: "Set aside, in the navigation bar: \(text)") { _ in }
+                    } else if measuresTextSize, issue.auditType == .dynamicType {
+                        XCTContext.runActivity(named: "Set aside, measured separately: \(text)") { _ in }
                     } else {
-                        issues.append(Issue(text: text, hasElement: element != nil))
+                        issues.append(Issue(
+                            text: text,
+                            label: element?.label ?? "",
+                            hasElement: element != nil,
+                            isUnderTabBar: tabBars.contains { bar in element.map { bar.intersects($0.frame) } ?? false }
+                        ))
                     }
                     return true
                 }
@@ -100,7 +139,7 @@ final class AccessibilityUITests: XCTestCase {
                 XCTContext.runActivity(named: "Audit \(attempt) of \(screen) did not finish") { _ in }
             }
         }
-        return [Issue(text: "\(screen): the audit did not finish in \(attempts) attempts", hasElement: true)]
+        return [Issue(text: "\(screen): the audit did not finish in \(attempts) attempts")]
     }
 
     @MainActor
@@ -151,6 +190,71 @@ final class AccessibilityUITests: XCTestCase {
             "-appearanceMode", "light",
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
         ])
+    }
+
+    // MARK: - Text size
+
+    @MainActor
+    func testTextGrowsWithTheTextSize() throws {
+        let normal = try textHeights(at: "UICTContentSizeCategoryL")
+        let largest = try textHeights(at: "UICTContentSizeCategoryAccessibilityXXXL")
+
+        for screen in Self.formScreens {
+            let before = try XCTUnwrap(normal[screen])
+            let after = try XCTUnwrap(largest[screen])
+            // The words at the ends of the sliders are left out at accessibility sizes
+            let missing = Set(before.keys).subtracting(after.keys)
+                .subtracting(["Conservative", "Creative", "Short", "Long"])
+                .filter { !$0.hasSuffix("KB") && !$0.hasSuffix("MB") && !$0.hasSuffix("bytes") }
+            XCTAssertEqual(missing, [], "\(screen) should show the same text at the largest size")
+            for text in Self.lastTexts[screen] ?? [] {
+                XCTAssertNotNil(after[text], "\(screen) should have been read down to \(text)")
+            }
+            let fixed = before.filter { text, height in after[text].map { $0 < height * 1.5 } ?? false }
+            XCTAssertEqual(fixed, [:], "Text on \(screen) should grow with the text size")
+        }
+    }
+
+    /// The height of every text on the settings screens, by its wording.
+    @MainActor
+    private func textHeights(at size: String) throws -> [String: [String: CGFloat]] {
+        let app = launchApp(["-UIPreferredContentSizeCategoryName", size])
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        let settings = try textHeightsToTheEnd(of: app)
+
+        app.tabBars.buttons["Model"].tap()
+        let parameters = app.buttons["Parameters"]
+        XCTAssertTrue(parameters.waitForExistence(timeout: Self.slowRunnerTimeout))
+        parameters.tap()
+        XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: Self.slowRunnerTimeout))
+        return ["Settings": settings, "Parameters": try textHeightsToTheEnd(of: app)]
+    }
+
+    @MainActor
+    private func textHeightsToTheEnd(of app: XCUIApplication) throws -> [String: CGFloat] {
+        var heights: [String: CGFloat] = [:]
+        var previous: [String: CGRect] = [:]
+        for _ in 0..<25 {
+            var frames: [String: CGRect] = [:]
+            collectTexts(in: try app.collectionViews.firstMatch.snapshot(), into: &frames)
+            if frames == previous { return heights }
+            heights.merge(frames.mapValues(\.height)) { max($0, $1) }
+            previous = frames
+            scrollForward(in: app)
+        }
+        XCTFail("The end of the screen was not reached")
+        return heights
+    }
+
+    @MainActor
+    private func collectTexts(in element: any XCUIElementSnapshot, into frames: inout [String: CGRect]) {
+        if element.elementType == .staticText, !element.label.isEmpty {
+            frames[element.label] = element.frame
+        }
+        for child in element.children {
+            collectTexts(in: child, into: &frames)
+        }
     }
 
     // MARK: - Reading position
