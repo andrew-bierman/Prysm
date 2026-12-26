@@ -126,7 +126,7 @@ Only inference is replaced. The scripts say nothing about answer quality, speed,
 
 ### UI tests in CI
 
-CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, "iPhone C" runs `SavedChatsUITests`, and "iPhone B" runs every class the others do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
+CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, "iPhone C" runs `SavedChatsUITests` and `AccessibilityUITests`, and "iPhone B" runs every class the others do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
 
 ### Seeded conversations in UI tests
 
