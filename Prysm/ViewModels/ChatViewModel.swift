@@ -119,7 +119,7 @@ final class ChatViewModel {
     /// Context window size for sliding window logic (set in GenerationOptionsView).
     private var contextWindowSize: Int {
         let value = defaults.integer(forKey: "contextWindowSize")
-        return generationLimits.contextWindow(value > 0 ? value : LiveModelService.fallbackContextSize)
+        return generationLimits.contextWindow(value > 0 ? value : GenerationLimits.defaultContextWindow)
     }
 
     /// Target window size is half the context window, used when trimming history.
@@ -296,15 +296,17 @@ final class ChatViewModel {
             .flatMap { StoredMessage(entry: $0)?.text }
 
         var entries = activeSend.entriesBefore
-        let answer = streamingResponseText.flatMap { $0.isEmpty ? nil : $0 } ?? landedAnswer
-        if let answer {
+        // Either one can be ahead of the other when the answer is nearly complete
+        let answer = [streamingResponseText, landedAnswer].compactMap(\.self).max { $0.count < $1.count }
+        let hasAnswer = answer?.isEmpty == false
+        if let answer, hasAnswer {
             entries += [
                 StoredMessage(id: UUID().uuidString, role: .user, text: activeSend.content).entry,
                 StoredMessage(id: UUID().uuidString, role: .assistant, text: answer).entry
             ]
         }
         session = service.makeSession(transcript: Transcript(entries: entries))
-        return answer != nil
+        return hasAnswer
     }
 
     /// Makes anything still running for the current session unable to change the chat.
@@ -337,6 +339,8 @@ final class ChatViewModel {
     /// Returns false only when generation failed, matching `sendMessage`.
     @MainActor
     private func generateResponse(to content: String, generation: UInt64) async -> Bool {
+        // Stopped or cleared before this first ran
+        guard activeSessionGeneration == generation else { return true }
         do {
             // Check if we need to apply sliding window BEFORE sending
             if shouldApplyWindow() {

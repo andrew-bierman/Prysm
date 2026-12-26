@@ -54,6 +54,10 @@ final class ScriptedModelService: ModelService {
     var failsSummaries = false
     /// Never finishes conversation summaries.
     var holdsSummaries = false
+    /// Keeps answering after being cancelled, as a slow model could.
+    var ignoresCancellation = false
+    /// Runs after each chunk is sent, with its position. The answer waits for it.
+    var onChunk: (Int) async -> Void = { _ in }
     /// Runs once an answer is in the transcript, before the chat is told.
     var onAnswer: () -> Void = {}
 
@@ -153,6 +157,14 @@ final class ScriptedModelService: ModelService {
         }
     }
 
+    fileprivate func pause() async throws {
+        do {
+            try await Task.sleep(for: chunkDelay)
+        } catch {
+            if !ignoresCancellation { throw error }
+        }
+    }
+
     fileprivate static func waitUntilCancelled() async throws {
         while true {
             try await Task.sleep(for: .seconds(3600))
@@ -202,14 +214,15 @@ private final class ScriptedModelSession: ModelSession {
             let earlierMessages = ConversationDisplay.conversationEntries(in: Array(before)).count
             let chunks = ScriptedModelService.chunks(answering: prompt, earlierMessages: earlierMessages)
             var text = ""
-            for chunk in service.script == .hold ? chunks.dropLast() : chunks[...] {
-                try await Task.sleep(for: service.chunkDelay)
+            for (index, chunk) in (service.script == .hold ? chunks.dropLast() : chunks[...]).enumerated() {
+                try await service.pause()
                 text += chunk
                 onPartial(text)
+                await service.onChunk(index)
             }
             if service.script == .hold { try await ScriptedModelService.waitUntilCancelled() }
 
-            try await Task.sleep(for: service.chunkDelay)
+            try await service.pause()
             append(.response(Transcript.Response(
                 id: UUID().uuidString,
                 assetIDs: [],

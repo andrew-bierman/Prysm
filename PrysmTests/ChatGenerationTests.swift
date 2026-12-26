@@ -80,6 +80,31 @@ struct ChatGenerationTests {
         }
     }
 
+    /// Holds the scripted model at a chosen chunk until the test lets it go on.
+    private final class Gate {
+        private var continuation: CheckedContinuation<Void, Never>?
+        var isWaiting: Bool { continuation != nil }
+
+        func wait() async {
+            await withCheckedContinuation { continuation = $0 }
+        }
+
+        func open() {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    /// Makes `service` wait at `gate` after sending chunk `index` of its first answer.
+    private func hold(_ service: ScriptedModelService, afterChunk index: Int, at gate: Gate) {
+        var hasHeld = false
+        service.onChunk = { position in
+            guard position == index, !hasHeld else { return }
+            hasHeld = true
+            await gate.wait()
+        }
+    }
+
     // MARK: - Answers
 
     @Test("Each send adds one prompt and one response, and saves them", arguments: [true, false])
@@ -111,17 +136,18 @@ struct ChatGenerationTests {
     func testSavesOnlyFinishedAnswers() async {
         let store = makeStore()
         defer { remove(store) }
-        let viewModel = ChatViewModel(
-            service: ScriptedModelService(chunkDelay: .milliseconds(30)),
-            store: store,
-            defaults: makeDefaults()
-        )
+        let service = ScriptedModelService()
+        let gate = Gate()
+        hold(service, afterChunk: 0, at: gate)
+        let viewModel = ChatViewModel(service: service, store: store, defaults: makeDefaults())
 
         let send = Task { await viewModel.sendMessage("Hello") }
-        await wait { viewModel.streamingResponseText == "You asked:" }
+        await wait { gate.isWaiting }
+        #expect(viewModel.streamingResponseText == "You asked:")
         #expect(viewModel.isLoading)
         #expect(store.load().isEmpty)
 
+        gate.open()
         #expect(await send.value)
         #expect(store.load().count == 2)
     }
@@ -217,8 +243,13 @@ struct ChatGenerationTests {
         #expect(!viewModel.showError)
         #expect(!viewModel.isSummarizing)
 
-        let retried = messages(Array(try #require(service.requests.last).transcript)).isEmpty
-        #expect(retried, "The retry should start from a session without old messages")
+        let retried = Array(try #require(service.requests.last).transcript)
+        #expect(messages(retried).isEmpty, "The retry should start from a session without old messages")
+        var instructions = ""
+        if case .instructions(let entry) = retried.first, case .text(let text) = entry.segments.first {
+            instructions = text.content
+        }
+        #expect(instructions.contains("Scripted summary") == (recovery == .summarized))
     }
 
     // MARK: - Errors
@@ -355,17 +386,65 @@ struct ChatGenerationTests {
         #expect(service.requests.map(\.prompt) == ["Hello", "Again"])
     }
 
-    @Test("Stopping as the last chunk lands leaves one response")
-    func testStopAsAnswerLands() async {
-        let service = ScriptedModelService(chunkDelay: .milliseconds(5))
+    @Test("Stopping as the last chunk lands leaves one response", arguments: [true, false])
+    func testStopAsAnswerLands(ignoresCancellation: Bool) async {
+        let service = ScriptedModelService()
+        service.ignoresCancellation = ignoresCancellation
+        let gate = Gate()
+        hold(service, afterChunk: 3, at: gate)
         let viewModel = ChatViewModel(service: service, defaults: makeDefaults())
         let answer = reply(to: "Hello", earlierMessages: 0)
-        let send = await startSending("Hello", to: viewModel, service: service, until: answer)
+        let send = Task { await viewModel.sendMessage("Hello") }
+        await wait { gate.isWaiting }
 
         viewModel.stopGenerating()
+        gate.open()
 
         #expect(await send.value)
         #expect(messages(viewModel) == ["user: Hello", "assistant: \(answer)"])
+    }
+
+    enum Interruption: CaseIterable {
+        case stop, clear
+    }
+
+    @Test("Text that arrives after stopping or clearing changes nothing", arguments: Interruption.allCases)
+    func testLateOutputIsIgnored(interruption: Interruption) async {
+        let store = makeStore()
+        defer { remove(store) }
+        let service = ScriptedModelService()
+        service.ignoresCancellation = true
+        let gate = Gate()
+        hold(service, afterChunk: 1, at: gate)
+        var finishedAnswers = 0
+        service.onAnswer = { finishedAnswers += 1 }
+        let viewModel = ChatViewModel(service: service, store: store, defaults: makeDefaults())
+        let first = Task { await viewModel.sendMessage("Hello") }
+        await wait { gate.isWaiting }
+
+        switch interruption {
+        case .stop: viewModel.stopGenerating()
+        case .clear: viewModel.clearChat()
+        }
+        #expect(await first.value)
+
+        // The second answer is in progress when the rest of the first one arrives.
+        let secondGate = Gate()
+        hold(service, afterChunk: 1, at: secondGate)
+        let second = Task { await viewModel.sendMessage("Next") }
+        await wait { secondGate.isWaiting }
+        gate.open()
+        await wait { finishedAnswers == 1 }
+        #expect(viewModel.streamingResponseText == "You asked: “Next”.")
+        #expect(viewModel.isGenerating)
+        secondGate.open()
+        #expect(await second.value)
+
+        let kept = interruption == .stop ? ["user: Hello", "assistant: You asked: “Hello”."] : []
+        #expect(messages(viewModel) == kept + [
+            "user: Next", "assistant: \(reply(to: "Next", earlierMessages: kept.count))"
+        ])
+        #expect(messages(store.load()) == messages(viewModel))
     }
 
     @Test("Stopping keeps an answer the session finished before the chat noticed")
@@ -401,7 +480,7 @@ struct ChatGenerationTests {
         #expect(Set(viewModel.displayedEntries.map(\.id)).count == 18)
     }
 
-    @Test("Clearing the chat during an answer drops it, and a late result cannot return")
+    @Test("Clearing the chat during an answer drops it")
     func testClearDuringAnswer() async {
         let store = makeStore()
         defer { remove(store) }
@@ -417,6 +496,29 @@ struct ChatGenerationTests {
         #expect(!viewModel.isGenerating)
         #expect(!viewModel.hasConversationHistory)
         #expect(store.load().isEmpty)
+    }
+
+    @Test("Stopping before a trim has begun does not block the next message")
+    func testStopBeforeTrimStarts() async {
+        let service = ScriptedModelService()
+        let viewModel = ChatViewModel(
+            service: service,
+            transcript: transcript(turns: 8, tokens: 100),
+            defaults: makeDefaults(["contextWindowSize": 1024])
+        )
+
+        // Queued in this order, so the stop runs before the work the send starts.
+        let send = Task { await viewModel.sendMessage("Hello") }
+        let stop = Task { viewModel.stopGenerating() }
+        await stop.value
+
+        #expect(!(await send.value))
+        // Lets the stopped work run to its end
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(!viewModel.isGenerating)
+        #expect(service.requests.isEmpty)
+        #expect(await viewModel.sendMessage("Again"))
+        #expect(viewModel.displayedEntries.count == 18)
     }
 
     @Test("Stopping with nothing in progress changes nothing")

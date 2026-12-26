@@ -7,6 +7,7 @@
 
 import Foundation
 import FoundationModels
+import os
 
 /// Everything the app needs from a language model.
 ///
@@ -103,6 +104,19 @@ final class LiveModelService: ModelService {
     /// Used while the model is unavailable and cannot report its own size.
     static let fallbackContextSize = 4096
 
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "ModelService")
+
+    /// The app's own error for a framework error, whose details are logged
+    /// here because the app's error does not carry them.
+    fileprivate static func reported(_ error: any Error) -> any Error {
+        let mapped = ModelError.mapping(error)
+        if mapped is ModelError {
+            // Can include transcript entries or model output, so keep it private.
+            logger.error("Model error detail: \(String(reflecting: error), privacy: .private)")
+        }
+        return mapped
+    }
+
     private var model: SystemLanguageModel { SystemLanguageModel.default }
 
     var availability: SystemLanguageModel.Availability {
@@ -133,7 +147,7 @@ final class LiveModelService: ModelService {
         do {
             return try await session.respond(to: Prompt(prompt), generating: type).content
         } catch {
-            throw ModelError.mapping(error)
+            throw LiveModelService.reported(error)
         }
     }
 }
@@ -158,7 +172,7 @@ private final class LiveModelSession: ModelSession {
                 onPartial(partial.content)
             }
         } catch {
-            throw ModelError.mapping(error)
+            throw LiveModelService.reported(error)
         }
     }
 
@@ -166,7 +180,7 @@ private final class LiveModelSession: ModelSession {
         do {
             return try await session.respond(to: Prompt(prompt), options: options).content
         } catch {
-            throw ModelError.mapping(error)
+            throw LiveModelService.reported(error)
         }
     }
 

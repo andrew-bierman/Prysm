@@ -23,6 +23,7 @@ Prysm/
 │   │   ├── FoundationModelsError.swift # Error handling
 │   │   ├── GenerationLimits.swift  # Settings values the model accepts
 │   │   ├── ModelService.swift      # The only code that calls the on-device model
+│   │   ├── ModelUnavailabilityReason.swift # Explains an unavailable model
 │   │   ├── NavigationCoordinator.swift # Navigation state
 │   │   ├── ScriptedModelService.swift # Debug-only stand-in for the model, for tests
 │   │   └── TabSelection.swift      # Tab navigation enum

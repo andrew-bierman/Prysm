@@ -11,6 +11,8 @@ import Foundation
 /// read as well as in the controls that change them.
 struct GenerationLimits: Equatable {
 
+    static let defaultContextWindow = 4096
+
     /// Tokens the model can hold, prompts and answers together.
     let contextSize: Int
 
