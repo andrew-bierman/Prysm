@@ -4,8 +4,10 @@
 //
 //  Apple's accessibility audit on the main screens, in light and dark
 //  appearance and with the largest text. Keeps a screenshot of each.
+//  Left out on macOS, which has no tab bar or touch.
 //
 
+#if os(iOS)
 import XCTest
 
 final class AccessibilityUITests: XCTestCase {
@@ -121,8 +123,11 @@ final class AccessibilityUITests: XCTestCase {
         app.buttons["Send message"].tap()
         XCTAssertTrue(app.buttons["Stop generating"].waitForExistence(timeout: Self.slowRunnerTimeout))
 
-        for _ in 0..<8 where !(first.exists && first.isHittable) {
-            app.scrollViews.firstMatch.swipeDown(velocity: .fast)
+        // Drags above the keyboard, which covers the middle of the chat
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        for _ in 0..<20 where !(first.exists && first.isHittable) {
+            top.press(forDuration: 0.05, thenDragTo: bottom)
         }
         XCTAssertTrue(first.isHittable, "The start of the chat should be reachable during an answer")
 
@@ -157,3 +162,4 @@ final class AccessibilityUITests: XCTestCase {
         }
     }
 }
+#endif
