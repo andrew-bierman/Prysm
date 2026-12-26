@@ -43,22 +43,15 @@
       "accent": "#A78BFA"
     },
     {
-      "id": "model",
-      "filename": "03-model.png",
-      "title": "On-Device Foundation Model",
-      "subtitle": "Inspect model availability and tune generation settings right on your device.",
-      "accent": "#38BDF8"
-    },
-    {
       "id": "settings",
-      "filename": "04-settings.png",
+      "filename": "03-settings.png",
       "title": "Complete Privacy",
       "subtitle": "Your conversations stay on your device with zero cloud tracking or API keys.",
       "accent": "#34D399"
     },
     {
       "id": "dark-mode",
-      "filename": "05-dark-mode.png",
+      "filename": "04-dark-mode.png",
       "title": "Beautiful Dark Mode",
       "subtitle": "Designed for iPhone, iPad, and Mac with native light and dark appearances.",
       "accent": "#C084FC"

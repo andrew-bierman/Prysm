@@ -134,9 +134,8 @@ for target in "${TARGET_LIST[@]}"; do
 
   capture_tab "01-chat.png" "chat" "light"
   capture_tab "02-assistant.png" "assistant" "light"
-  capture_tab "03-model.png" "model" "light"
-  capture_tab "04-settings.png" "settings" "light"
-  capture_tab "05-dark-mode.png" "chat" "dark"
+  capture_tab "03-settings.png" "settings" "light"
+  capture_tab "04-dark-mode.png" "chat" "dark"
 
   cleanup_sim
   trap - EXIT
