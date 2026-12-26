@@ -52,6 +52,10 @@ final class ScriptedModelService: ModelService {
     var keepsFailedPrompts = true
     /// Fails conversation summaries, and nothing else.
     var failsSummaries = false
+    /// Never finishes conversation summaries.
+    var holdsSummaries = false
+    /// Runs once an answer is in the transcript, before the chat is told.
+    var onAnswer: () -> Void = {}
 
     /// Chat messages received, oldest first.
     private(set) var requests: [Request] = []
@@ -108,7 +112,7 @@ final class ScriptedModelService: ModelService {
         let content: Any
         if type == ConversationSummary.self {
             summaryCount += 1
-            if script == .silent { try await Self.waitUntilCancelled() }
+            if holdsSummaries { try await Self.waitUntilCancelled() }
             if failsSummaries { throw ModelError.contextWindowExceeded }
             content = ConversationSummary(
                 summary: "Scripted summary",
@@ -211,6 +215,7 @@ private final class ScriptedModelSession: ModelSession {
                 assetIDs: [],
                 segments: [.text(Transcript.TextSegment(content: text))]
             )))
+            service.onAnswer()
             return text
         } catch {
             if !service.keepsFailedPrompts { transcript = before }

@@ -82,6 +82,17 @@ final class ChatViewModel {
     private let windowThreshold = 0.75
     private var activeSessionGeneration: UInt64 = 0
 
+    /// The message being answered.
+    private struct ActiveSend {
+        let content: String
+        /// The session's transcript just before the message went to it.
+        var entriesBefore: [Transcript.Entry]
+        let task: Task<Void, Never>
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
+    @ObservationIgnored private var activeSend: ActiveSend?
+
     // MARK: - Generation Options (read from UserDefaults / @AppStorage)
 
     /// Reads the current generation options from UserDefaults, matching keys set by GenerationOptionsView.
@@ -216,15 +227,21 @@ final class ChatViewModel {
 
     // MARK: - Public Methods
 
-    /// Sends a message and waits for the response.
+    /// Whether a message is being answered, including any work done first to
+    /// make room for it. `stopGenerating()` ends all of it.
+    var isGenerating: Bool {
+        isLoading || isSummarizing || isApplyingWindow
+    }
+
+    /// Sends a message and waits until it is answered, stopped or failed.
     ///
     /// Returns false when the message was not answered and the caller should give
-    /// the text back. Cancelled sends, and sends superseded by clearing or
-    /// refreshing the chat, return true because their text is no longer wanted.
+    /// the text back. Sends superseded by clearing or refreshing the chat return
+    /// true because their text is no longer wanted.
     @MainActor
     @discardableResult
     func sendMessage(_ content: String) async -> Bool {
-        guard !isLoading, !isApplyingWindow, !isSummarizing else { return false }
+        guard !isGenerating else { return false }
 
         if case .unavailable(let reason) = availability {
             errorMessage = ModelUnavailabilityReason(reason).descriptionText
@@ -235,20 +252,86 @@ final class ChatViewModel {
         let generation = activeSessionGeneration
         isLoading = true
         streamingResponseText = nil
-        defer {
-            if activeSessionGeneration == generation {
-                isLoading = false
-                streamingResponseText = nil
+
+        // Resumed by `finishSend`, which stopping calls without waiting for the model to notice.
+        return await withCheckedContinuation { continuation in
+            let task = Task {
+                let isHandled = await generateResponse(to: content, generation: generation)
+                // A stopped, cleared or refreshed chat has finished this send already
+                guard activeSessionGeneration == generation else { return }
+                persistConversation()
+                finishSend(isHandled: isHandled)
             }
+            activeSend = ActiveSend(
+                content: content,
+                entriesBefore: Array(session.transcript),
+                task: task,
+                continuation: continuation
+            )
         }
+    }
 
-        let isHandled = await generateResponse(to: content, generation: generation)
+    /// Ends the answer in progress. Text that has already arrived becomes the
+    /// answer; without any, the message goes back to whoever sent it.
+    @MainActor
+    func stopGenerating() {
+        guard activeSend != nil else { return }
+        let isAnswered = keepPartialAnswer()
+        invalidateGeneration()
+        persistConversation()
+        finishSend(isHandled: isAnswered)
+    }
 
-        // A cleared or refreshed chat must not be written back to disk
-        if activeSessionGeneration == generation {
-            persistConversation()
+    /// Replaces the session with one that holds what is on screen: the entries
+    /// from before the send, then the message and as much of its answer as
+    /// arrived. The session's own transcript is not used because systems differ
+    /// in what a cancelled answer leaves there. Returns false if there was no text.
+    @MainActor
+    private func keepPartialAnswer() -> Bool {
+        guard let activeSend else { return false }
+        let earlierIDs = Set(activeSend.entriesBefore.map(\.id))
+        // The answer may have landed in the transcript just before the stop
+        let landedAnswer = session.transcript
+            .last { !earlierIDs.contains($0.id) && ConversationDisplay.isResponse($0) }
+            .flatMap { StoredMessage(entry: $0)?.text }
+
+        var entries = activeSend.entriesBefore
+        let answer = streamingResponseText.flatMap { $0.isEmpty ? nil : $0 } ?? landedAnswer
+        if let answer {
+            entries += [
+                StoredMessage(id: UUID().uuidString, role: .user, text: activeSend.content).entry,
+                StoredMessage(id: UUID().uuidString, role: .assistant, text: answer).entry
+            ]
         }
-        return isHandled
+        session = service.makeSession(transcript: Transcript(entries: entries))
+        return answer != nil
+    }
+
+    /// Makes anything still running for the current session unable to change the chat.
+    @MainActor
+    private func invalidateGeneration() {
+        activeSessionGeneration &+= 1
+        activeSend?.task.cancel()
+        isLoading = false
+        isSummarizing = false
+        isApplyingWindow = false
+        streamingResponseText = nil
+    }
+
+    /// Drops the answer in progress along with the chat it belongs to.
+    @MainActor
+    private func abandonGeneration() {
+        invalidateGeneration()
+        finishSend(isHandled: true)
+    }
+
+    @MainActor
+    private func finishSend(isHandled: Bool) {
+        isLoading = false
+        streamingResponseText = nil
+        let continuation = activeSend?.continuation
+        activeSend = nil
+        continuation?.resume(returning: isHandled)
     }
 
     /// Returns false only when generation failed, matching `sendMessage`.
@@ -293,11 +376,7 @@ final class ChatViewModel {
 
     @MainActor
     func clearChat() {
-        activeSessionGeneration &+= 1
-        isLoading = false
-        isSummarizing = false
-        isApplyingWindow = false
-        streamingResponseText = nil
+        abandonGeneration()
         sessionCount = 1
         feedbackState.removeAll()
         conversationDisplay.clear()
@@ -307,11 +386,7 @@ final class ChatViewModel {
 
     @MainActor
     func updateInstructions(_ newInstructions: String) {
-        activeSessionGeneration &+= 1
-        isLoading = false
-        isSummarizing = false
-        isApplyingWindow = false
-        streamingResponseText = nil
+        abandonGeneration()
         baseInstructions = newInstructions
         conversationDisplay.clear()
         deleteSavedConversation()
@@ -340,11 +415,7 @@ final class ChatViewModel {
 
     @MainActor
     private func replaceSession() {
-        activeSessionGeneration &+= 1
-        isLoading = false
-        isSummarizing = false
-        isApplyingWindow = false
-        streamingResponseText = nil
+        abandonGeneration()
         conversationDisplay.clear()
         // Refresh the session with potentially updated custom instructions
         session = service.makeSession(instructions: instructions)
@@ -548,6 +619,9 @@ final class ChatViewModel {
     private func respond(to userMessage: String, generation: UInt64) async throws {
         guard activeSessionGeneration == generation else { return }
         let options = generationOptions
+        // Making room for the message may have replaced the session
+        activeSend?.entriesBefore = Array(session.transcript)
+        streamingResponseText = nil
 
         if streamResponses {
             try await session.streamResponse(to: userMessage, options: options) { partial in
