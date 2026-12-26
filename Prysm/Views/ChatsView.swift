@@ -36,10 +36,13 @@ struct ChatsView: View {
                     )
                 }
                 ForEach(ChatDaySection.sections(for: shownChats)) { section in
-                    Section(section.title) {
+                    Section {
                         ForEach(section.chats) { chat in
                             row(for: chat)
                         }
+                    } header: {
+                        Text(section.title)
+                            .foregroundStyle(.secondaryText)
                     }
                 }
             }
@@ -115,8 +118,10 @@ struct ChatsView: View {
                     .lineLimit(2)
                 if isOpenElsewhere {
                     Text("Open in another window")
+                        .foregroundStyle(.secondaryText)
                 } else {
                     Text(chat.updated, format: .dateTime.hour().minute())
+                        .foregroundStyle(.secondaryText)
                 }
             }
             .contentShape(Rectangle())

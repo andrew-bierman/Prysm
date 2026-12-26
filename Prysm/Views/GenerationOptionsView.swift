@@ -40,6 +40,7 @@ struct GenerationOptionsView: View {
             LabeledContent("Temperature") {
                 Text(limits.temperature(temperature), format: .number.precision(.fractionLength(1)))
                     .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
             }
 
             Slider(value: Binding(
@@ -57,8 +58,10 @@ struct GenerationOptionsView: View {
         } header: {
             Text("Creativity")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         } footer: {
             Text("Higher values make responses more creative and varied")
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -67,6 +70,7 @@ struct GenerationOptionsView: View {
             LabeledContent("Maximum Tokens") {
                 Text("\(limits.responseLength(maxTokens))")
                     .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
             }
 
             Slider(value: Binding(
@@ -84,8 +88,10 @@ struct GenerationOptionsView: View {
         } header: {
             Text("Response Length")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         } footer: {
             Text("Maximum tokens per response")
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -94,11 +100,13 @@ struct GenerationOptionsView: View {
             Toggle(isOn: $streamResponses) {
                 Text("Stream Responses")
                 Text("Show responses as they're generated")
+                    .foregroundStyle(.secondaryText)
             }
 
             Toggle(isOn: $autoSummarize) {
                 Text("Auto-Summarize")
                 Text("Automatically summarize long conversations")
+                    .foregroundStyle(.secondaryText)
             }
 
             Stepper(value: Binding(
@@ -109,12 +117,13 @@ struct GenerationOptionsView: View {
                     Text("Context Window")
                     Text("\(limits.contextWindow(contextWindowSize)) tokens")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             }
         } header: {
             Text("Behavior")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 

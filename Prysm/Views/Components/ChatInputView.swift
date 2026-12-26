@@ -23,7 +23,7 @@ struct ChatInputView: View {
                     Text("Custom instructions active")
                         .font(.caption2)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
                 .padding(.horizontal)
                 .padding(.bottom, 4)
             }

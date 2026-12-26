@@ -57,7 +57,7 @@ struct ChatView: View {
                     Text("\(viewModel.session.transcript.estimatedTokenCount) tokens")
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .accessibilityLabel("\(viewModel.session.transcript.estimatedTokenCount) tokens used")
                 }
 
@@ -162,7 +162,7 @@ struct ChatView: View {
                                 .scaleEffect(0.8)
                             Text("Thinking...")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                             Spacer()
                         }
                         .padding(.horizontal)
@@ -175,7 +175,7 @@ struct ChatView: View {
                                 .scaleEffect(0.8)
                             Text("Summarizing conversation...")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                             Spacer()
                         }
                         .padding(.horizontal)
@@ -188,7 +188,7 @@ struct ChatView: View {
                                 .scaleEffect(0.8)
                             Text("Optimizing conversation history...")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                             Spacer()
                         }
                         .padding(.horizontal)
@@ -289,7 +289,7 @@ struct ChatView: View {
 
                 Text("Ask anything — all responses run on-device.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .multilineTextAlignment(.center)
             }
 
@@ -319,7 +319,7 @@ struct ChatView: View {
                                 .multilineTextAlignment(.leading)
                             Spacer()
                             Image(systemName: "arrow.up.circle")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .accessibilityHidden(true)
                         }
                         .padding()

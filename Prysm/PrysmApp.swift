@@ -20,6 +20,11 @@ enum AppAppearanceSettings {
         }
     }
 
+    /// The system's accent colors are too light to read as text on a light background.
+    static func tintColor(for name: String, in colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? tintColor(for: name) : bubbleColor(for: name)
+    }
+
     static func tintColor(for name: String) -> Color {
         switch name {
         case "purple":
@@ -126,7 +131,7 @@ struct PrysmApp: App {
             .frame(minWidth: 900, minHeight: 600)
 #endif
             .preferredColorScheme(AppAppearanceSettings.colorScheme(for: appearanceMode))
-            .tint(AppAppearanceSettings.tintColor(for: accentColorName))
+            .modifier(AccentTint(accentColorName: accentColorName))
             .transformEnvironment(\.dynamicTypeSize) { size in
                 if let chosenSize = AppAppearanceSettings.dynamicTypeSize(for: fontSize) {
                     size = chosenSize

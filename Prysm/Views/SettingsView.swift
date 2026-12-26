@@ -136,6 +136,7 @@ struct SettingsView: View {
         } header: {
             Text("Appearance")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -149,9 +150,11 @@ struct SettingsView: View {
         } header: {
             Text("Chat")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         } footer: {
             if !useBaseInstructions {
                 Text("Base system instructions are disabled. The AI will have no predefined behavior constraints.")
+                    .foregroundStyle(.secondaryText)
             }
         }
     }
@@ -164,7 +167,7 @@ struct SettingsView: View {
                         .font(.subheadline)
                     Text("Your data stays on your device")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             } icon: {
                 Image(systemName: "lock.shield.fill")
@@ -175,6 +178,7 @@ struct SettingsView: View {
                 showingDeleteAllAlert = true
             } label: {
                 Label("Delete All Chats", systemImage: "trash")
+                    .foregroundStyle(.destructiveText)
             }
             .disabled(!chatViewModel.library.hasLoadedAll || chatViewModel.library.chats.isEmpty)
             .alert("Delete All Chats?", isPresented: $showingDeleteAllAlert) {
@@ -191,12 +195,16 @@ struct SettingsView: View {
         } header: {
             Text("Privacy & Security")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 
     private var dataSection: some View {
         Section {
-            LabeledContent("Cache Size", value: cacheSizeText)
+            LabeledContent("Cache Size") {
+                Text(cacheSizeText)
+                    .foregroundStyle(.secondaryText)
+            }
 
             Button("Clear Cache") {
                 clearCache()
@@ -204,12 +212,16 @@ struct SettingsView: View {
 
             ShareChatLink(title: "Export Conversation", chat: chatViewModel.savedChat)
 
-            Button("Reset All Settings", role: .destructive) {
+            Button(role: .destructive) {
                 showingResetAlert = true
+            } label: {
+                Text("Reset All Settings")
+                    .foregroundStyle(.destructiveText)
             }
         } header: {
             Text("Data & Storage")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -242,7 +254,7 @@ struct SettingsView: View {
                 Spacer()
                 Image(systemName: "arrow.up.forward.square")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .accessibilityHidden(true)
             }
         }
@@ -312,7 +324,7 @@ struct AboutView: View {
                                     .bold()
                                 Text(feature.description)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.secondaryText)
                             }
                         } icon: {
                             Image(systemName: feature.icon)
@@ -322,6 +334,7 @@ struct AboutView: View {
                 } header: {
                     Text("Key Features")
                         .textCase(nil)
+                        .foregroundStyle(.secondaryText)
                 }
 
                 Section {
@@ -330,9 +343,10 @@ struct AboutView: View {
                     Text("Built with SwiftUI and FoundationModels")
                 } footer: {
                     Text(AppConfig.copyright)
+                        .foregroundStyle(.secondaryText)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
             }
             .formStyle(.grouped)
             .navigationTitle("About")
@@ -378,14 +392,14 @@ struct AboutView: View {
 
             Text(AppConfig.fullVersionString)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
             Text("Powered by Apple Intelligence")
                 .font(.headline)
 
             Text("\(AppConfig.appName) brings the power of advanced language models to your fingertips, with a focus on privacy, performance, and ease of use.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
                 .multilineTextAlignment(.center)
         }
     }

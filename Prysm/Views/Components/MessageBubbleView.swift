@@ -52,7 +52,7 @@ struct MessageBubbleView: View {
             if let timestamp = message.timestamp {
                 Text(timestamp, style: .relative)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
 
             if !message.isFromUser, let entryID = message.entryID {
