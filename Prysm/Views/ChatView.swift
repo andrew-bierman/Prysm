@@ -263,7 +263,11 @@ struct ChatView: View {
                 ForEach(starterPrompts, id: \.self) { prompt in
                     Button {
                         Task {
-                            await viewModel.sendMessage(prompt)
+                            let wasHandled = await viewModel.sendMessage(prompt)
+                            // Keep a failed prompt for retry, unless something has been typed meanwhile.
+                            if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                messageText = prompt
+                            }
                         }
                     } label: {
                         HStack {

@@ -280,6 +280,7 @@ final class ChatViewModel {
         } catch {
             guard activeSessionGeneration == generation else { return true }
             // Handle other errors by showing an error message
+            discardUnansweredPrompts()
             errorMessage = handleFoundationModelsError(error)
             showError = true
             return false
@@ -339,23 +340,43 @@ final class ChatViewModel {
     @discardableResult
     func applyInstructionsIfEmpty() -> Bool {
         guard !hasConversationHistory else { return false }
-        refreshSession()
+        // This window has no chat of its own, so there is nothing to delete. It
+        // may have just become able to claim the store from a closed window.
+        replaceSession()
         return true
     }
 
     @MainActor
     func refreshSession() {
+        deleteSavedConversation()
+        replaceSession()
+    }
+
+    @MainActor
+    private func replaceSession() {
         activeSessionGeneration &+= 1
         isLoading = false
         isSummarizing = false
         isApplyingWindow = false
         streamingResponseText = nil
         conversationDisplay.clear()
-        deleteSavedConversation()
         // Refresh the session with potentially updated custom instructions
         session = LanguageModelSession(
             instructions: Instructions(instructions)
         )
+    }
+
+    /// Drops trailing prompts that never got a response, so a message handed
+    /// back to the user is not shown, or sent to the model, a second time.
+    @MainActor
+    func discardUnansweredPrompts() {
+        var entries = Array(session.transcript)
+        let originalCount = entries.count
+        while let last = entries.last, case .prompt = last {
+            entries.removeLast()
+        }
+        guard entries.count != originalCount else { return }
+        session = LanguageModelSession(transcript: Transcript(entries: entries))
     }
 
     func formattedTranscriptForExport() -> String {
@@ -451,6 +472,8 @@ final class ChatViewModel {
             }
 
             guard activeSessionGeneration == generation else { return true }
+            // The retry sends the prompt again; archiving the failed one would show it twice
+            discardUnansweredPrompts()
             if let summary {
                 createNewSessionWithContext(summary: summary)
             } else {
@@ -466,6 +489,7 @@ final class ChatViewModel {
             return true
         } catch {
             guard activeSessionGeneration == generation else { return true }
+            discardUnansweredPrompts()
             errorMessage = handleFoundationModelsError(error)
             showError = true
             return false
