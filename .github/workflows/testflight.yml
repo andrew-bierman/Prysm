@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }} # every tag is its own ref, and only the newest needs a build
+  # Every tag is its own ref, and only the newest needs a build. A run on a branch is refused, so it must not cancel one.
+  group: ${{ github.workflow }}-${{ github.ref_type }}
   cancel-in-progress: true
 
 jobs:
