@@ -155,6 +155,7 @@ final class RegularWidthUITests: XCTestCase {
         XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout), "Chat input should exist")
         input.tap()
         input.typeText("Hello from the sidebar")
+        XCTAssertTrue(wait(for: input, toMatch: "value == %@", "Hello from the sidebar"), "The input should hold the whole message")
 
         try open("Model", in: app)
         XCTAssertFalse(messageInput(in: app).exists, "The detail pane should leave Chat")
@@ -203,6 +204,7 @@ final class RegularWidthUITests: XCTestCase {
         let input = messageInput(in: app)
         input.tap()
         input.typeText("Next question")
+        XCTAssertTrue(wait(for: input, toMatch: "value == %@", "Next question"), "The input should hold the whole message")
         app.buttons["Send message"].tap()
         // Must match ScriptedModelService.chunks(answering:earlierMessages:).
         XCTAssertTrue(
@@ -219,6 +221,7 @@ final class RegularWidthUITests: XCTestCase {
         XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout), "Chat input should exist")
         input.tap()
         input.typeText("First question")
+        XCTAssertTrue(wait(for: input, toMatch: "value == %@", "First question"), "The input should hold the whole message")
         app.buttons["Send message"].tap()
 
         // Must match what ScriptedModelService sends before it holds.

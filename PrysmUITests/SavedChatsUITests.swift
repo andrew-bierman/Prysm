@@ -71,6 +71,7 @@ final class SavedChatsUITests: XCTestCase {
         let input = messageInput(in: app)
         input.tap()
         input.typeText(text)
+        XCTAssertTrue(waitForValue(of: input, containing: text), "The input should hold the whole message")
         app.buttons["Send message"].tap()
         // Must match ScriptedModelService.chunks(answering:earlierMessages:).
         XCTAssertTrue(
@@ -114,6 +115,16 @@ final class SavedChatsUITests: XCTestCase {
     @MainActor
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    /// On a loaded runner, typed text can still be arriving when `typeText` returns.
+    @MainActor
+    private func waitForValue(of element: XCUIElement, containing text: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS %@", text),
+            object: element
+        )
+        return XCTWaiter.wait(for: [expectation], timeout: Self.slowRunnerTimeout) == .completed
     }
 
     @MainActor
@@ -208,6 +219,7 @@ final class SavedChatsUITests: XCTestCase {
         field.tap()
         // Added to the current name, wherever the insertion point is.
         field.typeText("Zebra")
+        XCTAssertTrue(waitForValue(of: field, containing: "Zebra"), "The field should hold the whole name")
         alert.buttons["Rename"].tap()
         XCTAssertTrue(waitForDisappearance(of: alert))
         let renamed = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Zebra'")).firstMatch
