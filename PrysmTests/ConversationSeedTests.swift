@@ -42,7 +42,7 @@ struct ConversationSeedTests {
 
     @Test("Launching with the seed argument starts with the seeded conversation")
     func testLaunchWithSeedArgumentHasConversation() {
-        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: ["Prysm", ConversationSeed.launchArgument, "YES"])
+        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), library: ChatLibrary(), arguments: ["Prysm", ConversationSeed.launchArgument, "YES"])
 
         #expect(viewModel.hasConversationHistory)
         #expect(viewModel.displayedEntries.count == ConversationSeed.exchanges.count * 2)
@@ -56,7 +56,7 @@ struct ConversationSeedTests {
 
     @Test("Launching without the seed argument starts empty")
     func testLaunchWithoutSeedArgumentIsEmpty() {
-        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: ["Prysm"])
+        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), library: ChatLibrary(), arguments: ["Prysm"])
 
         #expect(!viewModel.hasConversationHistory)
         #expect(viewModel.formattedTranscriptForExport().isEmpty)
@@ -64,9 +64,9 @@ struct ConversationSeedTests {
 
     @Test("Clearing a seeded conversation empties it")
     func testClearChatEmptiesSeededConversation() {
-        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: [ConversationSeed.launchArgument])
+        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), library: ChatLibrary(), arguments: [ConversationSeed.launchArgument])
 
-        viewModel.clearChat()
+        viewModel.deleteChat(viewModel.chatID)
 
         #expect(!viewModel.hasConversationHistory)
     }
@@ -77,9 +77,13 @@ struct ConversationSeedTests {
     private let diskArguments = ["Prysm", ConversationSeed.storeLaunchArgument, "disk"]
     private let memoryArguments = ["Prysm", ConversationSeed.storeLaunchArgument, "memory"]
 
-    /// Launches and restores as the root view does.
+    /// Launches and restores as the app and its root view do.
     private func launch(_ arguments: [String]) -> ChatViewModel {
-        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: arguments)
+        let viewModel = ChatViewModel.makeForLaunch(
+            service: LiveModelService(),
+            library: ChatLibrary.makeForLaunch(arguments: arguments),
+            arguments: arguments
+        )
         viewModel.restoreSavedConversation()
         return viewModel
     }
@@ -98,37 +102,50 @@ struct ConversationSeedTests {
         #expect(ConversationSeed.storeRequest(in: []) == nil)
     }
 
-    @Test("The UI test store never uses the user's file")
+    @Test("The UI test store never uses the user's directory")
     func testDiskStoreIsSeparateFromSharedStore() {
-        #expect(ConversationSeed.makeDiskStore().fileURL != ConversationStore.shared.fileURL)
+        #expect(ConversationSeed.diskStore.directory.lastPathComponent == "UITestConversation")
+        // UI tests pass this exact string from another process.
+        #expect(ConversationSeed.emptyStoreLaunchArgument == "-uiTestEmptyConversationStore")
     }
 
-    // The next test is the only one that writes the UI test file. It never
-    // suspends, so tests running in parallel cannot see that file change.
+    // The next test is the only one that writes the UI test directory. It never
+    // suspends, so tests running in parallel cannot see that directory change.
     @Test("A disk launch keeps the seeded chat for the next launch and a memory launch does not")
     func testDiskAndMemoryLaunches() {
-        let store = ConversationSeed.makeDiskStore()
-        store.delete()
-        defer { store.delete() }
+        let store = ConversationSeed.diskStore
+        ConversationSeed.emptyDiskStore()
+        defer { ConversationSeed.emptyDiskStore() }
         let seedIDs = ConversationSeed.transcript().map(\.id)
 
         // Nothing is saved without a disk store.
         #expect(launch(seedArguments + memoryArguments.dropFirst()).displayedEntries.map(\.id) == seedIDs)
         #expect(launch(seedArguments).displayedEntries.map(\.id) == seedIDs)
+        #expect(store.loadAllChats().isEmpty)
         #expect(!launch(diskArguments).hasConversationHistory)
 
         // Building the view model does no file access; restoring does.
-        let seeded = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: seedArguments + diskArguments.dropFirst())
-        #expect(store.load().isEmpty)
+        let arguments = seedArguments + diskArguments.dropFirst()
+        let seeded = ChatViewModel.makeForLaunch(
+            service: LiveModelService(),
+            library: ChatLibrary.makeForLaunch(arguments: arguments),
+            arguments: arguments
+        )
+        #expect(store.loadAllChats().isEmpty)
         seeded.restoreSavedConversation()
-        #expect(store.load().map(\.id) == seedIDs)
+        #expect(store.loadAllChats().first?.messages.map(\.id) == seedIDs)
 
         let relaunched = launch(diskArguments)
         #expect(relaunched.displayedEntries.map(\.id) == seedIDs)
         #expect(!launch(memoryArguments).hasConversationHistory)
 
-        relaunched.clearChat()
+        relaunched.deleteChat(relaunched.chatID)
         #expect(!launch(diskArguments).hasConversationHistory)
+
+        launch(arguments).persistConversation()
+        #expect(store.loadAllChats().count == 1)
+        #expect(!launch(diskArguments + [ConversationSeed.emptyStoreLaunchArgument]).hasConversationHistory)
+        #expect(store.loadAllChats().isEmpty)
     }
 }
 #endif

@@ -343,17 +343,17 @@ final class MainFlowsUITests: XCTestCase {
         XCTAssertTrue(moreButton.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu button should exist in the chat toolbar")
         moreButton.tap()
 
-        // Clear Chat's enabled state on an empty conversation depends on PR #71, and
+        // Delete Chat's enabled state on an empty conversation depends on PR #71, and
         // disabled menu actions are not exposed through XCUITest, so only assert that
         // the action is present and never require tapping it to dismiss the menu.
-        let clearChat = app.buttons["Clear Chat"]
-        XCTAssertTrue(clearChat.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Clear Chat")
+        let deleteChat = app.buttons["Delete Chat"]
+        XCTAssertTrue(deleteChat.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Delete Chat")
         let showTokenCount = app.buttons["Show Token Count"]
         XCTAssertTrue(showTokenCount.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Show Token Count")
         XCTAssertTrue(showTokenCount.isEnabled, "Show Token Count should be enabled")
 
         showTokenCount.tap()
-        XCTAssertTrue(waitForDisappearance(of: clearChat, timeout: Self.slowRunnerTimeout), "Choosing a menu item should close the menu")
+        XCTAssertTrue(waitForDisappearance(of: deleteChat, timeout: Self.slowRunnerTimeout), "Choosing a menu item should close the menu")
 
         moreButton.tap()
         let hideTokenCount = app.buttons["Hide Token Count"]
@@ -363,9 +363,9 @@ final class MainFlowsUITests: XCTestCase {
 
         moreButton.tap()
         XCTAssertTrue(showTokenCount.waitForExistence(timeout: Self.slowRunnerTimeout), "Menu should flip back to Show Token Count")
-        XCTAssertTrue(clearChat.waitForExistence(timeout: Self.slowRunnerTimeout), "Reopening the menu should show Clear Chat again")
+        XCTAssertTrue(deleteChat.waitForExistence(timeout: Self.slowRunnerTimeout), "Reopening the menu should show Delete Chat again")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
-        XCTAssertTrue(waitForDisappearance(of: clearChat, timeout: Self.slowRunnerTimeout), "Tapping outside should close the menu")
+        XCTAssertTrue(waitForDisappearance(of: deleteChat, timeout: Self.slowRunnerTimeout), "Tapping outside should close the menu")
         XCTAssertTrue(emptyStateSubtitle.waitForExistence(timeout: Self.slowRunnerTimeout), "Dismissing the menu should leave the empty state intact")
     }
 
@@ -571,13 +571,9 @@ final class MainFlowsUITests: XCTestCase {
         app.navigationBars["Generation Options"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.slowRunnerTimeout), "Back should return to Settings")
 
-        let clearHistory = button(containing: "Clear Conversation History", in: app)
-        XCTAssertTrue(reveal(clearHistory, in: app), "Clear Conversation History should be reachable")
-        clearHistory.tap()
-        let clearAlert = app.alerts["Clear Conversation History?"]
-        XCTAssertTrue(clearAlert.waitForExistence(timeout: Self.slowRunnerTimeout), "Clear Conversation History should ask for confirmation")
-        clearAlert.buttons["Cancel"].tap()
-        XCTAssertTrue(waitForDisappearance(of: clearAlert, timeout: Self.slowRunnerTimeout), "Cancel should dismiss the clear alert")
+        let deleteAll = button(containing: "Delete All Chats", in: app)
+        XCTAssertTrue(reveal(deleteAll, in: app), "Delete All Chats should be reachable")
+        XCTAssertFalse(deleteAll.isEnabled, "Delete All Chats should be disabled when there are none")
 
         let resetAllSettings = button(containing: "Reset All Settings", in: app)
         XCTAssertTrue(reveal(resetAllSettings, in: app), "Reset All Settings should be reachable")

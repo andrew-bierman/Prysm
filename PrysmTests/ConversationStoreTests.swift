@@ -2,7 +2,7 @@
 //  ConversationStoreTests.swift
 //  PrysmTests
 //
-//  Testing the on-disk copy of the current chat
+//  Testing the on-disk copies of chats
 //
 
 import Testing
@@ -13,18 +13,25 @@ import FoundationModels
 @MainActor
 struct ConversationStoreTests {
 
-    private final class Owner {}
-
-    private func makeDirectory() -> URL {
-        FileManager.default.temporaryDirectory
+    /// The directory does not exist yet, as on a first launch.
+    private func makeStore() -> ConversationStore {
+        ConversationStore(directory: FileManager.default.temporaryDirectory
             .appendingPathComponent("PrysmTests.ConversationStore.\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Conversation", isDirectory: true))
     }
 
-    /// The parent directory does not exist yet, as on a first launch.
-    private func fileURL(in directory: URL) -> URL {
-        directory
-            .appendingPathComponent("Conversation", isDirectory: true)
-            .appendingPathComponent("conversation.json", isDirectory: false)
+    private func remove(_ store: ConversationStore) {
+        try? FileManager.default.removeItem(at: store.directory.deletingLastPathComponent())
+    }
+
+    private func makeChat(_ ids: String..., id: UUID = UUID()) -> StoredChat {
+        StoredChat(id: id, created: Date(timeIntervalSince1970: 1_700_000_000.25), messages: ids.map {
+            StoredMessage(id: $0, role: $0.hasPrefix("p") ? .user : .assistant, text: "Text of \($0)")
+        })
+    }
+
+    private func data(_ url: URL) -> Data? {
+        try? Data(contentsOf: url)
     }
 
     private func write(_ data: Data, to url: URL) throws {
@@ -62,10 +69,6 @@ struct ConversationStoreTests {
         ))
     }
 
-    private func messages(_ entries: [Transcript.Entry]) -> [StoredMessage] {
-        entries.compactMap { StoredMessage(entry: $0) }
-    }
-
     // MARK: - Messages
 
     @Test("Stored messages join text segments and skip entries without text")
@@ -79,146 +82,256 @@ struct ConversationStoreTests {
         #expect(StoredMessage(entry: instructions("i1")) == nil)
     }
 
+    @Test("A message keeps its ID, role and text when it becomes an entry again")
+    func testStoredMessageRoundTrip() {
+        for entry in [prompt("p1", "Line one\nLine two\r\n\n\tمرحبا"), response("r1", "  padded  ")] {
+            let message = StoredMessage(entry: entry)
+            #expect(message?.entry.id == entry.id)
+            #expect(message.flatMap { StoredMessage(entry: $0.entry) } == message)
+        }
+    }
+
+    // MARK: - Titles
+
+    @Test("A title is the first message on one line, shortened when very long")
+    func testTitles() {
+        func title(_ text: String) -> String {
+            StoredChat.title(for: [StoredMessage(id: "p", role: .user, text: text)])
+        }
+        #expect(title("What is Prysm?") == "What is Prysm?")
+        #expect(title("  Two\n\nlines \t here ") == "Two lines here")
+        #expect(title(" \n ") == "Untitled Chat")
+        #expect(title(String(repeating: "👩‍👩‍👧‍👦", count: 81)) == String(repeating: "👩‍👩‍👧‍👦", count: 80) + "…")
+        #expect(StoredChat.title(for: []) == "Untitled Chat")
+    }
+
     // MARK: - Save and load
 
-    @Test("A saved conversation loads with the same IDs, roles, text and order")
+    @Test("A saved chat loads unchanged")
     func testRoundTrip() {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let url = fileURL(in: directory)
-
-        ConversationStore(fileURL: url).save([
-            prompt("z", "Grüße 👩‍👩‍👧‍👦 \"quoted\" \\ 日本語"),
-            response("a", "Line one\nLine two\r\n\n\tمرحبا"),
-            prompt("m", "  padded  "),
-            response("b", "done")
-        ])
-
-        // A separate instance, as after a relaunch.
-        let loaded = ConversationStore(fileURL: url).load()
-
-        #expect(loaded.map(\.id) == ["z", "a", "m", "b"])
-        #expect(messages(loaded) == [
+        let store = makeStore()
+        defer { remove(store) }
+        var chat = StoredChat(id: UUID(), created: Date(), messages: [
             StoredMessage(id: "z", role: .user, text: "Grüße 👩‍👩‍👧‍👦 \"quoted\" \\ 日本語"),
             StoredMessage(id: "a", role: .assistant, text: "Line one\nLine two\r\n\n\tمرحبا"),
             StoredMessage(id: "m", role: .user, text: "  padded  "),
             StoredMessage(id: "b", role: .assistant, text: "done")
         ])
+        chat.title = "Renamed ✏️"
+        chat.hasCustomTitle = true
+
+        #expect(store.save(chat))
+
+        #expect(store.loadChat(chat.id) == chat)
+        #expect(store.loadAllChats() == [chat])
     }
 
-    @Test("Instructions are never written to disk")
-    func testInstructionsAreNotStored() throws {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConversationStore(fileURL: fileURL(in: directory))
-
-        store.save([instructions("i1"), prompt("p1"), response("r1")])
-
-        #expect(store.load().map(\.id) == ["p1", "r1"])
-        let contents = try String(contentsOf: store.fileURL, encoding: .utf8)
-        #expect(!contents.contains("be helpful"))
-    }
-
-    @Test("Saving replaces the previous conversation")
+    @Test("Saving replaces the chat's previous file and no other")
     func testSaveOverwrites() {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConversationStore(fileURL: fileURL(in: directory))
+        let store = makeStore()
+        defer { remove(store) }
+        let other = makeChat("p9", "r9")
+        var chat = makeChat("p1", "r1")
+        #expect(store.save(other))
+        #expect(store.save(chat))
 
-        store.save([prompt("p1"), response("r1"), prompt("p2"), response("r2")])
-        store.save([prompt("p3"), response("r3")])
+        chat.messages = makeChat("p1", "r1", "p2", "r2").messages
+        #expect(store.save(chat))
 
-        #expect(store.load().map(\.id) == ["p3", "r3"])
+        #expect(store.loadChat(chat.id) == chat)
+        #expect(store.loadChat(other.id) == other)
+        #expect(store.loadAllChats().count == 2)
     }
 
-    @Test("Loading a missing file returns no entries")
-    func testLoadMissingFile() {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+    @Test("Nothing loads from a missing directory")
+    func testLoadMissing() {
+        let store = makeStore()
 
-        #expect(ConversationStore(fileURL: fileURL(in: directory)).load().isEmpty)
+        #expect(store.loadChat(UUID()) == nil)
+        #expect(store.loadAllChats().isEmpty)
+        #expect(store.loadOpenChatID() == nil)
+        #expect(store.importEarlierChat() == nil)
+        #expect(!FileManager.default.fileExists(atPath: store.directory.path))
     }
 
-    @Test("Loading a corrupt file returns no entries")
-    func testLoadCorruptFile() throws {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConversationStore(fileURL: fileURL(in: directory))
+    @Test("Unreadable files stay as they are while other chats load")
+    func testUnreadableFiles() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let chat = makeChat("p1", "r1")
+        #expect(store.save(chat))
 
-        try write(Data("{\"version\": 1, \"messages\": [{".utf8), to: store.fileURL)
-        #expect(store.load().isEmpty)
+        let corrupt = store.fileURL(for: UUID())
+        try write(Data("{\"version\": 2, \"messages\": [{".utf8), to: corrupt)
+        // Valid in every way except its version
+        let future = makeChat("p2", "r2")
+        let json = try #require(String(data: JSONEncoder().encode(future), encoding: .utf8))
+        let futureURL = store.fileURL(for: future.id)
+        try write(Data(json.utf8), to: futureURL)
+        #expect(store.loadChat(future.id) == future)
+        try write(Data(json.replacingOccurrences(of: "\"version\":2", with: "\"version\":3").utf8), to: futureURL)
+        // The same chat under another name
+        let copy = store.fileURL(for: UUID())
+        try write(JSONEncoder().encode(chat), to: copy)
+        let before = [corrupt, futureURL, copy].map(data)
 
-        // A damaged file must not stop later chats from being saved.
-        store.save([prompt("p1"), response("r1")])
-        #expect(store.load().map(\.id) == ["p1", "r1"])
+        #expect(store.loadAllChats() == [chat])
+        #expect(store.loadChat(future.id) == nil)
+
+        #expect([corrupt, futureURL, copy].map(data) == before)
+        #expect(!before.contains(nil))
     }
 
-    @Test("Only the current file version is loaded")
-    func testLoadChecksVersion() throws {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConversationStore(fileURL: fileURL(in: directory))
-        var conversation = StoredConversation(
-            version: StoredConversation.currentVersion,
-            messages: [
-                StoredMessage(id: "p1", role: .user, text: "hello"),
-                StoredMessage(id: "r1", role: .assistant, text: "world")
-            ]
-        )
+    @Test("A repeated message ID is loaded once")
+    func testRepeatedMessageIDs() {
+        let store = makeStore()
+        defer { remove(store) }
+        let chat = makeChat("p1", "r1", "p1")
+        #expect(store.save(chat))
 
-        // Shows that the version alone decides the outcome below.
-        try write(JSONEncoder().encode(conversation), to: store.fileURL)
-        #expect(store.load().map(\.id) == ["p1", "r1"])
+        #expect(store.loadChat(chat.id)?.messages.map(\.id) == ["p1", "r1"])
+    }
 
-        conversation.version = StoredConversation.currentVersion + 1
-        try write(JSONEncoder().encode(conversation), to: store.fileURL)
-        #expect(store.load().isEmpty)
+    @Test("A failed write reports it and keeps the previous file")
+    func testFailedWrite() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        // A file where the directory should be makes every write fail
+        try write(Data("in the way".utf8), to: store.directory)
+
+        #expect(!store.save(makeChat("p1", "r1")))
+        #expect(data(store.directory) == Data("in the way".utf8))
     }
 
     // MARK: - Delete
 
-    @Test("Deleting removes the file")
+    @Test("Deleting removes one chat, and deleting a missing one is harmless")
     func testDelete() {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConversationStore(fileURL: fileURL(in: directory))
-        store.save([prompt("p1"), response("r1")])
-        #expect(FileManager.default.fileExists(atPath: store.fileURL.path))
+        let store = makeStore()
+        defer { remove(store) }
+        let chat = makeChat("p1", "r1")
+        let other = makeChat("p2", "r2")
+        #expect(store.save(chat))
+        #expect(store.save(other))
 
-        store.delete()
+        #expect(store.deleteChat(chat.id))
+        #expect(store.deleteChat(chat.id))
 
-        #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
-        #expect(store.load().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: store.fileURL(for: chat.id).path))
+        #expect(store.loadAllChats() == [other])
     }
 
-    @Test("Deleting a missing file is harmless")
-    func testDeleteMissingFile() {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConversationStore(fileURL: fileURL(in: directory))
+    // MARK: - Open chat
 
-        store.delete()
+    @Test("The open chat is remembered until it is cleared")
+    func testOpenChat() {
+        let store = makeStore()
+        defer { remove(store) }
+        let id = UUID()
 
-        store.save([prompt("p1"), response("r1")])
-        #expect(store.load().map(\.id) == ["p1", "r1"])
+        store.saveOpenChatID(id)
+        #expect(store.loadOpenChatID() == id)
+
+        store.saveOpenChatID(nil)
+        #expect(store.loadOpenChatID() == nil)
+        store.saveOpenChatID(nil)
+    }
+
+    // MARK: - Import
+
+    /// Writes the file an earlier version of the app would have left.
+    private func writeEarlierChat(_ ids: String..., version: Int = 1, in store: ConversationStore) throws {
+        let messages = ids.map { "{\"id\":\"\($0)\",\"role\":\"\($0.hasPrefix("p") ? "user" : "assistant")\",\"text\":\"Text of \($0)\"}" }
+        try write(
+            Data("{\"version\":\(version),\"messages\":[\(messages.joined(separator: ","))]}".utf8),
+            to: store.earlierChatURL
+        )
+    }
+
+    @Test("The chat an earlier version saved is imported once, with every message")
+    func testImport() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        try writeEarlierChat("p1", "r1", "p2", "r2", in: store)
+
+        let id = try #require(store.importEarlierChat())
+
+        #expect(store.loadAllChats().map(\.id) == [id])
+        let chat = try #require(store.loadChat(id))
+        #expect(chat.messages == makeChat("p1", "r1", "p2", "r2").messages)
+        #expect(chat.title == "Text of p1")
+        #expect(!FileManager.default.fileExists(atPath: store.earlierChatURL.path))
+
+        #expect(store.importEarlierChat() == nil)
+        #expect(store.loadAllChats() == [chat])
+    }
+
+    @Test("An import that stopped before removing the old file is finished, not repeated")
+    func testInterruptedImport() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        try writeEarlierChat("p1", "r1", in: store)
+        let id = try #require(store.importEarlierChat())
+        // The old file is still there, and the chat has gone on since
+        try writeEarlierChat("p1", "r1", in: store)
+        let continued = makeChat("p1", "r1", "p2", "r2", id: id)
+        #expect(store.save(continued))
+
+        #expect(store.importEarlierChat() == id)
+
+        #expect(store.loadAllChats() == [continued])
+        #expect(!FileManager.default.fileExists(atPath: store.earlierChatURL.path))
+    }
+
+    @Test("A different chat from an earlier version is imported beside the first")
+    func testSecondImport() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        try writeEarlierChat("p1", "r1", in: store)
+        let first = try #require(store.importEarlierChat())
+        try writeEarlierChat("p8", "r8", in: store)
+
+        let second = try #require(store.importEarlierChat())
+
+        #expect(first != second)
+        #expect(store.loadChat(first)?.messages.map(\.id) == ["p1", "r1"])
+        #expect(store.loadChat(second)?.messages.map(\.id) == ["p8", "r8"])
+    }
+
+    @Test("An old file that cannot be read is neither imported nor removed")
+    func testUnreadableEarlierChat() throws {
+        let store = makeStore()
+        defer { remove(store) }
+
+        try writeEarlierChat("p1", "r1", version: 7, in: store)
+        let future = data(store.earlierChatURL)
+        #expect(store.importEarlierChat() == nil)
+        #expect(future != nil && data(store.earlierChatURL) == future)
+
+        let corrupt = Data("{\"version\": 1, \"messages\": [{".utf8)
+        try write(corrupt, to: store.earlierChatURL)
+        #expect(store.importEarlierChat() == nil)
+        #expect(data(store.earlierChatURL) == corrupt)
+        #expect(store.loadAllChats().isEmpty)
     }
 
     // MARK: - Backup
 
     @Test("The conversation directory is excluded from backup")
     func testDirectoryIsExcludedFromBackup() throws {
-        let directory = makeDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConversationStore(fileURL: fileURL(in: directory))
+        let store = makeStore()
+        defer { remove(store) }
 
         // Saving twice covers the atomic replacement of an existing file.
-        store.save([prompt("p1"), response("r1")])
-        store.save([prompt("p2"), response("r2")])
+        let chat = makeChat("p1", "r1")
+        #expect(store.save(chat))
+        #expect(store.save(chat))
 
-        #expect(FileManager.default.fileExists(atPath: store.fileURL.path))
+        #expect(store.fileURL(for: chat.id).path.hasPrefix(store.directory.path + "/"))
+        #expect(FileManager.default.fileExists(atPath: store.fileURL(for: chat.id).path))
 
         // A fresh URL, so no cached resource values are read.
-        let saved = URL(fileURLWithPath: store.fileURL.deletingLastPathComponent().path, isDirectory: true)
+        let saved = URL(fileURLWithPath: store.directory.path, isDirectory: true)
         let values = try saved.resourceValues(forKeys: [.isExcludedFromBackupKey])
         #if os(macOS)
         // CSBackupSetItemExcluded / Time Machine exclusion is a no-op on some macOS CI VM volumes.
@@ -228,48 +341,5 @@ struct ConversationStoreTests {
         #else
         #expect(values.isExcludedFromBackup == true)
         #endif
-    }
-
-    // MARK: - Ownership
-
-    @Test("Only the first owner can claim the store")
-    func testClaimIsExclusive() {
-        let directory = makeDirectory()
-        let store = ConversationStore(fileURL: fileURL(in: directory))
-        let first = Owner()
-        let second = Owner()
-        #expect(!store.isOwned(by: first))
-
-        #expect(store.claim(for: first))
-        #expect(store.claim(for: first))
-        #expect(!store.claim(for: second))
-
-        #expect(store.isOwned(by: first))
-        #expect(!store.isOwned(by: second))
-        withExtendedLifetime(first) {}
-    }
-
-    /// Claims in its own scope and without `#expect`, so nothing here can keep
-    /// the owner alive after returning.
-    private func claimWithTemporaryOwner(_ store: ConversationStore) -> (claimed: Bool, isReleased: () -> Bool) {
-        let owner = Owner()
-        let claimed = store.claim(for: owner)
-        return (claimed, { [weak owner] in owner == nil })
-    }
-
-    @Test("A released owner frees the store for the next one")
-    func testReleasedOwnerFreesStore() {
-        let directory = makeDirectory()
-        let store = ConversationStore(fileURL: fileURL(in: directory))
-
-        let temporary = claimWithTemporaryOwner(store)
-        #expect(temporary.claimed)
-        #expect(temporary.isReleased(), "The store must not keep its owner alive")
-
-        let next = Owner()
-        #expect(!store.isOwned(by: next))
-        #expect(store.claim(for: next))
-        #expect(store.isOwned(by: next))
-        withExtendedLifetime(next) {}
     }
 }

@@ -207,25 +207,25 @@ final class RegularWidthUITests: XCTestCase {
         assertSeededConversationVisible(in: app, "Seeded message should be shown in the detail pane")
 
         try open("Settings", in: app)
-        let clearHistory = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] 'Clear Conversation History'")
+        let deleteAll = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] 'Delete All Chats'")
         ).firstMatch
         for _ in 0...8 {
-            if clearHistory.waitForExistence(timeout: 1) && clearHistory.isHittable { break }
+            if deleteAll.waitForExistence(timeout: 1) && deleteAll.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(clearHistory.exists && clearHistory.isHittable, "Clear Conversation History should be reachable")
+        XCTAssertTrue(deleteAll.exists && deleteAll.isHittable, "Delete All Chats should be reachable")
 
-        clearHistory.tap()
-        let alert = app.alerts["Clear Conversation History?"]
+        deleteAll.tap()
+        let alert = app.alerts["Delete All Chats?"]
         XCTAssertTrue(alert.waitForExistence(timeout: Self.slowRunnerTimeout), "Clearing should ask for confirmation")
-        alert.buttons["Clear"].tap()
-        XCTAssertTrue(wait(for: alert, toMatch: "exists == false"), "Clear should dismiss the alert")
+        alert.buttons["Delete All"].tap()
+        XCTAssertTrue(wait(for: alert, toMatch: "exists == false"), "Deleting should dismiss the alert")
 
         try open("Chat", in: app)
         XCTAssertTrue(
             app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout),
-            "Chat should be empty after clearing in Settings"
+            "Chat should be empty after deleting all chats in Settings"
         )
         for text in Self.seededMessages {
             XCTAssertFalse(element(containing: text, in: app).exists, "Message should be gone: \(text)")

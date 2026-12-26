@@ -47,7 +47,7 @@ struct SettingsView: View {
     @State private var observedInstructions: InstructionsSnapshot?
     @State private var cacheSizeText = CacheStorageCalculator.formattedByteCount(0)
     @State private var showingResetAlert = false
-    @State private var showingClearHistoryAlert = false
+    @State private var showingDeleteAllAlert = false
     @State private var showingAbout = false
     @State private var showInstructionsResetAlert = false
 
@@ -167,17 +167,18 @@ struct SettingsView: View {
             }
 
             Button(role: .destructive) {
-                showingClearHistoryAlert = true
+                showingDeleteAllAlert = true
             } label: {
-                Label("Clear Conversation History", systemImage: "trash")
+                Label("Delete All Chats", systemImage: "trash")
             }
-            .alert("Clear Conversation History?", isPresented: $showingClearHistoryAlert) {
+            .disabled(!chatViewModel.library.hasLoadedAll || chatViewModel.library.chats.isEmpty)
+            .alert("Delete All Chats?", isPresented: $showingDeleteAllAlert) {
                 Button("Cancel", role: .cancel) { }
-                Button("Clear", role: .destructive) {
-                    clearConversationHistory()
+                Button("Delete All", role: .destructive) {
+                    chatViewModel.library.deleteAll()
                 }
             } message: {
-                Text("This will clear the current conversation. This action cannot be undone.")
+                Text("^[\(chatViewModel.library.chats.count) saved chat](inflect: true) will be deleted, including chats open in other windows. This action cannot be undone.")
             }
         } header: {
             Text("Privacy & Security")
@@ -264,10 +265,6 @@ struct SettingsView: View {
     private func refreshCacheSize() {
         let bytes = CacheStorageCalculator.currentCacheByteCount()
         cacheSizeText = CacheStorageCalculator.formattedByteCount(bytes)
-    }
-
-    private func clearConversationHistory() {
-        chatViewModel.clearChat()
     }
 
     private func clearCache() {

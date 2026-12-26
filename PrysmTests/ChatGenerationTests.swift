@@ -27,13 +27,19 @@ struct ChatGenerationTests {
     }
 
     private func makeStore() -> ConversationStore {
-        ConversationStore(fileURL: FileManager.default.temporaryDirectory
-            .appendingPathComponent("PrysmTests.ChatGeneration.\(UUID().uuidString)", isDirectory: true)
-            .appendingPathComponent("conversation.json", isDirectory: false))
+        ConversationStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("PrysmTests.ChatGeneration.\(UUID().uuidString)", isDirectory: true))
     }
 
     private func remove(_ store: ConversationStore) {
-        try? FileManager.default.removeItem(at: store.fileURL.deletingLastPathComponent())
+        try? FileManager.default.removeItem(at: store.directory)
+    }
+
+    /// The messages of the only saved chat, read from disk.
+    private func saved(in store: ConversationStore) -> [Transcript.Entry] {
+        let chats = store.loadAllChats()
+        #expect(chats.count <= 1)
+        return chats.first?.messages.map(\.entry) ?? []
     }
 
     /// `count` answered turns of about `tokens` tokens each.
@@ -113,7 +119,7 @@ struct ChatGenerationTests {
         defer { remove(store) }
         let viewModel = ChatViewModel(
             service: ScriptedModelService(),
-            store: store,
+            library: ChatLibrary(store: store),
             defaults: makeDefaults(["streamResponses": streams])
         )
 
@@ -126,7 +132,7 @@ struct ChatGenerationTests {
             "user: Again", "assistant: \(reply(to: "Again", earlierMessages: 2))"
         ])
 
-        #expect(messages(store.load()) == messages(viewModel))
+        #expect(messages(saved(in: store)) == messages(viewModel))
         #expect(!viewModel.isLoading)
         #expect(viewModel.streamingResponseText == nil)
         #expect(!viewModel.showError)
@@ -139,17 +145,17 @@ struct ChatGenerationTests {
         let service = ScriptedModelService()
         let gate = Gate()
         hold(service, afterChunk: 0, at: gate)
-        let viewModel = ChatViewModel(service: service, store: store, defaults: makeDefaults())
+        let viewModel = ChatViewModel(service: service, library: ChatLibrary(store: store), defaults: makeDefaults())
 
         let send = Task { await viewModel.sendMessage("Hello") }
         await wait { gate.isWaiting }
         #expect(viewModel.streamingResponseText == "You asked:")
         #expect(viewModel.isLoading)
-        #expect(store.load().isEmpty)
+        #expect(saved(in: store).isEmpty)
 
         gate.open()
         #expect(await send.value)
-        #expect(store.load().count == 2)
+        #expect(saved(in: store).count == 2)
     }
 
     // MARK: - Context window
@@ -263,7 +269,7 @@ struct ChatGenerationTests {
         let viewModel = ChatViewModel(
             service: service,
             transcript: transcript(turns: 1),
-            store: store,
+            library: ChatLibrary(store: store),
             defaults: makeDefaults()
         )
 
@@ -273,7 +279,7 @@ struct ChatGenerationTests {
         #expect(viewModel.errorMessage == FoundationModelsErrorHandler.message(for: .rateLimited))
         #expect(!viewModel.isLoading)
         #expect(viewModel.displayedEntries.map(\.id) == ["p0", "r0"])
-        #expect(store.load().map(\.id) == ["p0", "r0"])
+        #expect(saved(in: store).map(\.id) == ["p0", "r0"])
 
         viewModel.dismissError()
         #expect(await viewModel.sendMessage("Hello"))
@@ -306,7 +312,7 @@ struct ChatGenerationTests {
         let store = makeStore()
         defer { remove(store) }
         let service = ScriptedModelService(.hold)
-        let viewModel = ChatViewModel(service: service, store: store, defaults: makeDefaults())
+        let viewModel = ChatViewModel(service: service, library: ChatLibrary(store: store), defaults: makeDefaults())
         let partial = "You asked: “Hello”. Earlier messages:"
         let send = await startSending("Hello", to: viewModel, service: service, until: partial)
         #expect(viewModel.isGenerating)
@@ -322,7 +328,7 @@ struct ChatGenerationTests {
 
         let relaunched = ChatViewModel(
             service: service,
-            store: ConversationStore(fileURL: store.fileURL),
+            library: ChatLibrary(store: store),
             defaults: makeDefaults()
         )
         relaunched.restoreSavedConversation()
@@ -344,7 +350,7 @@ struct ChatGenerationTests {
         let viewModel = ChatViewModel(
             service: service,
             transcript: transcript(turns: 1),
-            store: store,
+            library: ChatLibrary(store: store),
             defaults: makeDefaults(["streamResponses": streams])
         )
         let send = await startSending("Hello", to: viewModel, service: service, until: nil)
@@ -418,13 +424,13 @@ struct ChatGenerationTests {
         hold(service, afterChunk: 1, at: gate)
         var finishedAnswers = 0
         service.onAnswer = { finishedAnswers += 1 }
-        let viewModel = ChatViewModel(service: service, store: store, defaults: makeDefaults())
+        let viewModel = ChatViewModel(service: service, library: ChatLibrary(store: store), defaults: makeDefaults())
         let first = Task { await viewModel.sendMessage("Hello") }
         await wait { gate.isWaiting }
 
         switch interruption {
         case .stop: viewModel.stopGenerating()
-        case .clear: viewModel.clearChat()
+        case .clear: viewModel.deleteChat(viewModel.chatID)
         }
         #expect(await first.value)
 
@@ -444,7 +450,7 @@ struct ChatGenerationTests {
         #expect(messages(viewModel) == kept + [
             "user: Next", "assistant: \(reply(to: "Next", earlierMessages: kept.count))"
         ])
-        #expect(messages(store.load()) == messages(viewModel))
+        #expect(messages(saved(in: store)) == messages(viewModel))
     }
 
     @Test("Stopping keeps an answer the session finished before the chat noticed")
@@ -485,17 +491,80 @@ struct ChatGenerationTests {
         let store = makeStore()
         defer { remove(store) }
         let service = ScriptedModelService(.hold)
-        let viewModel = ChatViewModel(service: service, store: store, defaults: makeDefaults())
+        let viewModel = ChatViewModel(service: service, library: ChatLibrary(store: store), defaults: makeDefaults())
         let send = await startSending(
             "Hello", to: viewModel, service: service, until: "You asked: “Hello”. Earlier messages:"
         )
 
-        viewModel.clearChat()
+        viewModel.deleteChat(viewModel.chatID)
 
         #expect(await send.value, "A cleared message is no longer wanted")
         #expect(!viewModel.isGenerating)
         #expect(!viewModel.hasConversationHistory)
-        #expect(store.load().isEmpty)
+        #expect(saved(in: store).isEmpty)
+    }
+
+    @Test("Leaving a chat during an answer keeps the partial answer there and nothing elsewhere")
+    func testSwitchDuringAnswer() async throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let service = ScriptedModelService()
+        service.ignoresCancellation = true
+        let library = ChatLibrary(store: store)
+        let viewModel = ChatViewModel(service: service, library: library, defaults: makeDefaults())
+        #expect(await viewModel.sendMessage("In B"))
+        let chatB = viewModel.chatID
+        let messagesInB = messages(viewModel)
+        viewModel.startNewChat()
+        let chatA = viewModel.chatID
+        let gate = Gate()
+        hold(service, afterChunk: 1, at: gate)
+        var hasFinished = false
+        service.onAnswer = { hasFinished = true }
+        let send = Task { await viewModel.sendMessage("In A") }
+        await wait { gate.isWaiting }
+
+        #expect(viewModel.openChat(chatB))
+
+        #expect(await send.value, "The message must not go back to the composer")
+        gate.open()
+        await wait { hasFinished }
+        #expect(messages(viewModel) == messagesInB)
+        #expect(!viewModel.isGenerating)
+        let savedA = try #require(store.loadChat(chatA))
+        #expect(messages(savedA.messages.map(\.entry)) == ["user: In A", "assistant: You asked: “In A”."])
+        #expect(messages(try #require(store.loadChat(chatB)).messages.map(\.entry)) == messagesInB)
+
+        // The next answer knows the reopened chat's own messages.
+        service.onAnswer = {}
+        #expect(await viewModel.sendMessage("Next"))
+        #expect(messages(viewModel).last == "assistant: \(reply(to: "Next", earlierMessages: 2))")
+    }
+
+    @Test("Deleting all chats during an answer leaves nothing, even when the answer ends later")
+    func testDeleteAllDuringAnswer() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let service = ScriptedModelService()
+        service.ignoresCancellation = true
+        let gate = Gate()
+        hold(service, afterChunk: 1, at: gate)
+        var hasFinished = false
+        service.onAnswer = { hasFinished = true }
+        let library = ChatLibrary(store: store)
+        let viewModel = ChatViewModel(service: service, library: library, defaults: makeDefaults())
+        viewModel.restoreSavedConversation()
+        let send = Task { await viewModel.sendMessage("Hello") }
+        await wait { gate.isWaiting }
+
+        library.deleteAll()
+
+        #expect(await send.value)
+        gate.open()
+        await wait { hasFinished }
+        #expect(!viewModel.hasConversationHistory)
+        #expect(!viewModel.isGenerating)
+        #expect(store.loadAllChats().isEmpty)
     }
 
     @Test("Stopping before a trim has begun does not block the next message")

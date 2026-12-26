@@ -87,6 +87,7 @@ enum LaunchSheet: Identifiable, Equatable {
 @main
 struct PrysmApp: App {
     @State private var modelService = ModelServiceFactory.makeForLaunch()
+    @State private var chatLibrary = ChatLibrary.makeForLaunch()
     @Environment(\.scenePhase) private var scenePhase
     @State private var activeSheet: LaunchSheet?
     @State private var presentedUnavailableReason: SystemLanguageModel.Availability.UnavailableReason?
@@ -98,7 +99,7 @@ struct PrysmApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AdaptiveNavigationView(modelService: modelService)
+            AdaptiveNavigationView(modelService: modelService, chatLibrary: chatLibrary)
 #if os(macOS)
             .frame(minWidth: 900, minHeight: 600)
 #endif

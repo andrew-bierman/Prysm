@@ -22,9 +22,9 @@ struct AdaptiveNavigationView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationCoordinator = NavigationCoordinator.shared
 
-    init(modelService: any ModelService) {
+    init(modelService: any ModelService, chatLibrary: ChatLibrary) {
         self.modelService = modelService
-        _chatViewModel = State(initialValue: ChatViewModel.makeForLaunch(service: modelService))
+        _chatViewModel = State(initialValue: ChatViewModel.makeForLaunch(service: modelService, library: chatLibrary))
         _examplesViewModel = State(initialValue: ContentViewModel(service: modelService))
     }
 
@@ -47,6 +47,9 @@ struct AdaptiveNavigationView: View {
         // Synchronous, so a saved chat never flashes the empty state first.
         .onAppear {
             chatViewModel.restoreSavedConversation()
+        }
+        .task {
+            await chatViewModel.library.loadAll()
         }
     }
 
@@ -161,5 +164,5 @@ private extension View {
 }
 
 #Preview {
-    AdaptiveNavigationView(modelService: LiveModelService())
+    AdaptiveNavigationView(modelService: LiveModelService(), chatLibrary: ChatLibrary())
 }
