@@ -218,7 +218,7 @@ jobs:
             --file "$ARTIFACT" \
             --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
-            --output-format json > "$UPLOAD_LOG" 2>&1; then
+            --output-format json > "$UPLOAD_LOG"; then
             cat "$UPLOAD_LOG"
             echo "::error::altool upload failed for $ARTIFACT"
             exit 1
@@ -226,10 +226,11 @@ jobs:
           cat "$UPLOAD_LOG"
           python3 - "$UPLOAD_LOG" <<'PY'
           import json, sys
-          raw = open(sys.argv[1]).read().strip()
-          if not raw:
-              sys.exit("altool returned empty output")
-          data = json.loads(raw)
+          raw = open(sys.argv[1]).read()
+          start = raw.find("{")
+          if start == -1:
+              sys.exit(f"altool returned no JSON object: {raw!r}")
+          data = json.loads(raw[start:])
           errors = data.get("product-errors") or []
           if errors:
               sys.exit(f"altool reported product-errors: {errors}")
@@ -280,7 +281,7 @@ jobs:
             --file "$ARTIFACT" \
             --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
-            --output-format json > "$UPLOAD_LOG" 2>&1; then
+            --output-format json > "$UPLOAD_LOG"; then
             cat "$UPLOAD_LOG"
             echo "::error::altool upload failed for $ARTIFACT"
             exit 1
@@ -288,10 +289,11 @@ jobs:
           cat "$UPLOAD_LOG"
           python3 - "$UPLOAD_LOG" <<'PY'
           import json, sys
-          raw = open(sys.argv[1]).read().strip()
-          if not raw:
-              sys.exit("altool returned empty output")
-          data = json.loads(raw)
+          raw = open(sys.argv[1]).read()
+          start = raw.find("{")
+          if start == -1:
+              sys.exit(f"altool returned no JSON object: {raw!r}")
+          data = json.loads(raw[start:])
           errors = data.get("product-errors") or []
           if errors:
               sys.exit(f"altool reported product-errors: {errors}")
