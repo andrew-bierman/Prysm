@@ -15,7 +15,10 @@ struct ModelView: View {
         Group {
             switch selectedTab {
             case 1:
-                GenerationOptionsView(showsNavigationTitle: false)
+                GenerationOptionsView(
+                    limits: GenerationLimits(contextSize: modelService.contextSize),
+                    showsNavigationTitle: false
+                )
             default:
                 LanguagesView(availability: { modelService.availability })
             }

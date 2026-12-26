@@ -289,7 +289,7 @@ struct ContentViewModelTests {
     @Test("Unavailable reasons explain the recovery action")
     func testUnavailableReasons() async {
         let reasons: [(SystemLanguageModel.Availability.UnavailableReason, String)] = [
-            (.deviceNotEligible, "not supported"),
+            (.deviceNotEligible, "does not support"),
             (.appleIntelligenceNotEnabled, "Settings"),
             (.modelNotReady, "downloading")
         ]

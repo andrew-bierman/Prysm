@@ -138,7 +138,7 @@ struct SettingsView: View {
         Section {
             Toggle("Use Base System Instructions", isOn: $useBaseInstructions)
 
-            NavigationLink(destination: GenerationOptionsView()) {
+            NavigationLink(destination: GenerationOptionsView(limits: chatViewModel.generationLimits)) {
                 Label("Generation Options", systemImage: "slider.horizontal.3")
             }
         } header: {

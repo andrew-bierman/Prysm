@@ -250,7 +250,7 @@ struct ChatView: View {
             }
 
             if case .unavailable(let reason) = viewModel.availability {
-                Text(ChatViewModel.availabilityErrorMessage(for: reason))
+                Text(ModelUnavailabilityReason(reason).descriptionText)
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .multilineTextAlignment(.center)

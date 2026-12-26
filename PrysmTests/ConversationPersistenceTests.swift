@@ -370,7 +370,7 @@ struct ConversationPersistenceTests {
 
         #expect(!wasHandled)
         #expect(viewModel.showError)
-        #expect(viewModel.errorMessage == ChatViewModel.availabilityErrorMessage(for: .appleIntelligenceNotEnabled))
+        #expect(viewModel.errorMessage == ModelUnavailabilityReason.appleIntelligenceNotEnabled.descriptionText)
         #expect(!viewModel.isLoading)
         #expect(viewModel.displayedEntries.map(\.id) == ["p1", "r1"])
         #expect(savedData(store) == saved)

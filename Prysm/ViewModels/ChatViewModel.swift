@@ -90,8 +90,8 @@ final class ChatViewModel {
         let maxResponseTokens = defaults.object(forKey: "maxTokens") as? Int ?? 2048
 
         return GenerationOptions(
-            temperature: temperature,
-            maximumResponseTokens: maxResponseTokens
+            temperature: generationLimits.temperature(temperature),
+            maximumResponseTokens: generationLimits.responseLength(maxResponseTokens)
         )
     }
 
@@ -108,7 +108,7 @@ final class ChatViewModel {
     /// Context window size for sliding window logic (set in GenerationOptionsView).
     private var contextWindowSize: Int {
         let value = defaults.integer(forKey: "contextWindowSize")
-        return value > 0 ? value : 4096
+        return generationLimits.contextWindow(value > 0 ? value : LiveModelService.fallbackContextSize)
     }
 
     /// Target window size is half the context window, used when trimming history.
@@ -149,6 +149,11 @@ final class ChatViewModel {
                 defaults: defaults
             ))
         }
+    }
+
+    /// What the model accepts, whatever the settings say.
+    var generationLimits: GenerationLimits {
+        GenerationLimits(contextSize: service.contextSize)
     }
 
     /// Whether the model can answer right now.
@@ -211,19 +216,6 @@ final class ChatViewModel {
 
     // MARK: - Public Methods
 
-    static func availabilityErrorMessage(for reason: SystemLanguageModel.Availability.UnavailableReason) -> String {
-        switch reason {
-        case .deviceNotEligible:
-            return "This device does not support Apple Intelligence. Prysm requires an Apple silicon Mac, iPhone 15 Pro or later, or iPad with A17 Pro / M1 or newer."
-        case .appleIntelligenceNotEnabled:
-            return "Apple Intelligence is turned off. Enable Apple Intelligence in System Settings / Settings to chat with Prysm."
-        case .modelNotReady:
-            return "Apple Intelligence models are still downloading. Please wait for the download to finish and try again."
-        @unknown default:
-            return "Apple Intelligence is currently unavailable. Please try again later."
-        }
-    }
-
     /// Sends a message and waits for the response.
     ///
     /// Returns false when the message was not answered and the caller should give
@@ -235,7 +227,7 @@ final class ChatViewModel {
         guard !isLoading, !isApplyingWindow, !isSummarizing else { return false }
 
         if case .unavailable(let reason) = availability {
-            errorMessage = Self.availabilityErrorMessage(for: reason)
+            errorMessage = ModelUnavailabilityReason(reason).descriptionText
             showError = true
             return false
         }

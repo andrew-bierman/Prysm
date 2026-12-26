@@ -49,16 +49,7 @@ final class ContentViewModel {
         case .available:
             break
         case .unavailable(let reason):
-            switch reason {
-            case .deviceNotEligible:
-                errorMessage = "Apple Intelligence is not supported on this device."
-            case .appleIntelligenceNotEnabled:
-                errorMessage = "Enable Apple Intelligence in Settings to generate content."
-            case .modelNotReady:
-                errorMessage = "Apple Intelligence is still downloading. Try again when it is ready."
-            @unknown default:
-                errorMessage = "Apple Intelligence is currently unavailable. Please try again later."
-            }
+            errorMessage = ModelUnavailabilityReason(reason).descriptionText
             return nil
         }
 

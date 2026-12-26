@@ -36,7 +36,7 @@ struct FoundationModelsErrorHandler: Sendable {
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "FoundationModels")
 
     static let genericMessage = "Something went wrong while generating a response. Please try again."
-    static let modelNotReadyMessage = "The on-device model isn't ready yet. Make sure Apple Intelligence is enabled and finished downloading in Settings, then try again."
+    static let modelNotReadyMessage = ModelUnavailabilityReason.missingModelText
 
     static func userMessage(for error: Error) -> String {
         let nsError = error as NSError

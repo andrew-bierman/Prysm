@@ -172,6 +172,24 @@ struct ChatGenerationTests {
         #expect(viewModel.sessionCount == 1)
     }
 
+    @Test("Settings beyond the model's limits are clamped in the request and when trimming")
+    func testStoredSettingsAreClamped() async throws {
+        let service = ScriptedModelService(contextSize: 4096)
+        // About 3,600 tokens: over the threshold for 4,096 but far below the one for 16,384.
+        let viewModel = ChatViewModel(
+            service: service,
+            transcript: transcript(turns: 9, tokens: 400),
+            defaults: makeDefaults(["temperature": 1.6, "contextWindowSize": 16384, "maxTokens": 8192])
+        )
+
+        #expect(await viewModel.sendMessage("Hello"))
+
+        let options = try #require(service.requests.last).options
+        #expect(options.temperature == 1.0)
+        #expect(options.maximumResponseTokens == 2048)
+        #expect(viewModel.sessionCount == 2)
+    }
+
     enum Recovery: CaseIterable {
         case summarized, withoutSummary, summaryFails
     }
