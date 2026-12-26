@@ -9,17 +9,24 @@ import SwiftUI
 import FoundationModels
 
 struct AdaptiveNavigationView: View {
-    @State private var chatViewModel = ChatViewModel.makeForLaunch()
+    let modelService: any ModelService
+    @State private var chatViewModel: ChatViewModel
     @State private var messageText = ""
     @State private var showChatInstructionsSheet = false
     @State private var assistantSelectedTab = 0
     @State private var modelSelectedTab = 0
     @State private var showingInstructionsSheet = false
     @State private var selectedExample: ExampleType?
-    @State private var examplesViewModel = ContentViewModel()
+    @State private var examplesViewModel: ContentViewModel
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var navigationCoordinator = NavigationCoordinator.shared
+
+    init(modelService: any ModelService) {
+        self.modelService = modelService
+        _chatViewModel = State(initialValue: ChatViewModel.makeForLaunch(service: modelService))
+        _examplesViewModel = State(initialValue: ContentViewModel(service: modelService))
+    }
 
     var body: some View {
         Group {
@@ -69,7 +76,7 @@ struct AdaptiveNavigationView: View {
 
             Tab(TabSelection.model.displayName, systemImage: TabSelection.model.systemImage, value: TabSelection.model) {
                 NavigationStack {
-                    ModelView(selectedTab: $modelSelectedTab)
+                    ModelView(modelService: modelService, selectedTab: $modelSelectedTab)
                 }
             }
 
@@ -126,7 +133,7 @@ struct AdaptiveNavigationView: View {
             .environment(chatViewModel)
         case .model:
             NavigationStack {
-                ModelView(selectedTab: $modelSelectedTab)
+                ModelView(modelService: modelService, selectedTab: $modelSelectedTab)
             }
         case .settings:
             NavigationStack {
@@ -154,5 +161,5 @@ private extension View {
 }
 
 #Preview {
-    AdaptiveNavigationView()
+    AdaptiveNavigationView(modelService: LiveModelService())
 }

@@ -14,7 +14,7 @@ struct LanguagesView: View {
     @AppStorage("selectedLanguageModel") private var selectedModel = "default"
     @State private var state: ModelsTabState?
 
-    init(availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }) {
+    init(availability: @escaping () -> SystemLanguageModel.Availability) {
         self.availability = availability
     }
 
@@ -244,6 +244,6 @@ struct ModelRow: View {
 
 #Preview {
     NavigationStack {
-        LanguagesView()
+        LanguagesView(availability: { .available })
     }
 }

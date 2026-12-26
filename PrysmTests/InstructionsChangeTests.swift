@@ -19,7 +19,7 @@ struct InstructionsChangeTests {
             segments: [.text(Transcript.TextSegment(content: "Hello there"))]
         )
         let transcript = Transcript(entries: [.prompt(prompt)])
-        return ChatViewModel(session: LanguageModelSession(transcript: transcript))
+        return ChatViewModel(transcript: transcript)
     }
 
     private func makeDraftDefaults() -> (suiteName: String, defaults: UserDefaults) {

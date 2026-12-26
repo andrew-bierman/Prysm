@@ -22,21 +22,21 @@ final class ChatViewModel {
     var baseInstructions: String = AppConfig.assistantInstructions
 
     var instructions: String {
-        Self.resolveInstructions(baseInstructions: baseInstructions)
+        Self.resolveInstructions(baseInstructions: baseInstructions, defaults: defaults)
     }
 
-    private static func resolveInstructions(baseInstructions: String) -> String {
+    private static func resolveInstructions(baseInstructions: String, defaults: UserDefaults) -> String {
         var fullInstructions = ""
 
         // Only use base instructions if enabled
-        let useBaseInstructions = UserDefaults.standard.object(forKey: "useBaseInstructions") as? Bool ?? true
+        let useBaseInstructions = defaults.object(forKey: "useBaseInstructions") as? Bool ?? true
         if useBaseInstructions {
             fullInstructions = baseInstructions
         }
 
         // Add custom instructions if enabled
-        if UserDefaults.standard.bool(forKey: "useCustomInstructions") {
-            if let customInstructions = UserDefaults.standard.string(forKey: "customInstructions"), !customInstructions.isEmpty {
+        if defaults.bool(forKey: "useCustomInstructions") {
+            if let customInstructions = defaults.string(forKey: "customInstructions"), !customInstructions.isEmpty {
                 if !fullInstructions.isEmpty {
                     fullInstructions += "\n\n"
                 }
@@ -51,7 +51,7 @@ final class ChatViewModel {
 
     // MARK: - Public Properties
 
-    private(set) var session: LanguageModelSession
+    private(set) var session: any ModelSession
 
     // MARK: - Feedback State
 
@@ -86,8 +86,6 @@ final class ChatViewModel {
 
     /// Reads the current generation options from UserDefaults, matching keys set by GenerationOptionsView.
     private var generationOptions: GenerationOptions {
-        let defaults = UserDefaults.standard
-
         let temperature = defaults.object(forKey: "temperature") as? Double ?? 0.7
         let maxResponseTokens = defaults.object(forKey: "maxTokens") as? Int ?? 2048
 
@@ -99,19 +97,16 @@ final class ChatViewModel {
 
     /// Whether to stream responses (set in GenerationOptionsView).
     private var streamResponses: Bool {
-        let defaults = UserDefaults.standard
         return defaults.object(forKey: "streamResponses") as? Bool ?? true
     }
 
     /// Whether to auto-summarize when context window is exceeded (set in GenerationOptionsView).
     private var autoSummarize: Bool {
-        let defaults = UserDefaults.standard
         return defaults.object(forKey: "autoSummarize") as? Bool ?? true
     }
 
     /// Context window size for sliding window logic (set in GenerationOptionsView).
     private var contextWindowSize: Int {
-        let defaults = UserDefaults.standard
         let value = defaults.integer(forKey: "contextWindowSize")
         return value > 0 ? value : 4096
     }
@@ -130,31 +125,35 @@ final class ChatViewModel {
 
     /// Where the chat is saved between launches. Nil keeps it in memory only.
     @ObservationIgnored private let store: ConversationStore?
-    @ObservationIgnored private let availability: () -> SystemLanguageModel.Availability
+    @ObservationIgnored private let service: any ModelService
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var hasAttemptedRestore = false
 
     // MARK: - Initialization
 
+    /// Starts from `transcript` when there is one, and otherwise with an empty chat.
     init(
+        service: any ModelService = LiveModelService(),
+        transcript: Transcript? = nil,
         store: ConversationStore? = nil,
-        availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }
+        defaults: UserDefaults = .standard
     ) {
+        self.service = service
         self.store = store
-        self.availability = availability
-        let initialInstructions = Self.resolveInstructions(baseInstructions: AppConfig.assistantInstructions)
-        self.session = LanguageModelSession(
-            instructions: Instructions(initialInstructions)
-        )
+        self.defaults = defaults
+        self.session = if let transcript {
+            service.makeSession(transcript: transcript)
+        } else {
+            service.makeSession(instructions: Self.resolveInstructions(
+                baseInstructions: AppConfig.assistantInstructions,
+                defaults: defaults
+            ))
+        }
     }
 
-    init(
-        session: LanguageModelSession,
-        store: ConversationStore? = nil,
-        availability: @escaping () -> SystemLanguageModel.Availability = { SystemLanguageModel.default.availability }
-    ) {
-        self.store = store
-        self.availability = availability
-        self.session = session
+    /// Whether the model can answer right now.
+    var availability: SystemLanguageModel.Availability {
+        service.availability
     }
 
     // MARK: - Persistence
@@ -190,7 +189,7 @@ final class ChatViewModel {
             )))
         }
         sessionEntries += ConversationDisplay.recentTurns(in: savedEntries, tokenBudget: historyTokenBudget)
-        session = LanguageModelSession(transcript: Transcript(entries: sessionEntries))
+        session = service.makeSession(transcript: Transcript(entries: sessionEntries))
     }
 
     /// Saves the chat up to its last response. An unanswered prompt alone is not
@@ -235,7 +234,7 @@ final class ChatViewModel {
     func sendMessage(_ content: String) async -> Bool {
         guard !isLoading, !isApplyingWindow, !isSummarizing else { return false }
 
-        if case .unavailable(let reason) = availability() {
+        if case .unavailable(let reason) = availability {
             errorMessage = Self.availabilityErrorMessage(for: reason)
             showError = true
             return false
@@ -273,7 +272,7 @@ final class ChatViewModel {
             return true
         } catch is CancellationError {
             return true
-        } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+        } catch ModelError.contextWindowExceeded {
             guard activeSessionGeneration == generation else { return true }
             // Fallback: Handle context window exceeded by summarizing and creating new session
             return await handleContextWindowExceeded(userMessage: content, generation: generation)
@@ -292,8 +291,7 @@ final class ChatViewModel {
         // Store the feedback state
         feedbackState[entryID] = sentiment
 
-        // Use the new session method to log feedback attachment
-        _ = session.logFeedbackAttachment(sentiment: sentiment)
+        session.rate(sentiment)
     }
 
     @MainActor
@@ -312,9 +310,7 @@ final class ChatViewModel {
         feedbackState.removeAll()
         conversationDisplay.clear()
         deleteSavedConversation()
-        session = LanguageModelSession(
-            instructions: Instructions(instructions)
-        )
+        session = service.makeSession(instructions: instructions)
     }
 
     @MainActor
@@ -327,9 +323,7 @@ final class ChatViewModel {
         baseInstructions = newInstructions
         conversationDisplay.clear()
         deleteSavedConversation()
-        session = LanguageModelSession(
-            instructions: Instructions(instructions)
-        )
+        session = service.makeSession(instructions: instructions)
     }
 
     var hasConversationHistory: Bool {
@@ -361,9 +355,7 @@ final class ChatViewModel {
         streamingResponseText = nil
         conversationDisplay.clear()
         // Refresh the session with potentially updated custom instructions
-        session = LanguageModelSession(
-            instructions: Instructions(instructions)
-        )
+        session = service.makeSession(instructions: instructions)
     }
 
     /// Drops trailing prompts that never got a response, so a message handed
@@ -376,7 +368,7 @@ final class ChatViewModel {
             entries.removeLast()
         }
         guard entries.count != originalCount else { return }
-        session = LanguageModelSession(transcript: Transcript(entries: entries))
+        session = service.makeSession(transcript: Transcript(entries: entries))
     }
 
     func formattedTranscriptForExport() -> String {
@@ -418,7 +410,7 @@ final class ChatViewModel {
         // Create new session with kept history embedded in instructions
         // so the model retains context from the recent conversation
         if conversationHistory.isEmpty {
-            session = LanguageModelSession(instructions: Instructions(instructions))
+            session = service.makeSession(instructions: instructions)
         } else {
             let contextInstructions = """
             \(instructions)
@@ -430,7 +422,7 @@ final class ChatViewModel {
 
             Continue the conversation naturally, maintaining context from the history above.
             """
-            session = LanguageModelSession(instructions: Instructions(contextInstructions))
+            session = service.makeSession(instructions: contextInstructions)
         }
 
         sessionCount += 1
@@ -479,7 +471,7 @@ final class ChatViewModel {
             } else {
                 // Nothing to summarize with: start a fresh session and retry
                 archiveCurrentSessionForDisplay()
-                session = LanguageModelSession(instructions: Instructions(instructions))
+                session = service.makeSession(instructions: instructions)
                 sessionCount += 1
             }
 
@@ -523,12 +515,6 @@ final class ChatViewModel {
 
     @MainActor
     private func generateConversationSummary(of entries: [Transcript.Entry]) async throws -> ConversationSummary {
-        let summarySession = LanguageModelSession(
-            instructions: Instructions(
-                "You are an expert at summarizing conversations. Create comprehensive summaries that preserve all important context and details."
-            )
-        )
-
         let conversationText = createConversationText(from: entries)
         let summaryPrompt = """
       Please summarize the following entire conversation comprehensively. Include all key points, topics discussed, user preferences, and important context that would help continue the conversation naturally:
@@ -536,12 +522,11 @@ final class ChatViewModel {
       \(conversationText)
       """
 
-        let summaryResponse = try await summarySession.respond(
-            to: Prompt(summaryPrompt),
-            generating: ConversationSummary.self
+        return try await service.generate(
+            ConversationSummary.self,
+            from: summaryPrompt,
+            instructions: "You are an expert at summarizing conversations. Create comprehensive summaries that preserve all important context and details."
         )
-
-        return summaryResponse.content
     }
 
     private func createNewSessionWithContext(summary: ConversationSummary) {
@@ -563,7 +548,7 @@ final class ChatViewModel {
       """
 
         archiveCurrentSessionForDisplay()
-        session = LanguageModelSession(instructions: Instructions(contextInstructions))
+        session = service.makeSession(instructions: contextInstructions)
         sessionCount += 1
     }
 
@@ -573,15 +558,13 @@ final class ChatViewModel {
         let options = generationOptions
 
         if streamResponses {
-            let responseStream = session.streamResponse(to: Prompt(userMessage), options: options)
-
-            for try await partial in responseStream {
-                // Abort if the chat was cleared or refreshed mid-stream
+            try await session.streamResponse(to: userMessage, options: options) { partial in
+                // Ignore text that arrives after the chat was cleared or refreshed
                 guard activeSessionGeneration == generation else { return }
-                streamingResponseText = partial.content
+                streamingResponseText = partial
             }
         } else {
-            _ = try await session.respond(to: Prompt(userMessage), options: options)
+            _ = try await session.respond(to: userMessage, options: options)
         }
     }
 

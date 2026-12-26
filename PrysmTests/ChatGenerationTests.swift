@@ -1,0 +1,277 @@
+//
+//  ChatGenerationTests.swift
+//  PrysmTests
+//
+//  Testing how a message becomes an answer, with only the model scripted
+//
+
+import Testing
+import Foundation
+import FoundationModels
+@testable import Prysm
+
+// ScriptedModelService only exists in Debug builds.
+#if DEBUG
+@MainActor
+struct ChatGenerationTests {
+
+    // MARK: - Helpers
+
+    /// Settings of its own, so tests running in parallel cannot change them.
+    private func makeDefaults(_ values: [String: Any] = [:]) -> UserDefaults {
+        let defaults = UserDefaults(suiteName: "PrysmTests.ChatGeneration.\(UUID().uuidString)")!
+        for (key, value) in values {
+            defaults.set(value, forKey: key)
+        }
+        return defaults
+    }
+
+    private func makeStore() -> ConversationStore {
+        ConversationStore(fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("PrysmTests.ChatGeneration.\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("conversation.json", isDirectory: false))
+    }
+
+    private func remove(_ store: ConversationStore) {
+        try? FileManager.default.removeItem(at: store.fileURL.deletingLastPathComponent())
+    }
+
+    /// `count` answered turns of about `tokens` tokens each.
+    private func transcript(turns count: Int, tokens: Int = 20) -> Transcript {
+        Transcript(entries: (0..<count).flatMap { index -> [Transcript.Entry] in
+            [
+                .prompt(Transcript.Prompt(
+                    id: "p\(index)",
+                    segments: [.text(Transcript.TextSegment(content: "Question \(index)"))]
+                )),
+                .response(Transcript.Response(
+                    id: "r\(index)",
+                    assetIDs: [],
+                    segments: [.text(Transcript.TextSegment(content: String(repeating: "a", count: tokens * 4)))]
+                ))
+            ]
+        })
+    }
+
+    private func messages(_ entries: [Transcript.Entry]) -> [String] {
+        entries.compactMap { StoredMessage(entry: $0) }.map { "\($0.role.rawValue): \($0.text)" }
+    }
+
+    private func messages(_ viewModel: ChatViewModel) -> [String] {
+        messages(viewModel.displayedEntries)
+    }
+
+    private func reply(to prompt: String, earlierMessages: Int) -> String {
+        "You asked: “\(prompt)”. Earlier messages: \(earlierMessages)."
+    }
+
+    /// Lets the main actor run other work until `condition` holds.
+    private func wait(
+        for condition: () -> Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("Timed out", sourceLocation: sourceLocation)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+    }
+
+    // MARK: - Answers
+
+    @Test("Each send adds one prompt and one response, and saves them", arguments: [true, false])
+    func testSendAddsOneExchange(streams: Bool) async {
+        let store = makeStore()
+        defer { remove(store) }
+        let viewModel = ChatViewModel(
+            service: ScriptedModelService(),
+            store: store,
+            defaults: makeDefaults(["streamResponses": streams])
+        )
+
+        #expect(await viewModel.sendMessage("Hello"))
+        #expect(messages(viewModel) == ["user: Hello", "assistant: \(reply(to: "Hello", earlierMessages: 0))"])
+
+        #expect(await viewModel.sendMessage("Again"))
+        #expect(messages(viewModel) == [
+            "user: Hello", "assistant: \(reply(to: "Hello", earlierMessages: 0))",
+            "user: Again", "assistant: \(reply(to: "Again", earlierMessages: 2))"
+        ])
+
+        #expect(messages(store.load()) == messages(viewModel))
+        #expect(!viewModel.isLoading)
+        #expect(viewModel.streamingResponseText == nil)
+        #expect(!viewModel.showError)
+    }
+
+    @Test("Nothing is saved until the answer is finished")
+    func testSavesOnlyFinishedAnswers() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let viewModel = ChatViewModel(
+            service: ScriptedModelService(chunkDelay: .milliseconds(30)),
+            store: store,
+            defaults: makeDefaults()
+        )
+
+        let send = Task { await viewModel.sendMessage("Hello") }
+        await wait { viewModel.streamingResponseText == "You asked:" }
+        #expect(viewModel.isLoading)
+        #expect(store.load().isEmpty)
+
+        #expect(await send.value)
+        #expect(store.load().count == 2)
+    }
+
+    // MARK: - Context window
+
+    @Test("A chat near its limit gets a new session and keeps every message on screen")
+    func testTrimmingKeepsMessages() async throws {
+        let service = ScriptedModelService()
+        // About 800 of 1024 tokens, which is over the three-quarter threshold.
+        let history = transcript(turns: 8, tokens: 100)
+        let viewModel = ChatViewModel(
+            service: service,
+            transcript: history,
+            defaults: makeDefaults(["contextWindowSize": 1024])
+        )
+        let session = viewModel.session
+
+        #expect(await viewModel.sendMessage("Hello"))
+
+        #expect(viewModel.session !== session)
+        #expect(viewModel.sessionCount == 2)
+        #expect(viewModel.displayedEntries.prefix(16).map(\.id) == history.map(\.id))
+        #expect(viewModel.displayedEntries.count == 18)
+
+        let sent = try #require(service.requests.last).transcript
+        #expect(sent.estimatedTokenCount < 768, "The prompt should go to a session with room for it")
+        guard case .instructions(let instructions) = sent.first, case .text(let text) = instructions.segments.first else {
+            Issue.record("Recent history should be in the new session's instructions")
+            return
+        }
+        #expect(text.content.contains("Question 7"))
+        #expect(!text.content.contains("Question 0"))
+    }
+
+    @Test("A short chat keeps its session")
+    func testShortChatIsNotTrimmed() async {
+        let viewModel = ChatViewModel(
+            service: ScriptedModelService(),
+            transcript: transcript(turns: 2),
+            defaults: makeDefaults()
+        )
+        let session = viewModel.session
+
+        #expect(await viewModel.sendMessage("Hello"))
+
+        #expect(viewModel.session === session)
+        #expect(viewModel.sessionCount == 1)
+    }
+
+    enum Recovery: CaseIterable {
+        case summarized, withoutSummary, summaryFails
+    }
+
+    @Test("An overflow is recovered and every message stays", arguments: Recovery.allCases, [true, false])
+    func testOverflowRecovers(recovery: Recovery, keepsFailedPrompts: Bool) async throws {
+        let service = ScriptedModelService(.overflowOnce)
+        service.keepsFailedPrompts = keepsFailedPrompts
+        service.failsSummaries = recovery == .summaryFails
+        let viewModel = ChatViewModel(
+            service: service,
+            transcript: transcript(turns: 2),
+            defaults: makeDefaults(["autoSummarize": recovery != .withoutSummary])
+        )
+
+        #expect(await viewModel.sendMessage("Hello"))
+
+        #expect(service.requests.map(\.prompt) == ["Hello", "Hello"])
+        #expect(service.summaryCount == (recovery == .withoutSummary ? 0 : 1))
+        #expect(messages(viewModel).suffix(2) == [
+            "user: Hello", "assistant: \(reply(to: "Hello", earlierMessages: 0))"
+        ])
+        #expect(viewModel.displayedEntries.prefix(4).map(\.id) == ["p0", "r0", "p1", "r1"])
+        #expect(viewModel.displayedEntries.count == 6)
+        #expect(!viewModel.showError)
+        #expect(!viewModel.isSummarizing)
+
+        let retried = messages(Array(try #require(service.requests.last).transcript)).isEmpty
+        #expect(retried, "The retry should start from a session without old messages")
+    }
+
+    // MARK: - Errors
+
+    @Test("An error gives the message back the same way whatever the session kept", arguments: [true, false])
+    func testErrorGivesMessageBack(keepsFailedPrompts: Bool) async {
+        let store = makeStore()
+        defer { remove(store) }
+        let service = ScriptedModelService(.failOnce)
+        service.keepsFailedPrompts = keepsFailedPrompts
+        let viewModel = ChatViewModel(
+            service: service,
+            transcript: transcript(turns: 1),
+            store: store,
+            defaults: makeDefaults()
+        )
+
+        #expect(!(await viewModel.sendMessage("Hello")))
+
+        #expect(viewModel.showError)
+        #expect(viewModel.errorMessage == FoundationModelsErrorHandler.message(for: .rateLimited))
+        #expect(!viewModel.isLoading)
+        #expect(viewModel.displayedEntries.map(\.id) == ["p0", "r0"])
+        #expect(store.load().map(\.id) == ["p0", "r0"])
+
+        viewModel.dismissError()
+        #expect(await viewModel.sendMessage("Hello"))
+        #expect(messages(viewModel).suffix(2) == [
+            "user: Hello", "assistant: \(reply(to: "Hello", earlierMessages: 2))"
+        ])
+        #expect(viewModel.displayedEntries.count == 4)
+    }
+
+    // MARK: - Examples
+
+    @Test("An example publishes the service's structured answer")
+    func testExampleUsesService() async {
+        let viewModel = ContentViewModel(service: ScriptedModelService())
+
+        await viewModel.generateRecipe(prompt: "Pasta")
+
+        #expect(viewModel.generatedRecipe?.name == "Scripted Pasta")
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    @Test("The quick example gets a plain answer")
+    func testQuickResponseUsesService() async {
+        let viewModel = ContentViewModel(service: ScriptedModelService())
+
+        let answer = await viewModel.generateQuickResponse(prompt: "Hi")
+
+        #expect(answer == reply(to: "Hi", earlierMessages: 0))
+    }
+
+    // MARK: - Launch
+
+    @Test("Only the launch argument chooses the scripted model")
+    func testScriptParsing() {
+        let argument = ScriptedModelService.launchArgument
+        // UI tests pass this exact string from another process.
+        #expect(argument == "-uiTestModel")
+
+        #expect(ScriptedModelService.script(in: ["Prysm", argument, "hold"]) == .hold)
+        #expect(ScriptedModelService.script(in: ["Prysm", argument, "fail-once"]) == .failOnce)
+        #expect(ScriptedModelService.script(in: ["Prysm", argument, "overflow-once"]) == .overflowOnce)
+        #expect(ScriptedModelService.script(in: ["Prysm", argument, "holdd"]) == .reply)
+        #expect(ScriptedModelService.script(in: ["Prysm", argument]) == .reply)
+        #expect(ScriptedModelService.script(in: ["Prysm"]) == nil)
+
+        #expect(ModelServiceFactory.makeForLaunch(arguments: ["Prysm", argument, "reply"]) is ScriptedModelService)
+        #expect(ModelServiceFactory.makeForLaunch(arguments: ["Prysm"]) is LiveModelService)
+    }
+}
+#endif

@@ -42,7 +42,7 @@ struct ConversationSeedTests {
 
     @Test("Launching with the seed argument starts with the seeded conversation")
     func testLaunchWithSeedArgumentHasConversation() {
-        let viewModel = ChatViewModel.makeForLaunch(arguments: ["Prysm", ConversationSeed.launchArgument, "YES"])
+        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: ["Prysm", ConversationSeed.launchArgument, "YES"])
 
         #expect(viewModel.hasConversationHistory)
         #expect(viewModel.displayedEntries.count == ConversationSeed.exchanges.count * 2)
@@ -56,7 +56,7 @@ struct ConversationSeedTests {
 
     @Test("Launching without the seed argument starts empty")
     func testLaunchWithoutSeedArgumentIsEmpty() {
-        let viewModel = ChatViewModel.makeForLaunch(arguments: ["Prysm"])
+        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: ["Prysm"])
 
         #expect(!viewModel.hasConversationHistory)
         #expect(viewModel.formattedTranscriptForExport().isEmpty)
@@ -64,7 +64,7 @@ struct ConversationSeedTests {
 
     @Test("Clearing a seeded conversation empties it")
     func testClearChatEmptiesSeededConversation() {
-        let viewModel = ChatViewModel.makeForLaunch(arguments: [ConversationSeed.launchArgument])
+        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: [ConversationSeed.launchArgument])
 
         viewModel.clearChat()
 
@@ -79,7 +79,7 @@ struct ConversationSeedTests {
 
     /// Launches and restores as the root view does.
     private func launch(_ arguments: [String]) -> ChatViewModel {
-        let viewModel = ChatViewModel.makeForLaunch(arguments: arguments)
+        let viewModel = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: arguments)
         viewModel.restoreSavedConversation()
         return viewModel
     }
@@ -118,7 +118,7 @@ struct ConversationSeedTests {
         #expect(!launch(diskArguments).hasConversationHistory)
 
         // Building the view model does no file access; restoring does.
-        let seeded = ChatViewModel.makeForLaunch(arguments: seedArguments + diskArguments.dropFirst())
+        let seeded = ChatViewModel.makeForLaunch(service: LiveModelService(), arguments: seedArguments + diskArguments.dropFirst())
         #expect(store.load().isEmpty)
         seeded.restoreSavedConversation()
         #expect(store.load().map(\.id) == seedIDs)

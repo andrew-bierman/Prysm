@@ -43,7 +43,7 @@ struct ConversationPersistenceTests {
         store: ConversationStore?
     ) -> ChatViewModel {
         ChatViewModel(
-            session: LanguageModelSession(transcript: Transcript(entries: entries)),
+            transcript: Transcript(entries: entries),
             store: store
         )
     }
@@ -359,8 +359,8 @@ struct ConversationPersistenceTests {
         let store = makeStore(in: directory)
         store.save([prompt("p1"), response("r1")])
         let viewModel = ChatViewModel(
-            store: store,
-            availability: { .unavailable(.appleIntelligenceNotEnabled) }
+            service: ScriptedModelService(availability: .unavailable(.appleIntelligenceNotEnabled)),
+            store: store
         )
         viewModel.restoreSavedConversation()
         let saved = savedData(store)

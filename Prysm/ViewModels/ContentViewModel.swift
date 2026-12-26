@@ -27,12 +27,10 @@ final class ContentViewModel {
 
     private var resultRevision = UUID()
 
-    private let modelAvailability: @MainActor () -> SystemLanguageModel.Availability
+    private let service: any ModelService
 
-    init(modelAvailability: @escaping @MainActor () -> SystemLanguageModel.Availability = {
-        SystemLanguageModel.default.availability
-    }) {
-        self.modelAvailability = modelAvailability
+    init(service: any ModelService = LiveModelService()) {
+        self.service = service
     }
 
     /// Serializes requests and checks availability each time, including after Settings changes.
@@ -47,7 +45,7 @@ final class ContentViewModel {
         clearResults()
         let revision = resultRevision
 
-        switch modelAvailability() {
+        switch service.availability {
         case .available:
             break
         case .unavailable(let reason):
@@ -89,8 +87,7 @@ final class ContentViewModel {
             self.generatedRecipe = content
             self.lastGeneratedContent = content
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt), generating: Recipe.self).content
+            try await self.service.generate(Recipe.self, from: prompt, instructions: nil)
         })
     }
 
@@ -99,8 +96,7 @@ final class ContentViewModel {
             self.generatedBook = content
             self.lastGeneratedContent = content
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt), generating: BookRecommendation.self).content
+            try await self.service.generate(BookRecommendation.self, from: prompt, instructions: nil)
         })
     }
 
@@ -109,8 +105,7 @@ final class ContentViewModel {
             self.generatedItinerary = content
             self.lastGeneratedContent = content
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt), generating: TravelItinerary.self).content
+            try await self.service.generate(TravelItinerary.self, from: prompt, instructions: nil)
         })
     }
 
@@ -119,8 +114,7 @@ final class ContentViewModel {
             self.generatedStory = content
             self.lastGeneratedContent = content
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt), generating: StoryOutline.self).content
+            try await self.service.generate(StoryOutline.self, from: prompt, instructions: nil)
         })
     }
 
@@ -129,8 +123,7 @@ final class ContentViewModel {
             self.generatedBusiness = content
             self.lastGeneratedContent = content
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt), generating: BusinessIdea.self).content
+            try await self.service.generate(BusinessIdea.self, from: prompt, instructions: nil)
         })
     }
 
@@ -139,8 +132,7 @@ final class ContentViewModel {
             self.generatedEmail = content
             self.lastGeneratedContent = content
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt), generating: EmailDraft.self).content
+            try await self.service.generate(EmailDraft.self, from: prompt, instructions: nil)
         })
     }
 
@@ -149,8 +141,7 @@ final class ContentViewModel {
             self.generatedReview = content
             self.lastGeneratedContent = content
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt), generating: ProductReview.self).content
+            try await self.service.generate(ProductReview.self, from: prompt, instructions: nil)
         })
     }
 
@@ -158,8 +149,7 @@ final class ContentViewModel {
         return await generate(prompt: prompt, publish: { text in
             self.lastGeneratedContent = text
         }, operation: {
-            let session = LanguageModelSession()
-            return try await session.respond(to: Prompt(prompt)).content
+            try await self.service.makeSession(instructions: "").respond(to: prompt, options: GenerationOptions())
         })
     }
 
