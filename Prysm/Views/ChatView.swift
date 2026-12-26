@@ -77,10 +77,7 @@ struct ChatView: View {
                     Button(action: { showTokenCount.toggle() }) {
                         Label(showTokenCount ? "Hide Token Count" : "Show Token Count", systemImage: "number")
                     }
-                    ShareLink(item: viewModel.formattedTranscriptForExport()) {
-                        Label("Share Conversation", systemImage: "square.and.arrow.up")
-                    }
-                    .disabled(!canActOnConversation)
+                    ShareChatLink(title: "Share Conversation", chat: canActOnConversation ? viewModel.savedChat : nil)
                     Divider()
                     Button(role: .destructive) {
                         showDeleteChatAlert = true
@@ -328,6 +325,27 @@ struct ChatView: View {
             .frame(maxWidth: 480)
         }
         .padding(.horizontal)
+    }
+}
+
+/// Shares a saved chat. Disabled without one.
+struct ShareChatLink: View {
+    let title: LocalizedStringKey
+    let chat: StoredChat?
+
+    var body: some View {
+        if let chat {
+            ShareLink(item: ConversationExport(chat: chat), preview: SharePreview(chat.title)) {
+                label
+            }
+        } else {
+            Button(action: {}) { label }
+                .disabled(true)
+        }
+    }
+
+    private var label: some View {
+        Label(title, systemImage: "square.and.arrow.up")
     }
 }
 

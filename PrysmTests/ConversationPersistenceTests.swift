@@ -97,8 +97,8 @@ struct ConversationPersistenceTests {
         #expect(relaunched.chatID == original.chatID)
         #expect(relaunched.chatTitle == "First question")
         #expect(relaunched.displayedEntries.map(\.id) == ["p1", "r1", "p2", "r2"])
-        #expect(relaunched.formattedTranscriptForExport() == original.formattedTranscriptForExport())
-        #expect(relaunched.formattedTranscriptForExport().contains("Assistant: First\nanswer"))
+        #expect(relaunched.savedChat == original.savedChat)
+        #expect(relaunched.savedChat?.messages[1].text == "First\nanswer")
     }
 
     @Test("The chat an earlier version saved opens on the first launch after updating")

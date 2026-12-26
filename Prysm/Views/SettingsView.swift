@@ -202,15 +202,7 @@ struct SettingsView: View {
                 clearCache()
             }
 
-            let exportText = chatViewModel.formattedTranscriptForExport()
-            if exportText.isEmpty {
-                Label("Export Conversation", systemImage: "square.and.arrow.up")
-                    .foregroundStyle(.secondary)
-            } else {
-                ShareLink(item: exportText) {
-                    Label("Export Conversation", systemImage: "square.and.arrow.up")
-                }
-            }
+            ShareChatLink(title: "Export Conversation", chat: chatViewModel.savedChat)
 
             Button("Reset All Settings", role: .destructive) {
                 showingResetAlert = true

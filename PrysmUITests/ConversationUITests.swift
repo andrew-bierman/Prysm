@@ -218,6 +218,28 @@ final class ConversationUITests: XCTestCase {
         XCTAssertTrue(deleteChat.isEnabled, "Delete Chat should be enabled when the conversation has messages")
     }
 
+    // MARK: - Sharing
+
+    @MainActor
+    func testShareSheetShowsChatTitle() throws {
+        let app = launchSeededApp()
+        assertSeededConversationVisible(in: app, "Seeded message should be shown")
+
+        openMoreMenu(in: app)
+        let share = app.buttons["Share Conversation"]
+        XCTAssertTrue(share.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Share Conversation")
+        share.tap()
+
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 30), "The share sheet should open")
+        XCTAssertTrue(
+            sheet.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS 'What is Prysm?'")).firstMatch
+                .waitForExistence(timeout: Self.slowRunnerTimeout),
+            "The share sheet should show the chat's title"
+        )
+    }
+
     // MARK: - Delete Chat
 
     @MainActor

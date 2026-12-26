@@ -484,10 +484,6 @@ final class ChatViewModel {
         session = service.makeSession(transcript: Transcript(entries: entries))
     }
 
-    func formattedTranscriptForExport() -> String {
-        createConversationText(from: displayedEntries)
-    }
-
     // MARK: - Sliding Window Implementation
 
     private func shouldApplyWindow() -> Bool {

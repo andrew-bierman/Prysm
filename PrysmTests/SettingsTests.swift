@@ -329,10 +329,10 @@ extension SettingsTests {
         #expect(!CacheStorageCalculator.formattedByteCount(-10).isEmpty)
     }
 
-    @Test("Empty ChatViewModel transcript exports empty string")
+    @Test("An empty chat has nothing to share")
     func testEmptyTranscriptExport() {
         let viewModel = ChatViewModel()
-        #expect(viewModel.formattedTranscriptForExport().isEmpty)
+        #expect(viewModel.savedChat == nil)
     }
 
     @Test("App bundle declares export compliance and Data Not Collected privacy manifest")
