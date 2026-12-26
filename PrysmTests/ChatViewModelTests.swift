@@ -106,7 +106,7 @@ struct ChatViewModelTests {
         // Modify state
         viewModel.sessionCount = 5
 
-        viewModel.clearChat()
+        viewModel.deleteChat(viewModel.chatID)
 
         #expect(viewModel.sessionCount == 1)
         #expect(viewModel.feedbackState.isEmpty)
@@ -199,28 +199,29 @@ struct ChatViewModelTests {
         #expect(viewModel.feedbackState.count == 0)
     }
 
-    @Test("Refresh session creates a new session")
-    func testRefreshSession() async {
+    @Test("Starting a new chat creates a new session")
+    func testStartNewChat() async {
         let viewModel = ChatViewModel()
 
         // Should not crash or error
-        viewModel.refreshSession()
+        viewModel.startNewChat()
 
         // Session should still be valid after refresh
         #expect(!viewModel.isLoading)
         #expect(!viewModel.isSummarizing)
     }
 
-    @Test("Clear chat after setting error also clears feedback")
+    @Test("Deleting the chat also clears its error and feedback")
     func testClearChatResetsAllState() async {
         let viewModel = ChatViewModel()
 
         viewModel.errorMessage = "Error"
         viewModel.showError = true
 
-        viewModel.clearChat()
+        viewModel.deleteChat(viewModel.chatID)
 
-        // clearChat resets session and feedback, but not error state
+        #expect(viewModel.errorMessage == nil)
+        #expect(!viewModel.showError)
         #expect(viewModel.feedbackState.isEmpty)
         #expect(viewModel.sessionCount == 1)
     }
@@ -234,7 +235,7 @@ struct ChatViewModelTests {
         viewModel.isApplyingWindow = true
         viewModel.sessionCount = 4
 
-        viewModel.clearChat()
+        viewModel.deleteChat(viewModel.chatID)
 
         #expect(!viewModel.isLoading)
         #expect(!viewModel.isSummarizing)
@@ -295,7 +296,7 @@ struct ChatViewModelTests {
         viewModel.isSummarizing = true
         viewModel.isApplyingWindow = true
 
-        viewModel.refreshSession()
+        viewModel.startNewChat()
 
         #expect(!viewModel.isLoading)
         #expect(!viewModel.isSummarizing)
@@ -307,7 +308,7 @@ struct ChatViewModelTests {
         let viewModel = ChatViewModel()
 
         viewModel.streamingResponseText = "Partial response"
-        viewModel.clearChat()
+        viewModel.deleteChat(viewModel.chatID)
         #expect(viewModel.streamingResponseText == nil)
 
         viewModel.streamingResponseText = "Partial response"
@@ -315,7 +316,7 @@ struct ChatViewModelTests {
         #expect(viewModel.streamingResponseText == nil)
 
         viewModel.streamingResponseText = "Partial response"
-        viewModel.refreshSession()
+        viewModel.startNewChat()
         #expect(viewModel.streamingResponseText == nil)
     }
 
@@ -349,7 +350,7 @@ struct ChatViewModelTests {
         let viewModel = ChatViewModel()
         viewModel.archiveConversationForDisplay(from: [displayPrompt("p1"), displayResponse("r1")])
 
-        viewModel.clearChat()
+        viewModel.deleteChat(viewModel.chatID)
 
         #expect(viewModel.displayedEntries.isEmpty)
         #expect(!viewModel.hasConversationHistory)
@@ -361,7 +362,7 @@ struct ChatViewModelTests {
         viewModel.archiveConversationForDisplay(from: [displayPrompt("p1"), displayResponse("r1")])
         #expect(!viewModel.displayedEntries.isEmpty)
 
-        viewModel.refreshSession()
+        viewModel.startNewChat()
 
         #expect(viewModel.displayedEntries.isEmpty)
         #expect(!viewModel.hasConversationHistory)

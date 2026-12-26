@@ -13,10 +13,12 @@ Prysm/
 │   │   ├── AppConfig.swift         # App configuration and branding
 │   │   └── Spacing.swift           # Design system constants
 │   ├── Models/
+│   │   ├── ChatDaySection.swift    # Chats grouped by day for the list
+│   │   ├── ChatLibrary.swift       # Saved chats shared by all windows
 │   │   ├── ChatMessage.swift       # Chat message model
 │   │   ├── ConversationDisplay.swift # Displayed entries and recent-turn selection
 │   │   ├── ConversationSeed.swift  # Debug-only seeded conversation for UI tests
-│   │   ├── ConversationStore.swift # Saves the current conversation on device
+│   │   ├── ConversationStore.swift # Reads and writes saved chat files
 │   │   ├── ConversationSummary.swift # @Generable conversation summary
 │   │   ├── DataModels.swift        # @Generable structured output models
 │   │   ├── ExampleType.swift       # Example categories enum
@@ -33,7 +35,9 @@ Prysm/
 │   ├── Views/
 │   │   ├── AdaptiveNavigationView.swift # Platform-adaptive navigation
 │   │   ├── AssistantView.swift     # Assistant configuration hub
+│   │   ├── ChatCommands.swift      # Menu commands for the front window
 │   │   ├── ChatView.swift          # Main chat interface
+│   │   ├── ChatsView.swift         # Saved chats: open, search, rename, delete
 │   │   ├── ExamplesView.swift      # Examples showcase
 │   │   ├── GenerationOptionsView.swift # Model parameters
 │   │   ├── InstructionsSheet.swift # Custom instructions
@@ -54,6 +58,7 @@ Prysm/
 │       └── IconGenerator.swift     # Icon generation utility
 ├── PrysmTests/                     # Unit tests
 │   ├── ChatGenerationTests.swift
+│   ├── ChatLibraryTests.swift
 │   ├── ChatViewModelTests.swift
 │   ├── ContentViewModelTests.swift
 │   ├── ConversationPersistenceTests.swift
@@ -70,7 +75,8 @@ Prysm/
 │   ├── NativeLayoutUITests.swift
 │   ├── PrysmUITests.swift
 │   ├── PrysmUITestsLaunchTests.swift
-│   └── RegularWidthUITests.swift
+│   ├── RegularWidthUITests.swift
+│   └── SavedChatsUITests.swift
 └── Scripts/                        # Asset & project utility scripts
 ```
 
@@ -78,10 +84,11 @@ Prysm/
 
 - **State Management**: `ChatViewModel` and `ContentViewModel` use `@Observable` and drive SwiftUI views without Combine boilerplate.
 - **Session & Context**: `ChatViewModel` manages a `ModelSession`, streams responses, owns the task that answers a message so it can be stopped, applies a token-budget sliding window (`Transcript+TokenCounting`), and summarizes context when the window is exceeded.
-- **Persistence**: `ConversationStore` keeps the one current conversation in `Application Support/Conversation/conversation.json`, in a directory excluded from backups. `AdaptiveNavigationView` restores it on appear, `ChatViewModel` saves after each answered message, and clearing the chat, refreshing the session, or changing instructions deletes it. The whole chat is shown again, but only recent turns that fit the token budget go back into the model session. With several windows open, one window owns the saved chat at a time; another can take over once the owner closes.
+- **Persistence**: `ConversationStore` keeps each chat in its own file, `Application Support/Conversation/chats/<id>.json`, in a directory excluded from backups. There is no index file, and a file that cannot be read is left alone. The single `conversation.json` of earlier versions is imported once and removed after the copy has been read back. `ChatLibrary` holds the list for all windows, and `ChatViewModel` saves after each answered or stopped message. A chat is shown in full, but only recent turns that fit the token budget go back into the model session.
+- **Windows**: A chat belongs to the window that has it open, and other windows cannot open, change or delete it on its own. Closing the window frees it. Delete All Chats closes every open chat. Each window has its own `NavigationCoordinator`, and menu commands reach the front window through focused scene values.
 - **Model Access**: `ModelService` is the only code that calls `SystemLanguageModel` or creates a `LanguageModelSession`. `PrysmApp` makes one service and passes it down. `LiveModelService` wraps Apple's model and maps its errors to `ModelError`.
 - **Structured Output**: `DataModels.swift` defines `@Generable` types for recipes, book recommendations, travel plans, stories, business ideas, emails, and product reviews.
-- **Platform Navigation**: `AdaptiveNavigationView` uses `TabView` on compact iOS and `NavigationSplitView` on regular-width iPadOS and macOS. The ⌘1–⌘4 section shortcuts live in a `CommandMenu("Go")` in `PrysmApp`.
+- **Platform Navigation**: `AdaptiveNavigationView` uses `TabView` on compact iOS and `NavigationSplitView` on regular-width iPadOS and macOS. The ⌘1–⌘4 section shortcuts and ⇧⌘N for a new chat live in `ChatCommands`.
 - **Native UI**: Screens use system containers and controls only. See the Native SwiftUI rule in [AGENTS.md](../AGENTS.md).
 
 ## Testing
@@ -89,10 +96,11 @@ Prysm/
 Run tests in Xcode with `⌘U`:
 
 - `ChatGenerationTests` — Sending, trimming, overflow recovery, errors, and stopping, with a scripted model
+- `ChatLibraryTests` — Loading, search, window ownership, renaming, and deleting saved chats
 - `ChatViewModelTests` — Session state, custom instructions, sliding window, and error handling
 - `ContentViewModelTests` — Structured `@Generable` output models
-- `ConversationStoreTests` — Saving, loading, and deleting the conversation file
-- `ConversationPersistenceTests` — Restoring, saving, and clearing through `ChatViewModel`
+- `ConversationStoreTests` — Saving, loading, importing, and deleting chat files
+- `ConversationPersistenceTests` — Restoring, saving, and switching chats through `ChatViewModel`
 - `SettingsTests` — Configuration, appearance mapping, cache storage, and persistence
 - `UIComponentTests` — Design constants, navigation observation, and Markdown rendering
 - `PrysmTests` & `PrysmUITests` — App-level and UI launch checks
@@ -109,12 +117,12 @@ Only inference is replaced. The scripts say nothing about answer quality, speed,
 
 ### UI tests in CI
 
-CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, and "iPhone B" runs every class the other two do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
+CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, "iPhone C" runs `SavedChatsUITests`, and "iPhone B" runs every class the others do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
 
 ### Seeded conversations in UI tests
 
-The on-device model is unavailable on CI simulators, so UI tests cannot produce a real response. Launching a Debug build with `-uiTestSeedConversation` starts the chat with the fixed transcript in `ConversationSeed`, which `ConversationUITests` uses to cover flows that need existing messages: rendering, Clear Chat confirmation, clearing from Settings, and changing instructions mid-conversation.
+The on-device model is unavailable on CI simulators, so UI tests cannot produce a real response. Launching a Debug build with `-uiTestSeedConversation` starts the chat with the fixed transcript in `ConversationSeed`, which `ConversationUITests` uses to cover flows that need existing messages: rendering, Delete Chat confirmation, deleting all chats from Settings, and changing instructions mid-conversation.
 
 ### Conversation storage in UI tests
 
-Debug builds also accept `-uiTestConversationStore <memory|disk>`. `memory` saves nothing. `disk` saves to `ui-test-conversation.json`, separate from the user's chat, so `ConversationPersistenceUITests` can relaunch the app and check what was restored. A seeded launch saves nothing unless `disk` is passed; an unseeded launch without the argument uses the normal file.
+Debug builds also accept `-uiTestConversationStore <memory|disk>`. `memory` keeps chats only until the app quits. `disk` saves to `Application Support/UITestConversation`, separate from the user's chats, so `ConversationPersistenceUITests` and `SavedChatsUITests` can relaunch the app and check what was restored. Add `-uiTestEmptyConversationStore` to a test's first `disk` launch so that it starts without chats from an earlier test. A seeded launch keeps chats in memory unless `disk` is passed; an unseeded launch without the argument uses the user's chats.

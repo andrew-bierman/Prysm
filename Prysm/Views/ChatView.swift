@@ -16,7 +16,8 @@ struct ChatView: View {
     @State private var showInstructionsResetAlert = false
     @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
     @State private var showTokenCount = false
-    @State private var showClearChatAlert = false
+    @State private var showDeleteChatAlert = false
+    @State private var showChats = false
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
     @FocusState private var isTextFieldFocused: Bool
@@ -36,11 +37,20 @@ struct ChatView: View {
             )
         }
         .environment(viewModel)
-        .navigationTitle("Chat")
+        .navigationTitle(viewModel.chatTitle ?? "Chat")
 #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
 #endif
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    showChats = true
+                } label: {
+                    Label("Chats", systemImage: "bubble.left.and.bubble.right")
+                }
+                .help("Show saved chats")
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 if showTokenCount {
                     Text("\(viewModel.session.transcript.estimatedTokenCount) tokens")
@@ -49,6 +59,12 @@ struct ChatView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("\(viewModel.session.transcript.estimatedTokenCount) tokens used")
                 }
+
+                Button(action: viewModel.startNewChat) {
+                    Label("New Chat", systemImage: "square.and.pencil")
+                }
+                .help("Start a new chat")
+                .disabled(!viewModel.hasConversationHistory && !viewModel.isGenerating)
 
                 Button(action: { showInstructionsSheet = true }) {
                     Label("Instructions", systemImage: useCustomInstructions ? "doc.text.fill" : "doc.text")
@@ -66,15 +82,18 @@ struct ChatView: View {
                     .disabled(!canActOnConversation)
                     Divider()
                     Button(role: .destructive) {
-                        showClearChatAlert = true
+                        showDeleteChatAlert = true
                     } label: {
-                        Label("Clear Chat", systemImage: "trash")
+                        Label("Delete Chat", systemImage: "trash")
                     }
                     .disabled(!canActOnConversation)
                 } label: {
                     Label("More", systemImage: "ellipsis")
                 }
             }
+        }
+        .sheet(isPresented: $showChats) {
+            ChatsView(viewModel: viewModel)
         }
         .sheet(isPresented: $showInstructionsSheet) {
             InstructionsSheet(isPresented: $showInstructionsSheet)
@@ -91,13 +110,16 @@ struct ChatView: View {
             }
         }
         .instructionChangeAlert(viewModel: viewModel, isPresented: $showInstructionsResetAlert)
-        .alert("Clear Chat?", isPresented: $showClearChatAlert) {
+        .alert("Delete Chat?", isPresented: $showDeleteChatAlert) {
             Button("Cancel", role: .cancel) { }
-            Button("Clear", role: .destructive) {
-                viewModel.clearChat()
+            Button("Delete", role: .destructive) {
+                if !viewModel.deleteChat(viewModel.chatID) {
+                    viewModel.errorMessage = "The chat could not be deleted. Try again."
+                    viewModel.showError = true
+                }
             }
         } message: {
-            Text("This will clear the current conversation. This action cannot be undone.")
+            Text("\(viewModel.chatTitle.map { "“\($0)”" } ?? "This chat") will be deleted. This action cannot be undone.")
         }
         .alert("Error", isPresented: $viewModel.showError) {
             Button("OK") {
@@ -218,7 +240,7 @@ struct ChatView: View {
         .defaultScrollAnchor(.bottom)
     }
 
-    /// Sharing and clearing need a conversation that is not mid-generation.
+    /// Sharing and deleting need a conversation that is not mid-generation.
     private var canActOnConversation: Bool {
         viewModel.hasConversationHistory && !viewModel.isGenerating
     }

@@ -155,6 +155,7 @@ final class RegularWidthUITests: XCTestCase {
         XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout), "Chat input should exist")
         input.tap()
         input.typeText("Hello from the sidebar")
+        XCTAssertTrue(wait(for: input, toMatch: "value == %@", "Hello from the sidebar"), "The input should hold the whole message")
 
         try open("Model", in: app)
         XCTAssertFalse(messageInput(in: app).exists, "The detail pane should leave Chat")
@@ -181,12 +182,46 @@ final class RegularWidthUITests: XCTestCase {
     // MARK: - Conversation
 
     @MainActor
+    func testSearchReopensOldChatWithItsContext() throws {
+        let app = try launchApp(seeded: true, model: "reply")
+        assertSeededConversationVisible(in: app, "Seeded message should be shown")
+        app.buttons["New Chat"].tap()
+        XCTAssertTrue(
+            app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "New Chat should show an empty chat"
+        )
+
+        app.buttons["Chats"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: Self.slowRunnerTimeout), "Chats should offer search")
+        search.tap()
+        search.typeText("api key")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'What is Prysm?'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.slowRunnerTimeout), "A word from an answer should find its chat")
+        row.tap()
+        assertSeededConversationVisible(in: app, "The whole chat should be shown again")
+
+        let input = messageInput(in: app)
+        input.tap()
+        input.typeText("Next question")
+        XCTAssertTrue(wait(for: input, toMatch: "value == %@", "Next question"), "The input should hold the whole message")
+        app.buttons["Send message"].tap()
+        // Must match ScriptedModelService.chunks(answering:earlierMessages:).
+        XCTAssertTrue(
+            app.staticTexts["You asked: “Next question”. Earlier messages: \(Self.seededMessages.count)."]
+                .waitForExistence(timeout: 30),
+            "The next answer should know the reopened chat's messages"
+        )
+    }
+
+    @MainActor
     func testStopKeepsPartialAnswerInDetailPane() throws {
         let app = try launchApp(model: "hold")
         let input = messageInput(in: app)
         XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout), "Chat input should exist")
         input.tap()
         input.typeText("First question")
+        XCTAssertTrue(wait(for: input, toMatch: "value == %@", "First question"), "The input should hold the whole message")
         app.buttons["Send message"].tap()
 
         // Must match what ScriptedModelService sends before it holds.
@@ -208,25 +243,25 @@ final class RegularWidthUITests: XCTestCase {
         assertSeededConversationVisible(in: app, "Seeded message should be shown in the detail pane")
 
         try open("Settings", in: app)
-        let clearHistory = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] 'Clear Conversation History'")
+        let deleteAll = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] 'Delete All Chats'")
         ).firstMatch
         for _ in 0...8 {
-            if clearHistory.waitForExistence(timeout: 1) && clearHistory.isHittable { break }
+            if deleteAll.waitForExistence(timeout: 1) && deleteAll.isHittable { break }
             app.swipeUp()
         }
-        XCTAssertTrue(clearHistory.exists && clearHistory.isHittable, "Clear Conversation History should be reachable")
+        XCTAssertTrue(deleteAll.exists && deleteAll.isHittable, "Delete All Chats should be reachable")
 
-        clearHistory.tap()
-        let alert = app.alerts["Clear Conversation History?"]
+        deleteAll.tap()
+        let alert = app.alerts["Delete All Chats?"]
         XCTAssertTrue(alert.waitForExistence(timeout: Self.slowRunnerTimeout), "Clearing should ask for confirmation")
-        alert.buttons["Clear"].tap()
-        XCTAssertTrue(wait(for: alert, toMatch: "exists == false"), "Clear should dismiss the alert")
+        alert.buttons["Delete All"].tap()
+        XCTAssertTrue(wait(for: alert, toMatch: "exists == false"), "Deleting should dismiss the alert")
 
         try open("Chat", in: app)
         XCTAssertTrue(
             app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout),
-            "Chat should be empty after clearing in Settings"
+            "Chat should be empty after deleting all chats in Settings"
         )
         for text in Self.seededMessages {
             XCTAssertFalse(element(containing: text, in: app).exists, "Message should be gone: \(text)")

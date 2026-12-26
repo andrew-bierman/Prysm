@@ -59,6 +59,7 @@ nonisolated struct StoredMessage: Codable, Equatable, Sendable {
     }
 }
 
+/// The one chat that earlier versions of the app saved. Only read, to import it.
 nonisolated struct StoredConversation: Codable, Equatable, Sendable {
     static let currentVersion = 1
 
@@ -66,95 +67,234 @@ nonisolated struct StoredConversation: Codable, Equatable, Sendable {
     var messages: [StoredMessage]
 }
 
-/// Saves the current chat to a file on this device.
-///
-/// Several windows can be open at once, so one owner at a time may use the
-/// store; otherwise windows would overwrite each other's conversation.
-final class ConversationStore {
+/// A saved chat in its on-disk form.
+nonisolated struct StoredChat: Codable, Equatable, Identifiable, Sendable {
+    static let currentVersion = 2
+    private static let maximumTitleLength = 80
 
-    static let shared = ConversationStore(
-        fileURL: URL.applicationSupportDirectory
-            .appending(path: "Conversation", directoryHint: .isDirectory)
-            .appending(path: "conversation.json", directoryHint: .notDirectory)
-    )
+    private(set) var version = currentVersion
+    let id: UUID
+    var title: String
+    /// Set by renaming. The title otherwise follows the first message.
+    var hasCustomTitle = false
+    let created: Date
+    /// When the messages last changed.
+    var updated: Date
+    var messages: [StoredMessage]
+
+    init(id: UUID, created: Date, messages: [StoredMessage]) {
+        self.id = id
+        self.title = Self.title(for: messages)
+        self.created = created
+        self.updated = created
+        self.messages = messages
+    }
+
+    /// The first message on one line, shortened if it is very long.
+    static func title(for messages: [StoredMessage]) -> String {
+        let text = (messages.first { $0.role == .user } ?? messages.first)?.text ?? ""
+        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !words.isEmpty else { return "Untitled Chat" }
+        guard words.count > maximumTitleLength else { return words }
+        return words.prefix(maximumTitleLength).trimmingCharacters(in: .whitespaces) + "…"
+    }
+}
+
+/// Reads and writes saved chats: one file each, so that a damaged file cannot
+/// affect other chats. A file that cannot be read is left where it is.
+nonisolated struct ConversationStore: Sendable {
+
+    /// The chat that earlier versions saved always gets this id, so an import
+    /// that was interrupted is recognised instead of repeated.
+    static let importedChatID = UUID(uuidString: "5B1D2C64-6B0E-4C51-9C39-0D1E5A7F2C01")!
 
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "ConversationStore")
 
-    let fileURL: URL
+    /// Holds everything the store writes, and is kept out of backups.
+    let directory: URL
 
-    /// Weak so that closing the owning window frees the store for another.
-    private weak var owner: AnyObject?
-
-    init(fileURL: URL) {
-        self.fileURL = fileURL
+    private var chatsDirectory: URL {
+        directory.appendingPathComponent("chats", isDirectory: true)
     }
 
-    func claim(for owner: AnyObject) -> Bool {
-        if self.owner == nil {
-            self.owner = owner
-        }
-        return isOwned(by: owner)
+    /// Holds the id of the chat to show at the next launch.
+    private var openChatURL: URL {
+        directory.appendingPathComponent("open-chat.json", isDirectory: false)
     }
 
-    func isOwned(by owner: AnyObject) -> Bool {
-        self.owner === owner
+    /// Where earlier versions saved their only chat.
+    var earlierChatURL: URL {
+        directory.appendingPathComponent("conversation.json", isDirectory: false)
     }
 
-    /// The saved entries, or none if the file is missing or unreadable.
-    func load() -> [Transcript.Entry] {
+    func fileURL(for id: UUID) -> URL {
+        chatsDirectory.appendingPathComponent("\(id.uuidString).json", isDirectory: false)
+    }
+
+    // MARK: - Chats
+
+    /// Nil if the file is missing, damaged, or from a later version.
+    func loadChat(_ id: UUID) -> StoredChat? {
+        guard let data = read(fileURL(for: id)) else { return nil }
         do {
-            let data = try Data(contentsOf: fileURL)
-            let conversation = try JSONDecoder().decode(StoredConversation.self, from: data)
-            guard conversation.version == StoredConversation.currentVersion else { return [] }
+            guard try JSONDecoder().decode(FileVersion.self, from: data).version == StoredChat.currentVersion else {
+                return nil
+            }
+            var chat = try JSONDecoder().decode(StoredChat.self, from: data)
+            // A copied file would otherwise list the same chat twice
+            guard chat.id == id else { return nil }
+            chat.messages = Self.removingRepeatedIDs(chat.messages)
+            return chat
+        } catch {
+            log(error, during: "load")
+            return nil
+        }
+    }
 
-            // IDs identify messages in the UI, so a damaged file must not repeat one.
-            var seen = Set<String>()
-            return conversation.messages
-                .filter { seen.insert($0.id).inserted }
-                .map { $0.entry }
+    func loadAllChats() -> [StoredChat] {
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: chatsDirectory, includingPropertiesForKeys: nil)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return []
         } catch {
-            log(error, during: "load")
+            log(error, during: "list")
             return []
         }
+        return files.compactMap { file in
+            UUID(uuidString: file.deletingPathExtension().lastPathComponent).flatMap(loadChat)
+        }
     }
 
-    func save(_ entries: [Transcript.Entry]) {
-        let conversation = StoredConversation(
-            version: StoredConversation.currentVersion,
-            messages: entries.compactMap { StoredMessage(entry: $0) }
-        )
+    /// Returns false if the chat could not be written; an earlier copy is then unchanged.
+    func save(_ chat: StoredChat) -> Bool {
         do {
-            let data = try JSONEncoder().encode(conversation)
-            try prepareDirectory()
-            try data.write(to: fileURL, options: .atomic)
+            try write(JSONEncoder().encode(chat), to: fileURL(for: chat.id))
+            return true
         } catch {
             log(error, during: "save")
+            return false
         }
     }
 
-    func delete() {
+    /// Returns false if the file is still there.
+    func deleteChat(_ id: UUID) -> Bool {
+        remove(fileURL(for: id))
+    }
+
+    // MARK: - Open chat
+
+    func loadOpenChatID() -> UUID? {
+        read(openChatURL).flatMap { try? JSONDecoder().decode([UUID].self, from: $0).first }
+    }
+
+    /// Nil means an empty chat.
+    func saveOpenChatID(_ id: UUID?) {
+        guard let id else {
+            _ = remove(openChatURL)
+            return
+        }
         do {
-            try FileManager.default.removeItem(at: fileURL)
+            try write(JSONEncoder().encode([id]), to: openChatURL)
+        } catch {
+            log(error, during: "save open chat")
+        }
+    }
+
+    // MARK: - Import
+
+    /// Brings in the chat an earlier version saved and returns its id. The old
+    /// file is removed only after the new one has been read back unchanged.
+    func importEarlierChat() -> UUID? {
+        guard let data = read(earlierChatURL) else { return nil }
+        let conversation: StoredConversation
+        do {
+            conversation = try JSONDecoder().decode(StoredConversation.self, from: data)
+        } catch {
+            log(error, during: "import")
+            return nil
+        }
+        guard conversation.version == StoredConversation.currentVersion else { return nil }
+        let messages = Self.removingRepeatedIDs(conversation.messages)
+        guard !messages.isEmpty else { return nil }
+
+        // An earlier import can have stopped, or failed, before removing the old file
+        if let imported = loadChat(Self.importedChatID), imported.messages.starts(with: messages) {
+            _ = remove(earlierChatURL)
+            return imported.id
+        }
+
+        // Going back to an earlier version and forward again leaves a second chat to import
+        let isIDFree = !FileManager.default.fileExists(atPath: fileURL(for: Self.importedChatID).path)
+        if !isIDFree, let imported = loadAllChats().first(where: { $0.messages.starts(with: messages) }) {
+            _ = remove(earlierChatURL)
+            return imported.id
+        }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: earlierChatURL.path)
+        let chat = StoredChat(
+            id: isIDFree ? Self.importedChatID : UUID(),
+            created: attributes?[.modificationDate] as? Date ?? Date(),
+            messages: messages
+        )
+        guard save(chat), loadChat(chat.id) == chat else { return nil }
+        _ = remove(earlierChatURL)
+        return chat.id
+    }
+
+    // MARK: - Files
+
+    private struct FileVersion: Decodable {
+        let version: Int
+    }
+
+    /// IDs identify messages in the UI, so a damaged file must not repeat one.
+    private static func removingRepeatedIDs(_ messages: [StoredMessage]) -> [StoredMessage] {
+        var seen = Set<String>()
+        return messages.filter { seen.insert($0.id).inserted }
+    }
+
+    private func read(_ url: URL) -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        } catch {
+            log(error, during: "read")
+            return nil
+        }
+    }
+
+    /// Atomic, so a failed write leaves the previous file as it was.
+    private func write(_ data: Data, to url: URL) throws {
+        try prepareDirectory()
+        try data.write(to: url, options: .atomic)
+    }
+
+    private func remove(_ url: URL) -> Bool {
+        do {
+            try FileManager.default.removeItem(at: url)
+            return true
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            // Nothing was saved.
+            return true
         } catch {
             log(error, during: "delete")
+            return false
         }
     }
 
-    /// Creates the directory and keeps it out of backups. Throwing here stops
+    /// Creates the directories and keeps them out of backups. Throwing here stops
     /// the save, so chats are never written where a backup could pick them up.
-    /// The directory is marked rather than the file because an atomic write
+    /// The directory is marked rather than each file because an atomic write
     /// replaces the file and would lose the mark.
     private func prepareDirectory() throws {
-        var directory = fileURL.deletingLastPathComponent()
+        var directory = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
+
+        try FileManager.default.createDirectory(at: chatsDirectory, withIntermediateDirectories: true)
     }
 
     /// Logs only the error's domain and code; a full description could quote

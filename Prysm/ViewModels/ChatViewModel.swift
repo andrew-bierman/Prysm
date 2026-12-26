@@ -53,6 +53,14 @@ final class ChatViewModel {
 
     private(set) var session: any ModelSession
 
+    /// The chat on screen. It is saved once it has an answer.
+    private(set) var chatID = UUID()
+
+    /// Nil until the chat has been saved.
+    var chatTitle: String? {
+        library.chat(chatID)?.title
+    }
+
     // MARK: - Feedback State
 
     private(set) var feedbackState: [Transcript.Entry.ID: LanguageModelFeedback.Sentiment] = [:]
@@ -134,8 +142,8 @@ final class ChatViewModel {
 
     // MARK: - Dependencies
 
-    /// Where the chat is saved between launches. Nil keeps it in memory only.
-    @ObservationIgnored private let store: ConversationStore?
+    /// Every saved chat, shared with the other windows.
+    @ObservationIgnored let library: ChatLibrary
     @ObservationIgnored private let service: any ModelService
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var hasAttemptedRestore = false
@@ -146,11 +154,11 @@ final class ChatViewModel {
     init(
         service: any ModelService = LiveModelService(),
         transcript: Transcript? = nil,
-        store: ConversationStore? = nil,
+        library: ChatLibrary = ChatLibrary(),
         defaults: UserDefaults = .standard
     ) {
         self.service = service
-        self.store = store
+        self.library = library
         self.defaults = defaults
         self.session = if let transcript {
             service.makeSession(transcript: transcript)
@@ -174,25 +182,28 @@ final class ChatViewModel {
 
     // MARK: - Persistence
 
-    /// Brings back the chat saved by an earlier launch. Only the first call does
-    /// anything, and only in the window that gets to own the store.
+    /// Brings back the chat that was open last. Only the first call does
+    /// anything. A window opened while another has that chat starts empty.
     @MainActor
     func restoreSavedConversation() {
         guard !hasAttemptedRestore else { return }
         hasAttemptedRestore = true
 
-        guard let store, store.claim(for: self) else { return }
-
         // A chat that already has messages (a UI test seed) wins over the saved one
-        guard !hasConversationHistory else {
+        if hasConversationHistory {
             persistConversation()
-            return
+        } else if let chat = library.restoreLastChat(for: self) {
+            show(chat)
+        } else {
+            _ = library.claim(chatID, for: self)
         }
+    }
 
-        let savedEntries = store.load()
-        guard !savedEntries.isEmpty else { return }
-
-        // Show everything, but give the model only the turns that fit its context
+    /// Shows all of a saved chat, but gives the model only the turns that fit its context.
+    @MainActor
+    private func show(_ chat: StoredChat) {
+        chatID = chat.id
+        let savedEntries = chat.messages.map(\.entry)
         archiveConversationForDisplay(from: savedEntries)
 
         let currentInstructions = instructions
@@ -209,20 +220,73 @@ final class ChatViewModel {
     }
 
     /// Saves the chat up to its last response. An unanswered prompt alone is not
-    /// worth restoring and must not replace a saved chat.
+    /// worth restoring.
     @MainActor
     func persistConversation() {
-        // Claiming lets a window that was open second take over once the first is gone
-        guard let store, store.claim(for: self) else { return }
-        let entries = ConversationDisplay.answeredEntries(in: displayedEntries)
-        guard !entries.isEmpty else { return }
-        store.save(entries)
+        library.save(ConversationDisplay.answeredEntries(in: displayedEntries), as: chatID, for: self)
+    }
+
+    // MARK: - Switching chats
+
+    /// Leaves the current chat, which stays saved, for an empty one.
+    @MainActor
+    func startNewChat() {
+        leaveChat()
+        showEmptyChat()
+        library.setOpenChat(nil)
+    }
+
+    /// Returns false if the chat is gone or another window has it open.
+    @MainActor
+    @discardableResult
+    func openChat(_ id: UUID) -> Bool {
+        guard id != chatID else { return true }
+        guard let chat = library.chat(id), !library.isOpenElsewhere(id, for: self) else { return false }
+        leaveChat()
+        showEmptyChat()
+        library.releaseClaims(of: self)
+        _ = library.claim(id, for: self)
+        show(chat)
+        library.setOpenChat(id)
+        return true
+    }
+
+    /// Deletes a chat for good. Deleting the one on screen leaves an empty chat.
+    /// Returns false if another window has it open or it could not be deleted.
+    @MainActor
+    @discardableResult
+    func deleteChat(_ id: UUID) -> Bool {
+        guard library.delete(id, for: self) else { return false }
+        if id == chatID {
+            abandonGeneration()
+            showEmptyChat()
+            library.setOpenChat(nil)
+        }
+        return true
+    }
+
+    /// Ends any answer in progress and saves what has arrived in the chat it
+    /// belongs to. The message never goes back to the composer, which by then
+    /// belongs to another chat.
+    @MainActor
+    private func leaveChat() {
+        if activeSend != nil {
+            _ = keepPartialAnswer()
+        }
+        abandonGeneration()
+        persistConversation()
     }
 
     @MainActor
-    private func deleteSavedConversation() {
-        guard let store, store.claim(for: self) else { return }
-        store.delete()
+    private func showEmptyChat() {
+        chatID = UUID()
+        library.releaseClaims(of: self)
+        _ = library.claim(chatID, for: self)
+        sessionCount = 1
+        feedbackState.removeAll()
+        dismissError()
+        conversationDisplay.clear()
+        session = service.makeSession(instructions: instructions)
     }
 
     // MARK: - Public Methods
@@ -236,7 +300,7 @@ final class ChatViewModel {
     /// Sends a message and waits until it is answered, stopped or failed.
     ///
     /// Returns false when the message was not answered and the caller should give
-    /// the text back. Sends superseded by clearing or refreshing the chat return
+    /// the text back. Sends superseded by leaving or deleting the chat return
     /// true because their text is no longer wanted.
     @MainActor
     @discardableResult
@@ -257,7 +321,7 @@ final class ChatViewModel {
         return await withCheckedContinuation { continuation in
             let task = Task {
                 let isHandled = await generateResponse(to: content, generation: generation)
-                // A stopped, cleared or refreshed chat has finished this send already
+                // Stopping, leaving or deleting the chat has finished this send already
                 guard activeSessionGeneration == generation else { return }
                 persistConversation()
                 finishSend(isHandled: isHandled)
@@ -339,7 +403,7 @@ final class ChatViewModel {
     /// Returns false only when generation failed, matching `sendMessage`.
     @MainActor
     private func generateResponse(to content: String, generation: UInt64) async -> Bool {
-        // Stopped or cleared before this first ran
+        // Stopped, left or deleted before this first ran
         guard activeSessionGeneration == generation else { return true }
         do {
             // Check if we need to apply sliding window BEFORE sending
@@ -378,23 +442,11 @@ final class ChatViewModel {
         return feedbackState[entryID]
     }
 
-    @MainActor
-    func clearChat() {
-        abandonGeneration()
-        sessionCount = 1
-        feedbackState.removeAll()
-        conversationDisplay.clear()
-        deleteSavedConversation()
-        session = service.makeSession(instructions: instructions)
-    }
-
+    /// Starts a new chat with other base instructions. The current chat stays saved.
     @MainActor
     func updateInstructions(_ newInstructions: String) {
-        abandonGeneration()
         baseInstructions = newInstructions
-        conversationDisplay.clear()
-        deleteSavedConversation()
-        session = service.makeSession(instructions: instructions)
+        startNewChat()
     }
 
     var hasConversationHistory: Bool {
@@ -405,24 +457,9 @@ final class ChatViewModel {
     @discardableResult
     func applyInstructionsIfEmpty() -> Bool {
         guard !hasConversationHistory else { return false }
-        // This window has no chat of its own, so there is nothing to delete. It
-        // may have just become able to claim the store from a closed window.
-        replaceSession()
-        return true
-    }
-
-    @MainActor
-    func refreshSession() {
-        deleteSavedConversation()
-        replaceSession()
-    }
-
-    @MainActor
-    private func replaceSession() {
         abandonGeneration()
-        conversationDisplay.clear()
-        // Refresh the session with potentially updated custom instructions
         session = service.makeSession(instructions: instructions)
+        return true
     }
 
     /// Drops trailing prompts that never got a response, so a message handed
@@ -629,7 +666,7 @@ final class ChatViewModel {
 
         if streamResponses {
             try await session.streamResponse(to: userMessage, options: options) { partial in
-                // Ignore text that arrives after the chat was cleared or refreshed
+                // Ignore text that arrives after the chat was stopped, left or deleted
                 guard activeSessionGeneration == generation else { return }
                 streamingResponseText = partial
             }
@@ -642,5 +679,12 @@ final class ChatViewModel {
     func dismissError() {
         showError = false
         errorMessage = nil
+    }
+}
+
+extension ChatViewModel: ChatOwner {
+    func openChatWasDeleted() {
+        abandonGeneration()
+        showEmptyChat()
     }
 }

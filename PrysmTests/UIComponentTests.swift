@@ -89,14 +89,7 @@ extension UIComponentTests {
 
     @Test("NavigationCoordinator updates selections and notifies @Observable observers")
     func testNavigationCoordinatorObservation() {
-        let coordinator = NavigationCoordinator.shared
-        let initialTab = coordinator.tabSelection
-        let initialSplit = coordinator.splitViewSelection
-        defer {
-            coordinator.tabSelection = initialTab
-            coordinator.splitViewSelection = initialSplit
-        }
-
+        let coordinator = NavigationCoordinator()
         coordinator.navigate(to: .chat)
 
         let didNotify = OSAllocatedUnfairLock(initialState: false)
