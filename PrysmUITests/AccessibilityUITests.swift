@@ -48,11 +48,59 @@ final class AccessibilityUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
 
-        try app.performAccessibilityAudit { issue in
-            // Recorded instead of failing here, so that the other screens are audited too
-            self.findings.append("\(screen): \(issue.compactDescription) – \(issue.element?.debugDescription.prefix(160) ?? "no element")")
-            return true
+        let everythingElse = XCUIAccessibilityAuditType.all.subtracting(.contrast)
+        findings += try issues(for: everythingElse, on: screen, in: app).map(\.text)
+
+        var contrast = try issues(for: .contrast, on: screen, in: app)
+        if contrast.contains(where: { !$0.hasElement }) {
+            // Text that fades out under the tab bar is reported without an element.
+            // Nothing is under it at the end of the screen, so there it has to pass.
+            for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+            contrast = contrast.filter(\.hasElement)
+                + (try issues(for: .contrast, on: "\(screen), at the end", in: app))
         }
+        findings += contrast.map(\.text)
+    }
+
+    private struct Issue {
+        let text: String
+        let hasElement: Bool
+    }
+
+    @MainActor
+    private func issues(
+        for types: XCUIAccessibilityAuditType,
+        on screen: String,
+        in app: XCUIApplication
+    ) throws -> [Issue] {
+        let navigationBars = app.navigationBars.allElementsBoundByIndex.map(\.frame)
+        let textSizeTypes: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]
+        let attempts = 3
+        for attempt in 1...attempts {
+            var issues: [Issue] = []
+            do {
+                // Recorded instead of failing here, so that the other screens are audited too
+                try app.performAccessibilityAudit(for: types) { issue in
+                    let element = issue.element
+                    let text = "\(screen): \(issue.compactDescription) – "
+                        + (element.map { String($0.debugDescription.prefix(160)) } ?? "no element")
+                    // iOS keeps the text of navigation bars small and cuts long titles, in every app
+                    let isSystemText = textSizeTypes.contains(issue.auditType)
+                        && navigationBars.contains { bar in element.map { bar.contains($0.frame) } ?? false }
+                    if isSystemText {
+                        XCTContext.runActivity(named: "Set aside, in the navigation bar: \(text)") { _ in }
+                    } else {
+                        issues.append(Issue(text: text, hasElement: element != nil))
+                    }
+                    return true
+                }
+                return issues
+            } catch let error as NSError where error.code == -56 {
+                // The audit did not finish in time, as happens on a loaded runner
+                XCTContext.runActivity(named: "Audit \(attempt) of \(screen) did not finish") { _ in }
+            }
+        }
+        return [Issue(text: "\(screen): the audit did not finish in \(attempts) attempts", hasElement: true)]
     }
 
     @MainActor
