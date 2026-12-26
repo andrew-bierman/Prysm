@@ -63,7 +63,8 @@ Prysm/
 │   ├── MainFlowsUITests.swift
 │   ├── NativeLayoutUITests.swift
 │   ├── PrysmUITests.swift
-│   └── PrysmUITestsLaunchTests.swift
+│   ├── PrysmUITestsLaunchTests.swift
+│   └── RegularWidthUITests.swift
 └── Scripts/                        # Asset & project utility scripts
 ```
 
@@ -87,6 +88,10 @@ Run tests in Xcode with `⌘U`:
 - `SettingsTests` — Configuration, appearance mapping, cache storage, and persistence
 - `UIComponentTests` — Design constants, navigation observation, and Markdown rendering
 - `PrysmTests` & `PrysmUITests` — App-level and UI launch checks
+
+### UI tests in CI
+
+CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, and "iPhone B" runs every class the other two do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
 
 ### Seeded conversations in UI tests
 

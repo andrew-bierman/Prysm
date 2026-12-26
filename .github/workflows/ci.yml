@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -166,12 +165,29 @@ jobs:
             test
 
   ios-e2e:
-    name: UI E2E Tests (iOS Simulator)
+    name: UI E2E Tests (${{ matrix.part }})
     needs: changes
     # Skip only when the filter succeeded and found no Apple changes; a failed filter runs the job.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.apple == 'true') }}
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: iPhone A
+            device: iPhone
+            tests: -only-testing:PrysmUITests/MainFlowsUITests
+          - part: iPad
+            device: iPad
+            tests: -only-testing:PrysmUITests/RegularWidthUITests
+          # Runs everything the other parts do not name, so a new test class always runs somewhere.
+          - part: iPhone B
+            device: iPhone
+            tests: >-
+              -only-testing:PrysmUITests
+              -skip-testing:PrysmUITests/MainFlowsUITests
+              -skip-testing:PrysmUITests/RegularWidthUITests
 
     steps:
       - name: Checkout repository
@@ -190,21 +206,24 @@ jobs:
           sw_vers
           xcodebuild -version
 
-      - name: Run PrysmUITests (iOS Simulator)
+      - name: Run PrysmUITests (${{ matrix.part }})
+        env:
+          DEVICE_FAMILY: ${{ matrix.device }}
+          TEST_SELECTION: ${{ matrix.tests }}
         run: |
           SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json, sys
+          import json, os, sys
           data = json.load(sys.stdin)
           for runtime, devices in sorted(data.get('devices', {}).items(), reverse=True):
               if 'iOS' not in runtime:
                   continue
               for d in devices:
-                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                  if d.get('isAvailable') and os.environ['DEVICE_FAMILY'] in d.get('name', ''):
                       print(d['udid'])
                       sys.exit(0)
           " || true)
           if [ -z "$SIM_UDID" ]; then
-            echo "::error::No available iPhone simulator found"
+            echo "::error::No available $DEVICE_FAMILY simulator found"
             xcrun simctl list devices available
             exit 1
           fi
@@ -217,11 +236,13 @@ jobs:
             echo "::error::Simulator $SIM_UDID failed to boot within 900s"
             exit 1
           fi
+          # TEST_SELECTION is a list of arguments, so it must split into words.
+          # shellcheck disable=SC2086
           xcodebuild \
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination "$DESTINATION" \
-            -only-testing:PrysmUITests \
+            $TEST_SELECTION \
             -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
@@ -231,6 +252,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: PrysmUITests-xcresult
+          name: PrysmUITests-xcresult-${{ matrix.part }}
           path: ${{ runner.temp }}/PrysmUITests.xcresult
           retention-days: 7
