@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "app": {
+    "name": "Prysm",
+    "bundle_id": "andrewbierman.prysm",
+    "scheme": "Prysm"
+  },
+  "output_dir": "../docs/app-store/screenshots",
+  "background": {
+    "gradient": ["#0F1021", "#1B1E3F", "#312E81"]
+  },
+  "targets": {
+    "iphone-6-9": {
+      "label": "iPhone 6.9\" Display",
+      "width": 1320,
+      "height": 2868,
+      "corner_radius": 88,
+      "bezel_width": 16,
+      "device_family": "iphone"
+    },
+    "ipad-13": {
+      "label": "iPad 13\" Display",
+      "width": 2064,
+      "height": 2752,
+      "corner_radius": 64,
+      "bezel_width": 18,
+      "device_family": "ipad"
+    }
+  },
+  "slides": [
+    {
+      "id": "chat",
+      "filename": "01-chat.png",
+      "title": "Natural AI Conversations",
+      "subtitle": "Private on-device chat powered by Apple Intelligence with no account required.",
+      "accent": "#818CF8"
+    },
+    {
+      "id": "assistant",
+      "filename": "02-assistant.png",
+      "title": "Creative Content Tools",
+      "subtitle": "Explore built-in examples or tailor custom instructions for every conversation.",
+      "accent": "#A78BFA"
+    },
+    {
+      "id": "settings",
+      "filename": "03-settings.png",
+      "title": "Complete Privacy",
+      "subtitle": "Your conversations stay on your device with zero cloud tracking or API keys.",
+      "accent": "#34D399"
+    },
+    {
+      "id": "dark-mode",
+      "filename": "04-dark-mode.png",
+      "title": "Beautiful Dark Mode",
+      "subtitle": "Designed for iPhone, iPad, and Mac with native light and dark appearances.",
+      "accent": "#C084FC"
+    }
+  ]
+}
