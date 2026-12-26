@@ -135,14 +135,7 @@ struct PrysmApp: App {
             }
         }
         .commands {
-            CommandMenu("Go") {
-                ForEach(Array(TabSelection.allCases.enumerated()), id: \.element) { index, tab in
-                    Button(tab.displayName) {
-                        NavigationCoordinator.shared.navigate(to: tab)
-                    }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                }
-            }
+            ChatCommands()
         }
 #if os(macOS)
         .defaultSize(width: 1200, height: 800)

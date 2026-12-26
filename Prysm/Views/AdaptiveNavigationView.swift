@@ -20,7 +20,7 @@ struct AdaptiveNavigationView: View {
     @State private var examplesViewModel: ContentViewModel
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var navigationCoordinator = NavigationCoordinator.shared
+    @State private var navigationCoordinator = NavigationCoordinator()
 
     init(modelService: any ModelService, chatLibrary: ChatLibrary) {
         self.modelService = modelService
@@ -44,6 +44,8 @@ struct AdaptiveNavigationView: View {
 #endif
         }
         .environment(navigationCoordinator)
+        .focusedSceneValue(\.navigationCoordinator, navigationCoordinator)
+        .focusedSceneValue(\.chatViewModel, chatViewModel)
         // Synchronous, so a saved chat never flashes the empty state first.
         .onAppear {
             chatViewModel.restoreSavedConversation()
