@@ -75,18 +75,19 @@ struct WelcomeView: View {
             if currentPage < lastPage {
                 Button(action: advance) {
                     Text("Continue")
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: AdaptiveLayout.controlWidth)
                 }
             } else {
                 Button(action: finish) {
                     Text("Get Started")
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: AdaptiveLayout.controlWidth)
                 }
             }
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .padding()
+        .frame(maxWidth: .infinity)
         .background(.bar)
     }
 
@@ -166,53 +167,62 @@ struct WelcomePageView: View {
                 VStack(spacing: Spacing.xLarge) {
                     Spacer()
 
-                    ZStack {
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: gradient.map { $0.opacity(0.3) },
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                    TwoColumnReflow(spacing: Spacing.xLarge) {
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: gradient.map { $0.opacity(0.3) },
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
                                 )
-                            )
-                            .frame(width: 200, height: 200)
-                            .blur(radius: 20)
-                            .scaleEffect(animate ? 1.1 : 0.9)
+                                .frame(width: 200, height: 200)
+                                .blur(radius: 20)
+                                .scaleEffect(animate ? 1.1 : 0.9)
 
-                        Image(systemName: systemImage)
-                            .font(.system(size: 80))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: gradient,
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                            Image(systemName: systemImage)
+                                .font(.system(size: 80))
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: gradient,
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
                                 )
-                            )
-                            .scaleEffect(animate ? 1.0 : 0.95)
-                    }
-                    .accessibilityHidden(true)
-                    .onAppear {
-                        guard !reduceMotion else { return }
-                        withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
-                            animate = true
+                                .scaleEffect(animate ? 1.0 : 0.95)
                         }
+                        .accessibilityHidden(true)
+                        .onAppear {
+                            guard !reduceMotion else { return }
+                            withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
+                                animate = true
+                            }
+                        }
+                        .reflowColumn(.leading)
+
+                        VStack(spacing: Spacing.medium) {
+                            Text(title)
+                                .font(.largeTitle)
+                                .multilineTextAlignment(.center)
+                                .bold()
+
+                            Text(subtitle)
+                                .font(.title3)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+
+                            Text(description)
+                                .font(.body)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal)
+                        }
+                        // Wrap in a narrow column instead of truncating.
+                        .fixedSize(horizontal: false, vertical: true)
+                        .reflowColumn(.trailing)
                     }
-
-                    VStack(spacing: Spacing.medium) {
-                        Text(title)
-                            .font(.largeTitle)
-                            .bold()
-
-                        Text(subtitle)
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-
-                        Text(description)
-                            .font(.body)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal)
-                    }
+                    .centeredColumn()
 
                     Spacer()
                     Spacer()

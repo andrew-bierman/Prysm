@@ -109,6 +109,7 @@ struct AssistantView: View {
             }
         }
         .formStyle(.grouped)
+        .readableFormWidth()
     }
 
     private func templateRow(_ template: InstructionTemplate) -> some View {
@@ -191,4 +192,5 @@ let instructionTemplates = [
         )
     }
     .environment(ChatViewModel())
+    .environment(SheetDrafts())
 }

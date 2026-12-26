@@ -36,6 +36,11 @@ enum CacheStorageCalculator {
     }
 }
 
+/// Screens pushed from Settings. The path is owned by `AdaptiveNavigationView`.
+nonisolated enum SettingsRoute: Hashable {
+    case generationOptions
+}
+
 struct SettingsView: View {
     @Environment(ChatViewModel.self) private var chatViewModel
     @AppStorage("appearanceMode") private var appearanceMode = "system"
@@ -74,7 +79,14 @@ struct SettingsView: View {
         }
         .instructionChangeAlert(viewModel: chatViewModel, isPresented: $showInstructionsResetAlert)
         .formStyle(.grouped)
+        .readableFormWidth()
         .navigationTitle("Settings")
+        .navigationDestination(for: SettingsRoute.self) { route in
+            switch route {
+            case .generationOptions:
+                GenerationOptionsView(limits: chatViewModel.generationLimits)
+            }
+        }
 #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
 #endif
@@ -138,7 +150,7 @@ struct SettingsView: View {
         Section {
             Toggle("Use Base System Instructions", isOn: $useBaseInstructions)
 
-            NavigationLink(destination: GenerationOptionsView(limits: chatViewModel.generationLimits)) {
+            NavigationLink(value: SettingsRoute.generationOptions) {
                 Label("Generation Options", systemImage: "slider.horizontal.3")
             }
         } header: {

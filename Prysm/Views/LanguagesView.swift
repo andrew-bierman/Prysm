@@ -78,6 +78,7 @@ struct LanguagesView: View {
                 Text(availableModels.count > 1 ? "Select the language model that best fits your needs" : "Prysm uses Apple's privacy-focused on-device language model")
             }
         }
+        .readableFormWidth()
     }
 
     private func refreshAvailability() {

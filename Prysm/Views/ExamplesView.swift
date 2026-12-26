@@ -11,12 +11,16 @@ import FoundationModels
 struct ExamplesView: View {
     let viewModel: ContentViewModel
     @Binding var selectedExample: ExampleType?
+    @Environment(SheetDrafts.self) private var drafts
 
     var body: some View {
         List {
             Section {
                 ForEach(ExampleType.allCases) { example in
                     Button {
+                        // Reset here, not when the sheet appears: it appears again after a fold.
+                        drafts.examplePrompt = ""
+                        viewModel.clearResults()
                         selectedExample = example
                     } label: {
                         ExampleRow(example: example)
@@ -30,8 +34,9 @@ struct ExamplesView: View {
                 Text("Try these examples to see what \(AppConfig.appName) can do")
             }
         }
+        .readableFormWidth()
         .sheet(item: $selectedExample) { example in
-            ExampleDetailView(exampleType: example, viewModel: viewModel)
+            ExampleDetailView(exampleType: example, viewModel: viewModel, prompt: Bindable(drafts).examplePrompt)
         }
     }
 }
@@ -61,7 +66,7 @@ struct ExampleRow: View {
 struct ExampleDetailView: View {
     let exampleType: ExampleType
     let viewModel: ContentViewModel
-    @State private var prompt = ""
+    @Binding var prompt: String
     @State private var generationTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
@@ -131,9 +136,6 @@ struct ExampleDetailView: View {
 #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
 #endif
-        .onAppear {
-            viewModel.clearResults()
-        }
         .onDisappear {
             // Covers interactive sheet dismissal as well as the Close button.
             generationTask?.cancel()
@@ -504,4 +506,5 @@ struct ReviewResultView: View {
     NavigationStack {
         ExamplesView(viewModel: ContentViewModel(), selectedExample: .constant(nil))
     }
+    .environment(SheetDrafts())
 }
