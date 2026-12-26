@@ -86,6 +86,8 @@ struct ConversationExportTests {
 
     @Test("The closing fence matches the one it closes", arguments: [
         ("1. Run:\n   ```sh\n   ls", "\n   ```"),
+        ("1. ```sh\n   ls", "\n   ```"),
+        ("1. ```sh\n   ls\n   ```", ""),
         ("````md\n```\nx\n```", "\n````"),
         ("```\nx\n```", ""),
         ("Use ```x``` here", "")

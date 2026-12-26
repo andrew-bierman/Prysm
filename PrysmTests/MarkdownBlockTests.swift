@@ -83,6 +83,11 @@ struct MarkdownBlockTests {
             .listItem(level: 0, marker: "1.", text: "Run:"),
             .codeBlock(language: "python", code: "if x:\n    y()\n\nz")
         ])
+        #expect(parse("1. ```sh\n   ls\n   ```\n2. Done") == [
+            .listItem(level: 0, marker: "1.", text: ""),
+            .codeBlock(language: "sh", code: "ls"),
+            .listItem(level: 0, marker: "2.", text: "Done")
+        ])
     }
 
     @Test("Tables stay as typed")

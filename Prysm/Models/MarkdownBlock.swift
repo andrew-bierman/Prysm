@@ -17,19 +17,20 @@ enum MarkdownBlock: Equatable {
 
 /// The line that opens a code block.
 nonisolated struct CodeFence {
-    /// The spaces or tabs before the fence, as in a block that belongs to a list item.
-    let indentation: Substring
+    /// What the block's other lines start with. For a fence that follows a list
+    /// marker, it is as wide as the marker.
+    let indentation: String
     let backticks: Substring
     let language: String?
 
     /// Nil when the line does not open a code block.
     init?(opening line: String) {
-        indentation = line.prefix { $0 == " " || $0 == "\t" }
-        let rest = line.dropFirst(indentation.count)
-        backticks = rest.prefix { $0 == "`" }
-        let info = rest.dropFirst(backticks.count).trimmingCharacters(in: .whitespaces)
         // With more backticks on the line, it is code within a sentence
-        guard backticks.count >= 3, !info.contains("`") else { return nil }
+        let pattern = #/([ \t]*)((?:[-*+]|[0-9]{1,9}[.)])[ \t]+)?(`{3,})([^`]*)/#
+        guard let match = line.wholeMatch(of: pattern) else { return nil }
+        indentation = match.1 + String(repeating: " ", count: match.2?.count ?? 0)
+        backticks = match.3
+        let info = match.4.trimmingCharacters(in: .whitespaces)
         language = info.isEmpty ? nil : info
     }
 
@@ -78,6 +79,17 @@ enum MarkdownRenderer {
             openFence = nil
         }
 
+        func addListItem(marker: String, text: String, in line: String) {
+            let indent = indentation(of: line)
+            while let last = listIndents.last, last > indent {
+                listIndents.removeLast()
+            }
+            if listIndents.last != indent {
+                listIndents.append(indent)
+            }
+            blocks.append(.listItem(level: listIndents.count - 1, marker: marker, text: text))
+        }
+
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let fence = openFence {
@@ -88,6 +100,9 @@ enum MarkdownRenderer {
                 }
             } else if let fence = CodeFence(opening: line) {
                 endText()
+                if let (marker, _) = listItem(in: trimmed) {
+                    addListItem(marker: marker, text: "", in: line)
+                }
                 openFence = fence
             } else if let (level, text) = heading(in: trimmed) {
                 endText()
@@ -95,14 +110,7 @@ enum MarkdownRenderer {
                 blocks.append(.heading(level: level, text: text))
             } else if let (marker, text) = listItem(in: trimmed) {
                 endText()
-                let indent = indentation(of: line)
-                while let last = listIndents.last, last > indent {
-                    listIndents.removeLast()
-                }
-                if listIndents.last != indent {
-                    listIndents.append(indent)
-                }
-                blocks.append(.listItem(level: listIndents.count - 1, marker: marker, text: text))
+                addListItem(marker: marker, text: text, in: line)
             } else if !trimmed.isEmpty, indentation(of: line) >= 2, textLines.isEmpty,
                       case .listItem(let level, let marker, let text) = blocks.last {
                 // An indented line goes on with the item above it
