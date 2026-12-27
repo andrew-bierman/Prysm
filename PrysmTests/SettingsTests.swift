@@ -310,12 +310,14 @@ extension SettingsTests {
         #expect(AppAppearanceSettings.tintColor(for: accent, in: .dark) == AppAppearanceSettings.tintColor(for: accent))
     }
 
-    @Test("Secondary and destructive text is readable on light backgrounds")
+    @Test("Secondary, destructive, positive and rating colors are readable on light backgrounds")
     func testLightTextContrast() {
         let light = environment(.light)
         for background in Self.lightBackgrounds {
             #expect(contrast(SecondaryTextStyle().resolve(in: light), background, in: light) >= Self.readableContrast)
             #expect(contrast(DestructiveTextStyle().resolve(in: light), background, in: light) >= Self.readableContrast)
+            #expect(contrast(PositiveTextStyle().resolve(in: light), background, in: light) >= Self.readableContrast)
+            #expect(contrast(RatingStarStyle().resolve(in: light), background, in: light) >= Self.readableContrast)
         }
     }
 

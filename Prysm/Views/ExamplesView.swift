@@ -30,8 +30,10 @@ struct ExamplesView: View {
             } header: {
                 Text("Explore AI Capabilities")
                     .textCase(nil)
+                    .foregroundStyle(.secondaryText)
             } footer: {
                 Text("Try these examples to see what \(AppConfig.appName) can do")
+                    .foregroundStyle(.secondaryText)
             }
         }
         .readableFormWidth()
@@ -51,7 +53,7 @@ struct ExampleRow: View {
                     .font(.headline)
                 Text(example.subtitle)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
         } icon: {
             Image(systemName: example.icon)
@@ -69,12 +71,13 @@ struct ExampleDetailView: View {
     @Binding var prompt: String
     @State private var generationTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Prompt", text: $prompt, prompt: Text(placeholderText), axis: .vertical)
+                    TextField("Prompt", text: $prompt, prompt: placeholder, axis: .vertical)
                         .labelsHidden()
                         .lineLimit(3...6)
 
@@ -91,6 +94,7 @@ struct ExampleDetailView: View {
                 } header: {
                     Text("What would you like?")
                         .textCase(nil)
+                        .foregroundStyle(.secondaryText)
                 }
 
                 if viewModel.isLoading {
@@ -98,7 +102,7 @@ struct ExampleDetailView: View {
                         HStack(spacing: Spacing.small) {
                             ProgressView()
                             Text("Generating...")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                         }
                     }
                 }
@@ -106,7 +110,7 @@ struct ExampleDetailView: View {
                 if let error = viewModel.errorMessage {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.destructiveText)
                     }
                 }
 
@@ -116,6 +120,7 @@ struct ExampleDetailView: View {
                     } header: {
                         Text("Result")
                             .textCase(nil)
+                            .foregroundStyle(.secondaryText)
                     }
                 }
             }
@@ -140,6 +145,12 @@ struct ExampleDetailView: View {
             // Covers interactive sheet dismissal as well as the Close button.
             generationTask?.cancel()
         }
+    }
+
+    /// Dark appearance keeps the system's placeholder color, which is dimmer than secondary text.
+    private var placeholder: Text {
+        let text = Text(placeholderText)
+        return colorScheme == .dark ? text : text.foregroundStyle(.secondaryText)
     }
 
     private var placeholderText: String {
@@ -226,7 +237,7 @@ struct RecipeResultView: View {
                 Label(recipe.difficulty.rawValue.capitalized, systemImage: "star")
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.secondaryText)
 
             VStack(alignment: .leading, spacing: Spacing.small) {
                 Text("Ingredients")
@@ -261,7 +272,7 @@ struct BookResultView: View {
 
             Text("by \(book.author)")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
             Label(book.genre.rawValue.capitalized, systemImage: "bookmark")
                 .font(.caption)
@@ -292,7 +303,7 @@ struct TravelResultView: View {
                 Label(itinerary.budget.rawValue.capitalized, systemImage: "dollarsign.circle")
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.secondaryText)
 
             ForEach(itinerary.activities, id: \.day) { dayPlan in
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
@@ -330,7 +341,7 @@ struct StoryResultView: View {
 
             Label(story.genre.rawValue.capitalized, systemImage: "book.closed")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
             VStack(alignment: .leading, spacing: Spacing.small) {
                 Text("Protagonist")
@@ -441,7 +452,7 @@ struct EmailResultView: View {
 
             Label("Tone: \(email.tone.rawValue.capitalized)", systemImage: "text.bubble")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
         }
         .padding(.vertical, Spacing.xSmall)
     }
@@ -460,7 +471,7 @@ struct ReviewResultView: View {
                 HStack(spacing: Spacing.xSmall / 2) {
                     ForEach(1...5, id: \.self) { star in
                         Image(systemName: star <= review.rating ? "star.fill" : "star")
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(.ratingStar)
                     }
                 }
             }
@@ -472,7 +483,7 @@ struct ReviewResultView: View {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     Label("Pros", systemImage: "plus.circle.fill")
                         .font(.headline)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.positiveText)
                     ForEach(review.pros, id: \.self) { pro in
                         Text("• \(pro)")
                     }
@@ -483,7 +494,7 @@ struct ReviewResultView: View {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     Label("Cons", systemImage: "minus.circle.fill")
                         .font(.headline)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.destructiveText)
                     ForEach(review.cons, id: \.self) { con in
                         Text("• \(con)")
                     }
@@ -492,7 +503,7 @@ struct ReviewResultView: View {
 
             HStack {
                 Image(systemName: review.wouldRecommend ? "checkmark.circle.fill" : "xmark.circle")
-                    .foregroundStyle(review.wouldRecommend ? .green : .red)
+                    .foregroundStyle(review.wouldRecommend ? AnyShapeStyle(.positiveText) : AnyShapeStyle(.destructiveText))
                 Text(review.wouldRecommend ? "Would Recommend" : "Would Not Recommend")
                     .font(.caption)
                     .bold()

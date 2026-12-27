@@ -42,8 +42,11 @@ struct LanguagesView: View {
         case .unavailable(let reason):
             ModelUnavailableContent(reason: reason)
         case nil:
-            ProgressView("Checking available models...")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView {
+                Text("Checking available models...")
+                    .foregroundStyle(.secondaryText)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -56,6 +59,7 @@ struct LanguagesView: View {
             "No models available",
             systemImage: "brain",
             description: Text("Language models will appear here when available")
+                .foregroundStyle(.secondaryText)
         )
     }
 
@@ -74,8 +78,10 @@ struct LanguagesView: View {
             } header: {
                 Text(availableModels.count > 1 ? "Choose Your AI Model" : "Your AI Model")
                     .textCase(nil)
+                    .foregroundStyle(.secondaryText)
             } footer: {
                 Text(availableModels.count > 1 ? "Select the language model that best fits your needs" : "Prysm uses Apple's privacy-focused on-device language model")
+                    .foregroundStyle(.secondaryText)
             }
         }
         .readableFormWidth()
@@ -164,12 +170,12 @@ struct ModelRow: View {
 
                         Text(model.description)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
 
                         if !model.capabilities.isEmpty {
                             Text(model.capabilities.joined(separator: " · "))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                         }
                     }
                 } icon: {

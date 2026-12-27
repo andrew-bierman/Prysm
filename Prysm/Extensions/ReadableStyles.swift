@@ -2,8 +2,8 @@
 //  ReadableStyles.swift
 //  Prysm
 //
-//  Text colors with a contrast of at least 4.5 to 1. The system's gray and red
-//  stay below that on light backgrounds.
+//  Text colors with a contrast of at least 4.5 to 1. The system's gray, red,
+//  green and yellow stay below that on light backgrounds.
 //
 
 import SwiftUI
@@ -21,12 +21,32 @@ nonisolated struct DestructiveTextStyle: ShapeStyle {
     }
 }
 
+nonisolated struct PositiveTextStyle: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.colorScheme == .dark ? .green : Color(red: 0.118, green: 0.482, blue: 0.204)
+    }
+}
+
+nonisolated struct RatingStarStyle: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.colorScheme == .dark ? .yellow : Color(red: 0.550, green: 0.400, blue: 0)
+    }
+}
+
 nonisolated extension ShapeStyle where Self == SecondaryTextStyle {
     static var secondaryText: SecondaryTextStyle { SecondaryTextStyle() }
 }
 
 nonisolated extension ShapeStyle where Self == DestructiveTextStyle {
     static var destructiveText: DestructiveTextStyle { DestructiveTextStyle() }
+}
+
+nonisolated extension ShapeStyle where Self == PositiveTextStyle {
+    static var positiveText: PositiveTextStyle { PositiveTextStyle() }
+}
+
+nonisolated extension ShapeStyle where Self == RatingStarStyle {
+    static var ratingStar: RatingStarStyle { RatingStarStyle() }
 }
 
 /// Tints controls with the chosen accent color.

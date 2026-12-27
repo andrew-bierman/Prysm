@@ -19,6 +19,7 @@ struct ModelUnavailableContent: View {
         } description: {
             Text(ModelUnavailabilityReason.descriptionText(for: reason))
                 .multilineTextAlignment(.center)
+                .foregroundStyle(.secondaryText)
         } actions: {
             if reason?.showsOpenSettings == true {
                 Button("Open Settings") {
