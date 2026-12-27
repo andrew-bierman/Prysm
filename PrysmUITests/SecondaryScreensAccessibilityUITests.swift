@@ -26,12 +26,19 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         "Models": "Prysm uses Apple's privacy-focused on-device language model"
     ]
 
-    /// Must match the pages of WelcomeView. Descriptions by their first words.
+    /// Must match the pages of WelcomeView. Subtitles and descriptions by their first words.
     private static let welcomePages = [
-        (title: "Welcome to Prysm AI", description: "Experience the power"),
-        (title: "Smart Conversations", description: "Have meaningful conversations"),
-        (title: "Creative Tools", description: "Create recipes, stories"),
-        (title: "Privacy First", description: "All processing happens locally")
+        (title: "Welcome to Prysm AI", subtitle: "Your AI companion", description: "Experience the power"),
+        (title: "Smart Conversations", subtitle: "Chat naturally", description: "Have meaningful conversations"),
+        (title: "Creative Tools", subtitle: "Generate content", description: "Create recipes, stories"),
+        (title: "Privacy First", subtitle: "Your data stays", description: "All processing happens locally")
+    ]
+
+    private static let unavailableReason = "Apple Intelligence is turned off"
+
+    /// The texts and buttons of the sheet for an unavailable model, by their first words.
+    private static let unavailableTexts = [
+        "Apple Intelligence Not Available", unavailableReason, "Open Settings", "Continue Anyway"
     ]
 
     /// At accessibility sizes SwiftUI wraps the text of a Label around its icon. The audit then
@@ -65,16 +72,22 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         return launchForAudit(arguments, hasSeenWelcome: hasSeenWelcome, modelUnavailable: modelUnavailable)
     }
 
-    /// Every screen recorded here has to be measured by one of the text growth tests too.
+    /// What is set aside here has to be measured by one of the text growth tests.
     @MainActor
     private func record(_ screen: String, in app: XCUIApplication, bottomBar: CGRect? = nil) throws {
         let usesLargestText = usesLargestText
         findings += try audit(
-            screen, in: app, measuresTextSize: true, bottomBar: bottomBar,
-            isClippingExpected: { label in
-                // At other sizes the audit enlarges the text, which pushes some of it off the
-                // screen. The tests with the largest text find what is really clipped.
-                !usesLargestText || label.map(Self.wrappedLabels.contains) ?? false
+            screen, in: app, measuresTextSize: Self.lastTexts[screen] != nil, bottomBar: bottomBar,
+            isExpected: { type, label in
+                // Unless it is the largest already, the audit enlarges the text, and then reports
+                // what that pushes off the screen without an element.
+                guard let label else { return !usesLargestText }
+                if type == .textClipped {
+                    // The reason is audited with the largest text, where all of it is on screen
+                    return Self.wrappedLabels.contains(label)
+                        || (!usesLargestText && label.hasPrefix(Self.unavailableReason))
+                }
+                return Self.unavailableTexts.contains { label.hasPrefix($0) }
             }
         )
     }
@@ -85,7 +98,11 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         var heights: [String: CGFloat] = [:]
         for label in labels {
             let predicate = NSPredicate(format: "label BEGINSWITH %@", label)
-            let text = app.staticTexts.matching(predicate).firstMatch
+            let texts = app.staticTexts.matching(predicate)
+            // The chat behind a sheet can have the same text
+            let text = texts.count > 1
+                ? texts.allElementsBoundByIndex.first(where: \.isHittable) ?? texts.firstMatch
+                : texts.firstMatch
             let element = text.exists ? text : app.buttons.matching(predicate).firstMatch
             XCTAssertTrue(element.waitForExistence(timeout: Self.slowRunnerTimeout), "\(label) should be shown")
             heights[label] = element.frame.height
@@ -188,6 +205,14 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
             }
             assertTextGrows(on: screen, from: before, to: after)
         }
+
+        // Growing is not enough for the texts whose clipping is set aside: cut to one line they
+        // would grow too. In full they take several lines at the largest size.
+        for text in Self.wrappedLabels where text != "Generate" {
+            let before = try XCTUnwrap(normal["Models"]?[text], text)
+            let after = try XCTUnwrap(largest["Models"]?[text], text)
+            XCTAssertGreaterThan(after, before * 4, "\(text) should be shown in full")
+        }
     }
 
     @MainActor
@@ -225,17 +250,11 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
 
         app = launch(arguments, modelUnavailable: true)
         XCTAssertTrue(app.buttons["Continue Anyway"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        result["Unavailable model"] = heights(
-            of: [
-                "Apple Intelligence Not Available", "Apple Intelligence is turned off",
-                "Open Settings", "Continue Anyway"
-            ],
-            in: app
-        )
+        result["Unavailable model"] = heights(of: Self.unavailableTexts, in: app)
 
         app = launch(arguments, hasSeenWelcome: false)
         var current: String?
-        for (title, description) in Self.welcomePages {
+        for (title, subtitle, description) in Self.welcomePages {
             if let current {
                 turnPage(from: current, to: title, in: app)
             } else {
@@ -243,7 +262,7 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
             }
             current = title
             let button = title == Self.welcomePages.last?.title ? "Get Started" : "Continue"
-            result[title] = heights(of: [title, description, button], in: app)
+            result[title] = heights(of: [title, subtitle, description, button], in: app)
         }
         return result
     }
@@ -281,7 +300,7 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         let app = launch(arguments, hasSeenWelcome: false)
         var current: String?
 
-        for (title, description) in Self.welcomePages {
+        for (title, _, description) in Self.welcomePages {
             if let current {
                 turnPage(from: current, to: title, in: app)
             } else {
