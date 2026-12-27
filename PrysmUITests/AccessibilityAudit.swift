@@ -202,9 +202,9 @@ extension XCTestCase {
                     }
                     return true
                 }
-                if isAfterUnfinishedAudit, !issues.isEmpty, attempt < attempts {
-                    // An audit that does not finish can leave the text enlarged. This one has put
-                    // it back, so what is really wrong is found again.
+                if isAfterUnfinishedAudit, attempt < attempts {
+                    // An audit that does not finish can leave the text enlarged, which can cause
+                    // findings and hide others. This one has put it back, so only the next counts.
                     isAfterUnfinishedAudit = false
                     let found = issues.map(\.text).joined(separator: "\n")
                     XCTContext.runActivity(named: "Audit \(attempt) of \(screen) is repeated: \(found)") { _ in }

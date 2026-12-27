@@ -41,11 +41,14 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         "Apple Intelligence Not Available", unavailableReason, "Open Settings", "Continue Anyway"
     ]
 
-    /// At accessibility sizes SwiftUI wraps the text of a Label around its icon. The audit then
-    /// reports these as clipped, although the screenshots show all of their text.
-    private static let wrappedLabels: Set<String> = [
-        "Generate", "On-Device Model", "Apple's privacy-focused language model",
-        "Fast responses · Privacy-focused · Offline capable"
+    /// At accessibility sizes SwiftUI wraps the text of a Label around its icon, and the audit
+    /// enlarges the text. It then reports these as clipped, although all of their text is shown.
+    private static let wrappedLabels: [String: Set<String>] = [
+        "Example": ["Generate"],
+        "Models": [
+            "On-Device Model", "Apple's privacy-focused language model",
+            "Fast responses · Privacy-focused · Offline capable"
+        ]
     ]
 
     /// Findings of every screen, so that one run reports them all.
@@ -72,10 +75,11 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         return launchForAudit(arguments, hasSeenWelcome: hasSeenWelcome, modelUnavailable: modelUnavailable)
     }
 
-    /// What is set aside here has to be measured by one of the text growth tests.
+    /// A text that is set aside here has to be measured by one of the text growth tests.
     @MainActor
     private func record(_ screen: String, in app: XCUIApplication, bottomBar: CGRect? = nil) throws {
         let usesLargestText = usesLargestText
+        let wrappedLabels = Self.wrappedLabels[screen] ?? []
         findings += try audit(
             screen, in: app, measuresTextSize: Self.lastTexts[screen] != nil, bottomBar: bottomBar,
             isExpected: { type, label in
@@ -84,7 +88,7 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
                 guard let label else { return !usesLargestText }
                 if type == .textClipped {
                     // The reason is audited with the largest text, where all of it is on screen
-                    return Self.wrappedLabels.contains(label)
+                    return wrappedLabels.contains(label)
                         || (!usesLargestText && label.hasPrefix(Self.unavailableReason))
                 }
                 return Self.unavailableTexts.contains { label.hasPrefix($0) }
@@ -206,12 +210,12 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
             assertTextGrows(on: screen, from: before, to: after)
         }
 
-        // Growing is not enough for the texts whose clipping is set aside: cut to one line they
-        // would grow too. In full they take several lines at the largest size.
-        for text in Self.wrappedLabels where text != "Generate" {
+        // Growing is not enough for the texts whose clipping is set aside: cut short they would
+        // grow too. In full they are 7.6 or more times as high, and with a line less under 7.
+        for text in Self.wrappedLabels["Models"] ?? [] {
             let before = try XCTUnwrap(normal["Models"]?[text], text)
             let after = try XCTUnwrap(largest["Models"]?[text], text)
-            XCTAssertGreaterThan(after, before * 4, "\(text) should be shown in full")
+            XCTAssertGreaterThan(after, before * 7, "\(text) should be shown in full")
         }
     }
 
