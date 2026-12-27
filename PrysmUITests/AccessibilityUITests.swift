@@ -53,26 +53,18 @@ final class AccessibilityUITests: XCTestCase {
         let app = launchApp(arguments)
         try record("Chat", in: app)
 
-        app.buttons["Chats"].tap()
-        XCTAssertTrue(app.navigationBars["Chats"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        tap(app.buttons["Chats"], toShow: app.navigationBars["Chats"])
         try record("Chats", in: app)
         app.navigationBars["Chats"].buttons["Close"].tap()
 
-        let newChat = app.buttons["New Chat"]
-        XCTAssertTrue(newChat.waitForExistence(timeout: Self.slowRunnerTimeout))
-        newChat.tap()
-        XCTAssertTrue(app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout))
+        tap(app.buttons["New Chat"], toShow: app.staticTexts[Self.emptyStateSubtitle])
         try record("Empty chat", in: app)
 
-        app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        tap(app.tabBars.buttons["Settings"], toShow: app.navigationBars["Settings"])
         try record("Settings", in: app)
 
-        app.tabBars.buttons["Model"].tap()
-        let parameters = app.buttons["Parameters"]
-        XCTAssertTrue(parameters.waitForExistence(timeout: Self.slowRunnerTimeout))
-        parameters.tap()
-        XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: Self.slowRunnerTimeout))
+        tap(app.tabBars.buttons["Model"], toShow: app.buttons["Parameters"])
+        tap(app.buttons["Parameters"], toShow: app.sliders.firstMatch)
         try record("Parameters", in: app)
 
         XCTAssertTrue(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
@@ -122,15 +114,11 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     private func textHeights(at size: String) throws -> [String: [String: CGFloat]] {
         let app = launchApp(["-UIPreferredContentSizeCategoryName", size])
-        app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        tap(app.tabBars.buttons["Settings"], toShow: app.navigationBars["Settings"])
         let settings = try textHeightsToTheEnd(of: app)
 
-        app.tabBars.buttons["Model"].tap()
-        let parameters = app.buttons["Parameters"]
-        XCTAssertTrue(parameters.waitForExistence(timeout: Self.slowRunnerTimeout))
-        parameters.tap()
-        XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: Self.slowRunnerTimeout))
+        tap(app.tabBars.buttons["Model"], toShow: app.buttons["Parameters"])
+        tap(app.buttons["Parameters"], toShow: app.sliders.firstMatch)
         return ["Settings": settings, "Parameters": try textHeightsToTheEnd(of: app)]
     }
 

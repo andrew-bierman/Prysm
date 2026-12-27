@@ -45,6 +45,20 @@ extension XCTestCase {
         return app
     }
 
+    /// Taps, and taps once more if nothing happened: loaded runners can swallow a tap.
+    @MainActor
+    func tap(_ element: XCUIElement, toShow target: XCUIElement) {
+        let slowRunnerTimeout: TimeInterval = 10
+        XCTAssertTrue(element.waitForExistence(timeout: slowRunnerTimeout), "\(element) should exist")
+        element.tap()
+        if target.waitForExistence(timeout: 3) { return }
+        if element.exists && element.isHittable {
+            XCTContext.runActivity(named: "The first tap on \(element) had no effect") { _ in }
+            element.tap()
+        }
+        XCTAssertTrue(target.waitForExistence(timeout: slowRunnerTimeout), "\(element) should show \(target)")
+    }
+
     // MARK: - Audit
 
     /// Audits what is on screen and returns the findings.
