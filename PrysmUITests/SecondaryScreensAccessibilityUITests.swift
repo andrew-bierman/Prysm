@@ -81,6 +81,11 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
     }
 
     @MainActor
+    private func record(_ screen: String, in app: XCUIApplication) throws {
+        findings += try audit(screen, in: app, measuresTextSize: Self.lastTexts[screen] != nil)
+    }
+
+    @MainActor
     private func auditAssistantAndModels(_ arguments: [String]) throws {
         let app = launchForAudit(arguments)
 
@@ -89,17 +94,17 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         let example = app.navigationBars["Recipe Ideas"]
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Recipe Ideas'")).firstMatch, toShow: example)
         XCTAssertTrue(app.buttons["Generate"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        findings += try audit("Example", in: app)
+        try record("Example", in: app)
         example.buttons["Close"].tap()
         XCTAssertTrue(example.waitForNonExistence(timeout: Self.slowRunnerTimeout), "Close should dismiss the example")
 
-        findings += try audit("Examples", in: app, measuresTextSize: true)
+        try record("Examples", in: app)
 
         openInstructions(in: app)
-        findings += try audit("Instructions", in: app, measuresTextSize: true)
+        try record("Instructions", in: app)
 
         openModels(in: app)
-        findings += try audit("Models", in: app, measuresTextSize: true)
+        try record("Models", in: app)
 
         assertNoFindings()
     }

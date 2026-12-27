@@ -44,31 +44,36 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     @MainActor
+    private func record(_ screen: String, in app: XCUIApplication) throws {
+        findings += try audit(screen, in: app, measuresTextSize: Self.formScreens.contains(screen))
+    }
+
+    @MainActor
     private func auditMainScreens(_ arguments: [String]) throws {
         let app = launchApp(arguments)
-        findings += try audit("Chat", in: app)
+        try record("Chat", in: app)
 
         app.buttons["Chats"].tap()
         XCTAssertTrue(app.navigationBars["Chats"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        findings += try audit("Chats", in: app)
+        try record("Chats", in: app)
         app.navigationBars["Chats"].buttons["Close"].tap()
 
         let newChat = app.buttons["New Chat"]
         XCTAssertTrue(newChat.waitForExistence(timeout: Self.slowRunnerTimeout))
         newChat.tap()
         XCTAssertTrue(app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout))
-        findings += try audit("Empty chat", in: app)
+        try record("Empty chat", in: app)
 
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        findings += try audit("Settings", in: app, measuresTextSize: true)
+        try record("Settings", in: app)
 
         app.tabBars.buttons["Model"].tap()
         let parameters = app.buttons["Parameters"]
         XCTAssertTrue(parameters.waitForExistence(timeout: Self.slowRunnerTimeout))
         parameters.tap()
         XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: Self.slowRunnerTimeout))
-        findings += try audit("Parameters", in: app, measuresTextSize: true)
+        try record("Parameters", in: app)
 
         XCTAssertTrue(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
     }
