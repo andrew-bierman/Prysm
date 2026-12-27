@@ -343,6 +343,8 @@ final class AccessibilityUITests: XCTestCase {
         // Drags above the keyboard, which covers the middle of the chat
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        let arriving = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'And another paragraph'")).firstMatch
+        XCTAssertTrue(arriving.waitForExistence(timeout: Self.slowRunnerTimeout), "The answer should be arriving")
         top.press(forDuration: 0.05, thenDragTo: bottom)
 
         // While the chat follows the answer, every paragraph moves the start of the answer up
