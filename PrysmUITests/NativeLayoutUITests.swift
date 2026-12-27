@@ -214,6 +214,11 @@ final class NativeLayoutUITests: XCTestCase {
         let defaultValue = try XCTUnwrap(creativity.value as? String)
 
         creativity.adjust(toNormalizedSliderPosition: 1)
+        // XCUITest adjusts sliders on a best effort: on a loaded runner the handle was held but not moved.
+        if !wait(for: creativity, toMatch: "value != %@", defaultValue) {
+            XCTContext.runActivity(named: "The first drag did not move the slider") { _ in }
+            creativity.adjust(toNormalizedSliderPosition: 1)
+        }
         XCTAssertTrue(wait(for: creativity, toMatch: "value != %@", defaultValue), "Dragging should change creativity")
 
         resetParameters(in: app)
