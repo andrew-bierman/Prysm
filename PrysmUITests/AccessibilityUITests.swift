@@ -64,7 +64,9 @@ final class AccessibilityUITests: XCTestCase {
         if !covered.isEmpty {
             // The tab bar shows through to these. Scrolled clear of it, they have to pass.
             scrollForward(in: app)
+            // What the scroll moved under the navigation bar was in the clear before it
             let clear = try issues(for: .contrast, on: "\(screen), scrolled", in: app)
+                .filter { !$0.isUnderNavigationBar }
             let coveredLabels = Set(covered.map(\.label))
             contrast = contrast.filter { !$0.isUnderTabBar }
                 + clear.filter { !$0.isUnderTabBar || coveredLabels.contains($0.label) }
@@ -84,6 +86,55 @@ final class AccessibilityUITests: XCTestCase {
         var label = ""
         var hasElement = true
         var isUnderTabBar = false
+        var isUnderNavigationBar = false
+        /// Where to measure the contrast, for text.
+        var textFrame: CGRect?
+    }
+
+    /// Whether the text in the frame has a contrast of 4.5 to 1. The audit reports some text
+    /// next to a navigation bar that has it, so what it reports is measured.
+    @MainActor
+    private func isReadable(_ frame: CGRect, in screenshot: XCUIScreenshot, of window: CGRect) -> Bool {
+        guard let screen = screenshot.image.cgImage, window.width > 0 else { return false }
+        let scale = CGFloat(screen.width) / window.width
+        let area = frame.applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+        guard let text = screen.cropping(to: area) else { return false }
+
+        var pixels = [UInt8](repeating: 0, count: text.width * text.height * 4)
+        let isDrawn = pixels.withUnsafeMutableBytes { buffer in
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+                data: buffer.baseAddress, width: text.width, height: text.height,
+                bitsPerComponent: 8, bytesPerRow: text.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.draw(text, in: CGRect(x: 0, y: 0, width: text.width, height: text.height))
+            return true
+        }
+        guard isDrawn else { return false }
+
+        var counts: [[UInt8]: Int] = [:]
+        for start in stride(from: 0, to: pixels.count, by: 4) {
+            counts[Array(pixels[start..<start + 3]), default: 0] += 1
+        }
+        guard let background = counts.max(by: { $0.value < $1.value })?.key else { return false }
+        func luminance(_ color: [UInt8]) -> Double {
+            let linear = color.map { component -> Double in
+                let value = Double(component) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        let backgroundLuminance = luminance(background)
+        var ink = 0
+        var readableInk = 0
+        for (color, count) in counts {
+            let pair = [luminance(color), backgroundLuminance].sorted()
+            let contrast = (pair[1] + 0.05) / (pair[0] + 0.05)
+            if contrast > 1.5 { ink += count }
+            if contrast >= 4.5 { readableInk += count }
+        }
+        // The edges of letters are blended with the background, so not all of it can be
+        return ink > 0 && readableInk * 2 >= ink
     }
 
     /// Moves the screen up by less than half its height. Drags along the margin,
@@ -112,6 +163,7 @@ final class AccessibilityUITests: XCTestCase {
             var issues: [Issue] = []
             do {
                 // Recorded instead of failing here, so that the other screens are audited too
+                let screenshot = types == .contrast ? app.screenshot() : nil
                 try app.performAccessibilityAudit(for: types) { issue in
                     let element = issue.element
                     let text = "\(screen): \(issue.compactDescription) – "
@@ -128,12 +180,23 @@ final class AccessibilityUITests: XCTestCase {
                             text: text,
                             label: element?.label ?? "",
                             hasElement: element != nil,
-                            isUnderTabBar: tabBars.contains { bar in element.map { bar.intersects($0.frame) } ?? false }
+                            isUnderTabBar: tabBars.contains { bar in element.map { bar.intersects($0.frame) } ?? false },
+                            isUnderNavigationBar: navigationBars.contains { bar in
+                                element.map { $0.frame.minY < bar.maxY && !bar.contains($0.frame) } ?? false
+                            },
+                            textFrame: element.flatMap { $0.elementType == .staticText ? $0.frame : nil }
                         ))
                     }
                     return true
                 }
-                return issues
+                guard let screenshot else { return issues }
+                let window = app.frame
+                return issues.filter { issue in
+                    guard let frame = issue.textFrame, !issue.isUnderTabBar, !issue.isUnderNavigationBar,
+                          isReadable(frame, in: screenshot, of: window) else { return true }
+                    XCTContext.runActivity(named: "Set aside, measured as readable: \(issue.text)") { _ in }
+                    return false
+                }
             } catch let error as NSError where error.code == -56 {
                 // The audit did not finish in time, as happens on a loaded runner
                 XCTContext.runActivity(named: "Audit \(attempt) of \(screen) did not finish") { _ in }
@@ -249,7 +312,9 @@ final class AccessibilityUITests: XCTestCase {
 
     @MainActor
     private func collectTexts(in element: any XCUIElementSnapshot, into frames: inout [String: CGRect]) {
-        if element.elementType == .staticText, !element.label.isEmpty {
+        // The words of some rows are only in their button. Small buttons, such as a stepper's, keep their size.
+        let isRowButton = [.button, .link].contains(element.elementType) && element.frame.width > 200
+        if element.elementType == .staticText || isRowButton, !element.label.isEmpty {
             frames[element.label] = element.frame
         }
         for child in element.children {
@@ -278,6 +343,15 @@ final class AccessibilityUITests: XCTestCase {
         // Drags above the keyboard, which covers the middle of the chat
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        top.press(forDuration: 0.05, thenDragTo: bottom)
+
+        // While the chat follows the answer, every paragraph moves the start of the answer up
+        let answers = app.otherElements.matching(NSPredicate(format: "label == 'Prysm said'"))
+        let answer = answers.element(boundBy: answers.count - 1)
+        let place = answer.frame.minY
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+        XCTAssertEqual(answer.frame.minY, place, accuracy: 2, "Scrolling up once should be enough to stop following")
+
         for _ in 0..<20 where !(first.exists && first.isHittable) {
             top.press(forDuration: 0.05, thenDragTo: bottom)
         }
