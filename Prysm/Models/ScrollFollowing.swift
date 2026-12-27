@@ -20,6 +20,10 @@ struct ScrollFollowing: Equatable {
         var isAtEnd: Bool {
             contentHeight - visibleEnd < 60
         }
+
+        func hasResized(from old: Position) -> Bool {
+            contentHeight != old.contentHeight || containerHeight != old.containerHeight
+        }
     }
 
     private(set) var isFollowing = true
@@ -31,10 +35,9 @@ struct ScrollFollowing: Equatable {
     mutating func update(from old: Position, to new: Position) {
         if new.isAtEnd {
             isFollowing = true
-        } else if new.visibleEnd < old.visibleEnd,
-                  new.contentHeight == old.contentHeight,
-                  new.containerHeight == old.containerHeight {
-            // New text and the keyboard also move the end away; only this is scrolling up
+        } else if new.visibleEnd < old.visibleEnd, isBeingScrolled || !new.hasResized(from: old) {
+            // Without a gesture, new text or the keyboard may have moved the end away.
+            // During one it is the person, even if text arrives in the same update.
             isFollowing = false
         }
     }

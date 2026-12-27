@@ -110,6 +110,30 @@ struct ChatAnnouncementTests {
         #expect(following.isFollowing)
     }
 
+    @Test("Scrolling up counts when text arrives in the same moment")
+    func testScrollingUpWhileTextArrives() {
+        var following = ScrollFollowing()
+        following.isBeingScrolled = true
+        following.update(
+            from: Position(visibleEnd: 1000, contentHeight: 1000, containerHeight: 500),
+            to: Position(visibleEnd: 900, contentHeight: 1100, containerHeight: 500)
+        )
+        following.isBeingScrolled = false
+        #expect(!following.shouldScroll, "The person should stay where they scrolled to")
+    }
+
+    @Test("Touching the chat while text arrives does not stop following")
+    func testTouchWhileTextArrives() {
+        var following = ScrollFollowing()
+        following.isBeingScrolled = true
+        following.update(
+            from: Position(visibleEnd: 1000, contentHeight: 1000, containerHeight: 500),
+            to: Position(visibleEnd: 1000, contentHeight: 1200, containerHeight: 500)
+        )
+        following.isBeingScrolled = false
+        #expect(following.shouldScroll)
+    }
+
     @Test("The keyboard does not stop following, and sending a message resumes it")
     func testKeyboardAndSending() {
         var following = ScrollFollowing()

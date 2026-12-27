@@ -80,6 +80,7 @@ final class MainFlowsUITests: XCTestCase {
         // Loaded runners can swallow the first tap right after launch if the tab bar is still settling.
         let selected = NSPredicate(format: "isSelected == true")
         if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: tab)], timeout: 3) != .completed {
+            XCTContext.runActivity(named: "The first tap on \(name) had no effect") { _ in }
             tab.tap()
             XCTAssertTrue(
                 XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: tab)], timeout: Self.slowRunnerTimeout) == .completed,
