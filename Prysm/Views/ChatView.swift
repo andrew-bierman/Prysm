@@ -208,19 +208,25 @@ struct ChatView: View {
 #endif
             .onScrollGeometryChange(for: ScrollFollowing.Position.self) { geometry in
                 ScrollFollowing.Position(
-                    offset: geometry.contentOffset.y,
+                    // The visible rectangle includes what is behind the composer and the
+                    // keyboard. The container size does not.
+                    visibleEnd: geometry.visibleRect.maxY - geometry.contentInsets.bottom,
                     contentHeight: geometry.contentSize.height,
-                    scrollViewHeight: geometry.containerSize.height,
-                    topInset: geometry.contentInsets.top,
-                    bottomInset: geometry.contentInsets.bottom
+                    containerHeight: geometry.containerSize.height
                 )
             } action: { old, new in
                 following.update(from: old, to: new)
             }
             .onScrollPhaseChange { _, phase in
-                following.isBeingScrolled = switch phase {
-                case .tracking, .interacting, .decelerating: true
-                default: false
+                switch phase {
+                case .tracking, .interacting, .decelerating:
+                    following.isBeingScrolled = true
+                    following.isAnimating = false
+                case .idle:
+                    following.isBeingScrolled = false
+                    following.isAnimating = false
+                default:
+                    following.isBeingScrolled = false
                 }
             }
             .onChange(of: viewModel.displayedEntries.count) { _, _ in
@@ -263,7 +269,8 @@ struct ChatView: View {
     /// Scrolls to new content, unless the person is reading further up.
     private func follow(_ id: String, with proxy: ScrollViewProxy, animated: Bool = true) {
         guard following.shouldScroll else { return }
-        withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.3) : nil) {
+        following.isAnimating = animated && !reduceMotion
+        withAnimation(following.isAnimating ? .easeOut(duration: 0.3) : nil) {
             proxy.scrollTo(id, anchor: .bottom)
         }
     }

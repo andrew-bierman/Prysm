@@ -134,24 +134,20 @@ struct ChatAnnouncementTests {
         #expect(following.shouldScroll)
     }
 
-    @Test("One scroll up is enough while the keyboard is open")
-    func testScrollingUpAboveTheKeyboard() {
-        func position(offset: CGFloat, contentHeight: CGFloat = 2000) -> Position {
-            Position(offset: offset, contentHeight: contentHeight, scrollViewHeight: 874, topInset: 116, bottomInset: 430)
-        }
-        let end = position(offset: 1556)
-        #expect(end.isAtEnd)
+    @Test("The jump back as the chat starts to scroll by itself does not stop following")
+    func testOwnAnimation() {
+        // Positions that SwiftUI reported after a message was sent
+        let sent = Position(visibleEnd: 434, contentHeight: 434, containerHeight: 331)
+        let start = Position(visibleEnd: 354, contentHeight: 434, containerHeight: 331)
 
         var following = ScrollFollowing()
-        following.isBeingScrolled = true
-        following.update(from: end, to: position(offset: 1386))
-        following.isBeingScrolled = false
-        #expect(!following.shouldScroll)
+        following.isAnimating = true
+        following.update(from: sent, to: start)
+        #expect(following.shouldScroll)
 
-        following.update(from: position(offset: 1386), to: position(offset: 1386, contentHeight: 2180))
-        #expect(!following.shouldScroll)
-        following.update(from: position(offset: 1386, contentHeight: 2180), to: position(offset: 1736, contentHeight: 2180))
-        #expect(following.shouldScroll, "Back at the end, new text is followed again")
+        following.isAnimating = false
+        following.update(from: sent, to: start)
+        #expect(!following.shouldScroll, "Without an animation, it is the person")
     }
 
     @Test("The keyboard does not stop following, and sending a message resumes it")
