@@ -37,6 +37,7 @@ Build every screen from system containers and controls.
 - `.sheet` for modal tasks, with `.cancellationAction` and `.confirmationAction` toolbar items as the task needs.
 - `Form` or `List` with `Section` headers and footers for settings, options and grouped content.
 - `.safeAreaBar` or `.safeAreaInset` for controls attached to the bottom edge, such as the chat composer.
+- `Button("Title", systemImage: ...)` on every toolbar/sheet action, with iOS 27.0/27.1+ vertical-bar APIs (`.topBarPinnedTrailing`, `ToolbarOverflowMenu`, `.toolbarVerticalBehavior(.disabled)`, `.axisBehavior(.horizontalOnly)`) gated via `#if os(iOS) && compiler(>=6.4)` + `#available(iOS 27.0/27.1, *)`. Never hide action bars with `.toolbar(.hidden, ...)`, and verify iOS UI PRs with an `iPhone Duo` Simulator build on `macmini-andrew` (see [REVIEW.md](REVIEW.md)).
 
 **Do not use**
 
