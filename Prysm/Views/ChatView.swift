@@ -45,51 +45,44 @@ struct ChatView: View {
 #endif
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Button {
+                Button("Chats", systemImage: "bubble.left.and.bubble.right") {
                     showChats = true
-                } label: {
-                    Label("Chats", systemImage: "bubble.left.and.bubble.right")
                 }
                 .help("Show saved chats")
             }
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                if showTokenCount {
+            // Isolated from action items so a text-only readout never keeps them horizontal.
+            if showTokenCount {
+                ToolbarItem(placement: .primaryAction) {
                     Text("\(viewModel.session.transcript.estimatedTokenCount) tokens")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondaryText)
                         .accessibilityLabel("\(viewModel.session.transcript.estimatedTokenCount) tokens used")
                 }
-
-                Button(action: viewModel.startNewChat) {
-                    Label("New Chat", systemImage: "square.and.pencil")
-                }
-                .help("Start a new chat")
-                .disabled(!viewModel.hasConversationHistory && !viewModel.isGenerating)
-
-                Button(action: { showInstructionsSheet = true }) {
-                    Label("Instructions", systemImage: useCustomInstructions ? "doc.text.fill" : "doc.text")
-                        .foregroundStyle(useCustomInstructions ? Color.accentColor : Color.primary)
-                }
-                .help("Customize AI behavior")
-
-                Menu {
-                    Button(action: { showTokenCount.toggle() }) {
-                        Label(showTokenCount ? "Hide Token Count" : "Show Token Count", systemImage: "number")
-                    }
-                    ShareChatLink(title: "Share Conversation", chat: canActOnConversation ? viewModel.savedChat : nil)
-                    Divider()
-                    Button(role: .destructive) {
-                        showDeleteChatAlert = true
-                    } label: {
-                        Label("Delete Chat", systemImage: "trash")
-                    }
-                    .disabled(!canActOnConversation)
-                } label: {
-                    Label("More", systemImage: "ellipsis")
-                }
+                .horizontalBarOnly()
             }
+
+#if os(iOS) && compiler(>=6.4)
+            if #available(iOS 27.0, *) {
+                ToolbarItem(placement: .primaryAction) {
+                    instructionsButton
+                }
+                .highToolbarVisibilityPriority()
+
+                ToolbarItem(placement: .topBarPinnedTrailing) {
+                    newChatButton
+                }
+
+                ToolbarOverflowMenu {
+                    overflowMenuItems
+                }
+            } else {
+                legacyTrailingToolbarItems
+            }
+#else
+            legacyTrailingToolbarItems
+#endif
         }
         .sheet(isPresented: $showChats) {
             ChatsView(viewModel: viewModel)
@@ -139,6 +132,46 @@ struct ChatView: View {
     }
 
     // MARK: - View Components
+
+    private var newChatButton: some View {
+        Button("New Chat", systemImage: "square.and.pencil", action: viewModel.startNewChat)
+            .help("Start a new chat")
+            .disabled(!viewModel.hasConversationHistory && !viewModel.isGenerating)
+    }
+
+    private var instructionsButton: some View {
+        Button("Instructions", systemImage: useCustomInstructions ? "doc.text.fill" : "doc.text") {
+            showInstructionsSheet = true
+        }
+        .foregroundStyle(useCustomInstructions ? Color.accentColor : Color.primary)
+        .help("Customize AI behavior")
+    }
+
+    @ViewBuilder
+    private var overflowMenuItems: some View {
+        Button(showTokenCount ? "Hide Token Count" : "Show Token Count", systemImage: "number") {
+            showTokenCount.toggle()
+        }
+        ShareChatLink(title: "Share Conversation", chat: canActOnConversation ? viewModel.savedChat : nil)
+        Divider()
+        Button("Delete Chat", systemImage: "trash", role: .destructive) {
+            showDeleteChatAlert = true
+        }
+        .disabled(!canActOnConversation)
+    }
+
+    @ToolbarContentBuilder
+    private var legacyTrailingToolbarItems: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            newChatButton
+            instructionsButton
+            Menu {
+                overflowMenuItems
+            } label: {
+                Label("More", systemImage: "ellipsis")
+            }
+        }
+    }
 
     private var messagesView: some View {
         ScrollViewReader { proxy in
