@@ -30,8 +30,8 @@ final class GenerationUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Launches with a model script (see ScriptedModelService.Script). Seeding also
-    /// replaces anything an interrupted earlier run left in the test store.
+    /// Launches with a model script (see ScriptedModelService.Script). A seeded launch
+    /// also removes chats an interrupted earlier run left in the test store.
     @MainActor
     private func launchApp(model script: String, store: String = "disk", seeded: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
@@ -39,7 +39,7 @@ final class GenerationUITests: XCTestCase {
             "-hasSeenWelcome", "YES", "-uiTestConversationStore", store, "-uiTestModel", script
         ]
         if seeded {
-            app.launchArguments += ["-uiTestSeedConversation", "YES"]
+            app.launchArguments += ["-uiTestSeedConversation", "YES", "-uiTestEmptyConversationStore", "YES"]
         }
         app.launch()
         XCTAssertTrue(

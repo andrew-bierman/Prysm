@@ -89,14 +89,7 @@ extension UIComponentTests {
 
     @Test("NavigationCoordinator updates selections and notifies @Observable observers")
     func testNavigationCoordinatorObservation() {
-        let coordinator = NavigationCoordinator.shared
-        let initialTab = coordinator.tabSelection
-        let initialSplit = coordinator.splitViewSelection
-        defer {
-            coordinator.tabSelection = initialTab
-            coordinator.splitViewSelection = initialSplit
-        }
-
+        let coordinator = NavigationCoordinator()
         coordinator.navigate(to: .chat)
 
         let didNotify = OSAllocatedUnfairLock(initialState: false)
@@ -128,6 +121,16 @@ extension UIComponentTests {
         let attributed = MarkdownRenderer.parseInlineAttributedString(input)
         let plain = String(attributed.characters)
         #expect(plain.contains("Line 1 bold and code\nLine 2 link"))
+    }
+
+    @Test("Links, and nothing else, are underlined")
+    func testLinksAreUnderlined() {
+        let attributed = MarkdownRenderer.parseInlineAttributedString("See [the site](https://example.com) or **ask**")
+        let underlined = attributed.runs
+            .filter { $0.swiftUI.underlineStyle != nil }
+            .map { String(attributed[$0.range].characters) }
+
+        #expect(underlined == ["the site"])
     }
 
     @Test("MarkdownRenderer extracts fenced code blocks and handles unclosed streaming fences")

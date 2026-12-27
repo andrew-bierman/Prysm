@@ -8,10 +8,9 @@
 import SwiftUI
 import Observation
 
+/// Which section a window shows. Each window has its own.
 @Observable
 final class NavigationCoordinator {
-    @MainActor static let shared = NavigationCoordinator()
-
     var tabSelection: TabSelection = .chat
     var splitViewSelection: TabSelection? = .chat
 
@@ -20,7 +19,7 @@ final class NavigationCoordinator {
         splitViewSelection ?? tabSelection
     }
 
-    private init() {
+    init() {
 #if DEBUG
         if let raw = UserDefaults.standard.string(forKey: "uiTestInitialTab"),
            let tab = TabSelection(rawValue: raw) {

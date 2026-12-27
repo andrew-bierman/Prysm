@@ -20,6 +20,11 @@ enum AppAppearanceSettings {
         }
     }
 
+    /// The system's accent colors are too light to read as text on a light background.
+    static func tintColor(for name: String, in colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? tintColor(for: name) : bubbleColor(for: name)
+    }
+
     static func tintColor(for name: String) -> Color {
         switch name {
         case "purple":
@@ -35,16 +40,38 @@ enum AppAppearanceSettings {
         }
     }
 
-    static func dynamicTypeSize(for fontSize: String) -> DynamicTypeSize {
+    /// The fill of a sent message. Darker than the tint, so that white text on
+    /// it is readable in light and dark appearance.
+    static func bubbleColor(for name: String) -> Color {
+        switch name {
+        case "purple":
+            return Color(red: 0.557, green: 0.247, blue: 0.749)
+        case "pink":
+            return Color(red: 0.788, green: 0.094, blue: 0.290)
+        case "green":
+            return Color(red: 0.118, green: 0.482, blue: 0.204)
+        case "orange":
+            return Color(red: 0.702, green: 0.290, blue: 0)
+        default:
+            return Color(red: 0, green: 0.384, blue: 0.800)
+        }
+    }
+
+    static let bubbleTextColor = Color.white
+
+    /// Nil follows the system, including its accessibility sizes.
+    static func dynamicTypeSize(for fontSize: String) -> DynamicTypeSize? {
         switch fontSize {
         case "small":
             return .small
+        case "medium":
+            return .medium
         case "large":
             return .large
         case "xlarge":
             return .xLarge
         default:
-            return .medium
+            return nil
         }
     }
 }
@@ -87,6 +114,7 @@ enum LaunchSheet: Identifiable, Equatable {
 @main
 struct PrysmApp: App {
     @State private var modelService = ModelServiceFactory.makeForLaunch()
+    @State private var chatLibrary = ChatLibrary.makeForLaunch()
     @Environment(\.scenePhase) private var scenePhase
     @State private var activeSheet: LaunchSheet?
     @State private var presentedUnavailableReason: SystemLanguageModel.Availability.UnavailableReason?
@@ -94,22 +122,27 @@ struct PrysmApp: App {
     @AppStorage("hasSeenWelcome") private var hasSeenWelcome = false
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("accentColor") private var accentColorName = "blue"
-    @AppStorage("fontSize") private var fontSize = "medium"
+    @AppStorage("fontSize") private var fontSize = "system"
 
     var body: some Scene {
         WindowGroup {
-            AdaptiveNavigationView(modelService: modelService)
+            AdaptiveNavigationView(modelService: modelService, chatLibrary: chatLibrary)
 #if os(macOS)
             .frame(minWidth: 900, minHeight: 600)
 #endif
             .preferredColorScheme(AppAppearanceSettings.colorScheme(for: appearanceMode))
-            .tint(AppAppearanceSettings.tintColor(for: accentColorName))
-            .dynamicTypeSize(AppAppearanceSettings.dynamicTypeSize(for: fontSize))
+            .modifier(AccentTint(accentColorName: accentColorName))
+            .transformEnvironment(\.dynamicTypeSize) { size in
+                if let chosenSize = AppAppearanceSettings.dynamicTypeSize(for: fontSize) {
+                    size = chosenSize
+                }
+            }
             .onAppear {
                 checkModelAvailability()
                 presentWelcomeIfNeeded()
             }
             .onChange(of: scenePhase) { _, newPhase in
+                chatLibrary.saveUnwrittenChats()
                 if newPhase == .active {
                     checkModelAvailability()
                 }
@@ -134,14 +167,7 @@ struct PrysmApp: App {
             }
         }
         .commands {
-            CommandMenu("Go") {
-                ForEach(Array(TabSelection.allCases.enumerated()), id: \.element) { index, tab in
-                    Button(tab.displayName) {
-                        NavigationCoordinator.shared.navigate(to: tab)
-                    }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                }
-            }
+            ChatCommands()
         }
 #if os(macOS)
         .defaultSize(width: 1200, height: 800)

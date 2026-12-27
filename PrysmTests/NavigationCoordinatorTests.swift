@@ -11,8 +11,7 @@ struct NavigationCoordinatorTests {
 
     @Test("Default selection is chat")
     func testDefaultSelection() {
-        let coordinator = NavigationCoordinator.shared
-        coordinator.navigate(to: .chat)
+        let coordinator = NavigationCoordinator()
 
         #expect(coordinator.tabSelection == .chat)
         #expect(coordinator.splitViewSelection == .chat)
@@ -20,8 +19,7 @@ struct NavigationCoordinatorTests {
 
     @Test("navigate(to:) updates both tabSelection and splitViewSelection for all tabs")
     func testNavigateAllTabs() {
-        let coordinator = NavigationCoordinator.shared
-        defer { coordinator.navigate(to: .chat) }
+        let coordinator = NavigationCoordinator()
 
         for tab in TabSelection.allCases {
             coordinator.navigate(to: tab)
@@ -32,9 +30,8 @@ struct NavigationCoordinatorTests {
 
     @Test("splitViewSelection supports nil fallback without altering tabSelection")
     func testSplitViewSelectionNilFallback() {
-        let coordinator = NavigationCoordinator.shared
+        let coordinator = NavigationCoordinator()
         coordinator.navigate(to: .settings)
-        defer { coordinator.navigate(to: .chat) }
 
         coordinator.splitViewSelection = nil
         #expect(coordinator.splitViewSelection == nil)
@@ -44,11 +41,22 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.splitViewSelection == .model)
     }
 
+    @Test("Navigating in one window leaves another where it is")
+    func testWindowsAreIndependent() {
+        let first = NavigationCoordinator()
+        let second = NavigationCoordinator()
+
+        first.navigate(to: .settings)
+
+        #expect(first.tabSelection == .settings)
+        #expect(second.tabSelection == .chat)
+        #expect(second.splitViewSelection == .chat)
+    }
+
     @Test("A cleared split view selection keeps showing the open section, and is restored")
     func testClearedSplitViewSelectionIsRestored() {
-        let coordinator = NavigationCoordinator.shared
+        let coordinator = NavigationCoordinator()
         coordinator.navigate(to: .model)
-        defer { coordinator.navigate(to: .chat) }
 
         coordinator.splitViewSelection = nil
         #expect(coordinator.visibleSection == .model)
@@ -59,9 +67,8 @@ struct NavigationCoordinatorTests {
 
     @Test("Restoring does not replace an existing split view selection")
     func testRestoreKeepsExistingSelection() {
-        let coordinator = NavigationCoordinator.shared
+        let coordinator = NavigationCoordinator()
         coordinator.navigate(to: .model)
-        defer { coordinator.navigate(to: .chat) }
 
         coordinator.splitViewSelection = .settings
         coordinator.restoreSplitViewSelection()

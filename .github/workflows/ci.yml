@@ -140,6 +140,11 @@ jobs:
           - part: iPad
             device: iPad
             tests: -only-testing:PrysmUITests/RegularWidthUITests
+          - part: iPhone C
+            device: iPhone
+            tests: >-
+              -only-testing:PrysmUITests/SavedChatsUITests
+              -only-testing:PrysmUITests/AccessibilityUITests
           # Runs everything the other parts do not name, so a new test class always runs somewhere.
           - part: iPhone B
             device: iPhone
@@ -147,6 +152,8 @@ jobs:
               -only-testing:PrysmUITests
               -skip-testing:PrysmUITests/MainFlowsUITests
               -skip-testing:PrysmUITests/RegularWidthUITests
+              -skip-testing:PrysmUITests/SavedChatsUITests
+              -skip-testing:PrysmUITests/AccessibilityUITests
 
     steps:
       - name: Checkout repository
@@ -207,8 +214,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             test
 
+      # Also after a pass: the screenshots in it show the main screens.
       - name: Upload UI test results
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: PrysmUITests-xcresult-${{ matrix.part }}

@@ -58,7 +58,7 @@ enum InstructionChangePolicy {
         case .keepCurrentChat:
             break
         case .startNewChat:
-            viewModel.refreshSession()
+            viewModel.startNewChat()
         }
     }
 }
@@ -73,11 +73,11 @@ struct InstructionChangeAlertModifier: ViewModifier {
             Button("Keep Current Chat", role: .cancel) {
                 InstructionChangePolicy.resolve(.keepCurrentChat, for: viewModel)
             }
-            Button("Start New Chat", role: .destructive) {
+            Button("Start New Chat") {
                 InstructionChangePolicy.resolve(.startNewChat, for: viewModel)
             }
         } message: {
-            Text("Changing instructions requires starting a new chat. Keep your current conversation or start fresh with the updated instructions.")
+            Text("New instructions apply to a new chat. Your current chat stays in Chats.")
         }
     }
 }

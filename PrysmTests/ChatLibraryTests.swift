@@ -1,0 +1,359 @@
+//
+//  ChatLibraryTests.swift
+//  PrysmTests
+//
+//  Testing the list of saved chats that all windows share
+//
+
+import Testing
+import Foundation
+import FoundationModels
+@testable import Prysm
+
+@MainActor
+struct ChatLibraryTests {
+
+    private final class Window: ChatOwner {
+        var deletionCount = 0
+
+        func openChatWasDeleted() {
+            deletionCount += 1
+        }
+    }
+
+    private func makeStore() -> ConversationStore {
+        ConversationStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("PrysmTests.ChatLibrary.\(UUID().uuidString)", isDirectory: true))
+    }
+
+    private func remove(_ store: ConversationStore) {
+        try? FileManager.default.removeItem(at: store.directory)
+    }
+
+    private func exchange(_ number: Int, _ question: String = "Question", _ answer: String = "Answer") -> [Transcript.Entry] {
+        [
+            StoredMessage(id: "p\(number)", role: .user, text: question).entry,
+            StoredMessage(id: "r\(number)", role: .assistant, text: answer).entry
+        ]
+    }
+
+    /// Saves a chat from a window that is closed again.
+    private func add(_ entries: [Transcript.Entry], to library: ChatLibrary) -> UUID {
+        let id = UUID()
+        let window = Window()
+        library.save(entries, as: id, for: window)
+        library.releaseClaims(of: window)
+        return id
+    }
+
+    // MARK: - Loading
+
+    @Test("All chats load newest first, and loading again changes nothing")
+    func testLoadAll() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let saved = ChatLibrary(store: store)
+        let older = add(exchange(1), to: saved)
+        let newer = add(exchange(2), to: saved)
+
+        let library = ChatLibrary(store: store)
+        #expect(!library.hasLoadedAll)
+        await library.loadAll()
+
+        #expect(library.hasLoadedAll)
+        #expect(library.chats.map(\.id) == [newer, older])
+        #expect(library.chats == saved.chats)
+        await library.loadAll()
+        #expect(library.chats.count == 2)
+    }
+
+    @Test("A chat used while the others load is not replaced, repeated or brought back")
+    func testChangesDuringLoad() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let saved = ChatLibrary(store: store)
+        let kept = add(exchange(1), to: saved)
+        let deleted = add(exchange(2), to: saved)
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        library.setOpenChat(kept)
+        #expect(library.restoreLastChat(for: window)?.id == kept)
+        let oldCopies = store.loadAllChats()
+        #expect(oldCopies.count == 2)
+
+        library.save(exchange(1) + exchange(3), as: kept, for: window)
+        library.delete(deleted, for: window)
+        // What loading finds when it read the files before those changes
+        for copy in oldCopies {
+            #expect(store.save(copy))
+        }
+        await library.loadAll()
+
+        #expect(library.chats.map(\.id) == [kept])
+        #expect(library.chat(kept)?.messages.map(\.id) == ["p1", "r1", "p3", "r3"])
+    }
+
+    @Test("Without a store, chats last as long as the library")
+    func testInMemory() {
+        let library = ChatLibrary()
+        #expect(library.hasLoadedAll)
+
+        let id = add(exchange(1), to: library)
+
+        #expect(library.chats.map(\.id) == [id])
+        library.deleteAll()
+        #expect(library.chats.isEmpty)
+    }
+
+    // MARK: - Saving
+
+    @Test("Saving updates the date only when the messages changed")
+    func testSaveUnchanged() throws {
+        let library = ChatLibrary()
+        let window = Window()
+        let id = UUID()
+        library.save(exchange(1), as: id, for: window)
+        let first = try #require(library.chat(id))
+        #expect(first.title == "Question")
+
+        library.save(exchange(1), as: id, for: window)
+        #expect(library.chat(id) == first)
+
+        library.save(exchange(1) + exchange(2), as: id, for: window)
+        #expect(try #require(library.chat(id)).updated > first.updated)
+    }
+
+    @Test("A chat without messages is never saved")
+    func testEmptyChatIsNotSaved() {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+
+        library.save([], as: UUID(), for: Window())
+
+        #expect(library.chats.isEmpty)
+        #expect(store.loadAllChats().isEmpty)
+    }
+
+    @Test("Saving a deleted chat does nothing")
+    func testSaveAfterDelete() {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        let id = UUID()
+        library.save(exchange(1), as: id, for: window)
+
+        #expect(library.delete(id, for: window))
+        library.save(exchange(1) + exchange(2), as: id, for: window)
+
+        #expect(library.chats.isEmpty)
+        #expect(store.loadAllChats().isEmpty)
+    }
+
+    @Test("Messages that could not be written are written with the next save")
+    func testFailedWriteIsRetried() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        let id = UUID()
+        // A file where the directory should be makes the first write fail
+        try Data("in the way".utf8).write(to: store.directory)
+
+        library.save(exchange(1), as: id, for: window)
+        #expect(library.chat(id) != nil)
+        #expect(store.loadChat(id) == nil)
+
+        try FileManager.default.removeItem(at: store.directory)
+        library.save(exchange(1), as: id, for: window)
+        #expect(store.loadChat(id)?.messages.map(\.id) == ["p1", "r1"])
+    }
+
+    @Test("A chat that could not be written is saved later, even after it was left", arguments: [true, false])
+    func testFailedWriteIsRetriedFromAnotherChat(savesAnotherChat: Bool) throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        try Data("in the way".utf8).write(to: store.directory)
+        let left = add(exchange(1), to: library)
+        #expect(library.hasUnsavedChanges)
+        library.saveUnwrittenChats()
+        #expect(library.hasUnsavedChanges)
+
+        try FileManager.default.removeItem(at: store.directory)
+        if savesAnotherChat {
+            _ = add(exchange(2), to: library)
+        } else {
+            library.saveUnwrittenChats()
+        }
+
+        #expect(store.loadChat(left)?.messages.map(\.id) == ["p1", "r1"])
+        #expect(!library.hasUnsavedChanges)
+    }
+
+    @Test("A chat that could not be deleted is reported, stays listed and can still be saved")
+    func testFailedDelete() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        let id = UUID()
+        library.save(exchange(1), as: id, for: window)
+        let chatsDirectory = store.fileURL(for: id).deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: chatsDirectory)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: chatsDirectory) }
+
+        #expect(!library.delete(id, for: window))
+        #expect(library.chats.map(\.id) == [id])
+        #expect(!library.deleteAll())
+        #expect(library.chats.map(\.id) == [id])
+        #expect(window.deletionCount == 1)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: chatsDirectory)
+        library.save(exchange(1) + exchange(2), as: id, for: window)
+        #expect(store.loadChat(id)?.messages.count == 4)
+        #expect(library.deleteAll())
+        #expect(store.loadAllChats().isEmpty)
+    }
+
+    // MARK: - Renaming
+
+    @Test("A new name survives more messages and a relaunch, and blank names are ignored")
+    func testRename() {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        let id = UUID()
+        library.save(exchange(1), as: id, for: window)
+
+        library.rename(id, to: "  Pasta plans ", for: window)
+        library.rename(id, to: " \n", for: window)
+        library.save(exchange(1) + exchange(2), as: id, for: window)
+
+        #expect(library.chat(id)?.title == "Pasta plans")
+        #expect(store.loadChat(id)?.title == "Pasta plans")
+        #expect(store.loadChat(id)?.messages.count == 4)
+    }
+
+    // MARK: - Search
+
+    @Test("Search finds titles and message text, ignoring case and accents")
+    func testSearch() {
+        let library = ChatLibrary()
+        let coffee = add(exchange(1, "Where to meet?", "Try the Café Lumière."), to: library)
+        let pasta = add(exchange(2, "Dinner ideas", "Pasta with pesto"), to: library)
+        library.rename(pasta, to: "Weekend", for: Window())
+
+        #expect(library.chats(matching: "weekend").map(\.id) == [pasta])
+        #expect(library.chats(matching: "PESTO").map(\.id) == [pasta])
+        #expect(library.chats(matching: "cafe").map(\.id) == [coffee])
+        #expect(library.chats(matching: " lumiere ").map(\.id) == [coffee])
+        #expect(library.chats(matching: "e").map(\.id) == [pasta, coffee])
+        #expect(library.chats(matching: "sushi").isEmpty)
+        #expect(library.chats(matching: "").isEmpty)
+        #expect(library.chats(matching: " \n").isEmpty)
+    }
+
+    // MARK: - Day sections
+
+    @Test("Chats are grouped by the day they last changed, in the given order")
+    func testDaySections() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let midnight = Date(timeIntervalSince1970: 1_700_006_400)
+        let chats = [60.0, 0, -1, -90_000].map { offset in
+            StoredChat(id: UUID(), created: midnight.addingTimeInterval(offset), messages: [])
+        }
+
+        let sections = ChatDaySection.sections(for: chats, calendar: calendar)
+
+        #expect(sections.map(\.chats) == [[chats[0], chats[1]], [chats[2]], [chats[3]]])
+        #expect(sections.first?.day == midnight)
+        #expect(ChatDaySection.sections(for: []).isEmpty)
+    }
+
+    // MARK: - Windows
+
+    @Test("Another window cannot claim, change or delete an open chat")
+    func testOwnership() {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let first = Window()
+        let second = Window()
+        let id = UUID()
+        library.save(exchange(1), as: id, for: first)
+
+        #expect(library.isOpenElsewhere(id, for: second))
+        #expect(!library.isOpenElsewhere(id, for: first))
+        #expect(!library.claim(id, for: second))
+        library.save(exchange(2), as: id, for: second)
+        library.rename(id, to: "Taken", for: second)
+        #expect(!library.delete(id, for: second))
+        #expect(store.loadChat(id)?.messages.map(\.id) == ["p1", "r1"])
+        #expect(store.loadChat(id)?.title == "Question")
+
+        library.releaseClaims(of: first)
+        #expect(library.claim(id, for: second))
+        #expect(library.isOpenElsewhere(id, for: first))
+        withExtendedLifetime((first, second)) {}
+    }
+
+    /// Claims in its own scope and without `#expect`, so nothing here can keep
+    /// the window alive after returning.
+    private func claimWithTemporaryWindow(_ id: UUID, in library: ChatLibrary) -> (claimed: Bool, isReleased: () -> Bool) {
+        let window = Window()
+        let claimed = library.claim(id, for: window)
+        return (claimed, { [weak window] in window == nil })
+    }
+
+    @Test("Closing a window frees its chat")
+    func testClosedWindowFreesChat() {
+        let library = ChatLibrary()
+        let id = add(exchange(1), to: library)
+
+        let closed = claimWithTemporaryWindow(id, in: library)
+        #expect(closed.claimed)
+        #expect(closed.isReleased(), "The library must not keep a window alive")
+
+        let next = Window()
+        #expect(!library.isOpenElsewhere(id, for: next))
+        #expect(library.claim(id, for: next))
+        withExtendedLifetime(next) {}
+    }
+
+    // MARK: - Deleting all
+
+    @Test("Deleting all chats empties every window and keeps unreadable files")
+    func testDeleteAll() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let first = Window()
+        let second = Window()
+        let openID = UUID()
+        let unansweredID = UUID()
+        library.save(exchange(1), as: openID, for: first)
+        #expect(library.claim(unansweredID, for: second))
+        _ = add(exchange(2), to: library)
+        let damaged = store.fileURL(for: UUID())
+        try Data("damaged".utf8).write(to: damaged)
+
+        library.deleteAll()
+
+        #expect(library.chats.isEmpty)
+        #expect(first.deletionCount == 1)
+        #expect(second.deletionCount == 1)
+        #expect(store.loadAllChats().isEmpty)
+        #expect(store.loadOpenChatID() == nil)
+        #expect(try Data(contentsOf: damaged) == Data("damaged".utf8))
+
+        // Late saves cannot bring either chat back.
+        library.save(exchange(1), as: openID, for: first)
+        library.save(exchange(3), as: unansweredID, for: second)
+        #expect(library.chats.isEmpty)
+        #expect(store.loadAllChats().isEmpty)
+    }
+}

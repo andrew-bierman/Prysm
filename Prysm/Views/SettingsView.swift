@@ -45,14 +45,15 @@ struct SettingsView: View {
     @Environment(ChatViewModel.self) private var chatViewModel
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("accentColor") private var accentColorName = "blue"
-    @AppStorage("fontSize") private var fontSize = "medium"
+    @AppStorage("fontSize") private var fontSize = "system"
     @AppStorage("useBaseInstructions") private var useBaseInstructions = true
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
     @State private var observedInstructions: InstructionsSnapshot?
     @State private var cacheSizeText = CacheStorageCalculator.formattedByteCount(0)
     @State private var showingResetAlert = false
-    @State private var showingClearHistoryAlert = false
+    @State private var showingDeleteAllAlert = false
+    @State private var showingDeleteAllFailedAlert = false
     @State private var showingAbout = false
     @State private var showInstructionsResetAlert = false
 
@@ -134,15 +135,20 @@ struct SettingsView: View {
                 }.tag("orange")
             }
 
+#if !os(macOS)
+            // Text on macOS does not follow the Dynamic Type size
             Picker("Font Size", selection: $fontSize) {
+                Text("System").tag("system")
                 Text("Small").tag("small")
                 Text("Medium").tag("medium")
                 Text("Large").tag("large")
                 Text("Extra Large").tag("xlarge")
             }
+#endif
         } header: {
             Text("Appearance")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -156,9 +162,11 @@ struct SettingsView: View {
         } header: {
             Text("Chat")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         } footer: {
             if !useBaseInstructions {
                 Text("Base system instructions are disabled. The AI will have no predefined behavior constraints.")
+                    .foregroundStyle(.secondaryText)
             }
         }
     }
@@ -171,7 +179,7 @@ struct SettingsView: View {
                         .font(.subheadline)
                     Text("Your data stays on your device")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             } icon: {
                 Image(systemName: "lock.shield.fill")
@@ -179,48 +187,53 @@ struct SettingsView: View {
             }
 
             Button(role: .destructive) {
-                showingClearHistoryAlert = true
+                showingDeleteAllAlert = true
             } label: {
-                Label("Clear Conversation History", systemImage: "trash")
+                Label("Delete All Chats", systemImage: "trash")
+                    .foregroundStyle(.destructiveText)
             }
-            .alert("Clear Conversation History?", isPresented: $showingClearHistoryAlert) {
+            .disabled(!chatViewModel.library.hasLoadedAll || chatViewModel.library.chats.isEmpty)
+            .alert("Delete All Chats?", isPresented: $showingDeleteAllAlert) {
                 Button("Cancel", role: .cancel) { }
-                Button("Clear", role: .destructive) {
-                    clearConversationHistory()
+                Button("Delete All", role: .destructive) {
+                    showingDeleteAllFailedAlert = !chatViewModel.library.deleteAll()
                 }
             } message: {
-                Text("This will clear the current conversation. This action cannot be undone.")
+                Text("^[\(chatViewModel.library.chats.count) saved chat](inflect: true) will be deleted, including chats open in other windows. This action cannot be undone.")
+            }
+            .alert("Some chats could not be deleted. Try again.", isPresented: $showingDeleteAllFailedAlert) {
+                Button("OK") { }
             }
         } header: {
             Text("Privacy & Security")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 
     private var dataSection: some View {
         Section {
-            LabeledContent("Cache Size", value: cacheSizeText)
+            LabeledContent("Cache Size") {
+                Text(cacheSizeText)
+                    .foregroundStyle(.secondaryText)
+            }
 
             Button("Clear Cache") {
                 clearCache()
             }
 
-            let exportText = chatViewModel.formattedTranscriptForExport()
-            if exportText.isEmpty {
-                Label("Export Conversation", systemImage: "square.and.arrow.up")
-                    .foregroundStyle(.secondary)
-            } else {
-                ShareLink(item: exportText) {
-                    Label("Export Conversation", systemImage: "square.and.arrow.up")
-                }
-            }
+            ShareChatLink(title: "Export Conversation", chat: chatViewModel.savedChat)
 
-            Button("Reset All Settings", role: .destructive) {
+            Button(role: .destructive) {
                 showingResetAlert = true
+            } label: {
+                Text("Reset All Settings")
+                    .foregroundStyle(.destructiveText)
             }
         } header: {
             Text("Data & Storage")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -253,7 +266,7 @@ struct SettingsView: View {
                 Spacer()
                 Image(systemName: "arrow.up.forward.square")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .accessibilityHidden(true)
             }
         }
@@ -276,10 +289,6 @@ struct SettingsView: View {
     private func refreshCacheSize() {
         let bytes = CacheStorageCalculator.currentCacheByteCount()
         cacheSizeText = CacheStorageCalculator.formattedByteCount(bytes)
-    }
-
-    private func clearConversationHistory() {
-        chatViewModel.clearChat()
     }
 
     private func clearCache() {
@@ -327,7 +336,7 @@ struct AboutView: View {
                                     .bold()
                                 Text(feature.description)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.secondaryText)
                             }
                         } icon: {
                             Image(systemName: feature.icon)
@@ -337,6 +346,7 @@ struct AboutView: View {
                 } header: {
                     Text("Key Features")
                         .textCase(nil)
+                        .foregroundStyle(.secondaryText)
                 }
 
                 Section {
@@ -345,9 +355,10 @@ struct AboutView: View {
                     Text("Built with SwiftUI and FoundationModels")
                 } footer: {
                     Text(AppConfig.copyright)
+                        .foregroundStyle(.secondaryText)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
             }
             .formStyle(.grouped)
             .navigationTitle("About")
@@ -393,14 +404,14 @@ struct AboutView: View {
 
             Text(AppConfig.fullVersionString)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
             Text("Powered by Apple Intelligence")
                 .font(.headline)
 
             Text("\(AppConfig.appName) brings the power of advanced language models to your fingertips, with a focus on privacy, performance, and ease of use.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
                 .multilineTextAlignment(.center)
         }
     }

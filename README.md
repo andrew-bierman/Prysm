@@ -10,7 +10,8 @@ Prysm is a chat app that runs on Apple's on-device Foundation Models. No account
 ## What's in it
 
 - Streaming chat with custom instructions.
-- Your current chat is kept between launches, on your device, until you clear it.
+- Every chat is kept on your device until you delete it. Search, rename and reopen chats, or share one as a Markdown document.
+- Follows the system's text size, and works with VoiceOver.
 - Structured generators: recipes, books, travel plans, stories, business ideas, emails, and product reviews.
 - Long conversations are kept in context with a sliding window and automatic summaries.
 - Model settings: temperature and max tokens.

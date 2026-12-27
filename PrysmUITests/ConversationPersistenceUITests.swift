@@ -40,7 +40,8 @@ final class ConversationPersistenceUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-hasSeenWelcome", "YES", Self.storeLaunchArgument, store]
         if seeded {
-            app.launchArguments += [Self.seedLaunchArgument, "YES"]
+            // Also removes chats an interrupted earlier run left in the test store.
+            app.launchArguments += [Self.seedLaunchArgument, "YES", "-uiTestEmptyConversationStore", "YES"]
         }
         app.launch()
         let continueAnyway = app.buttons["Continue Anyway"]
@@ -163,7 +164,6 @@ final class ConversationPersistenceUITests: XCTestCase {
 
     @MainActor
     func testConversationSurvivesRelaunchUntilCleared() throws {
-        // Seeding replaces anything an interrupted earlier run left in the test store.
         let seededApp = launchApp(store: "disk", seeded: true)
         assertSeededConversationVisible(in: seededApp, "Seeded message should be shown")
         let originalCounts = messageElementCounts(in: seededApp)
@@ -186,15 +186,15 @@ final class ConversationPersistenceUITests: XCTestCase {
         let moreButton = restoredApp.buttons["More"]
         XCTAssertTrue(moreButton.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu button should exist")
         moreButton.tap()
-        let clearChat = restoredApp.buttons["Clear Chat"]
-        XCTAssertTrue(clearChat.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Clear Chat")
-        XCTAssertTrue(clearChat.isEnabled, "Clear Chat should be enabled for a restored conversation")
-        clearChat.tap()
-        let alert = restoredApp.alerts["Clear Chat?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: Self.slowRunnerTimeout), "Clear Chat should ask for confirmation")
-        alert.buttons["Clear"].tap()
-        XCTAssertTrue(waitForDisappearance(of: alert), "Clear should dismiss the alert")
-        assertConversationCleared(in: restoredApp, "After confirming Clear Chat")
+        let deleteChat = restoredApp.buttons["Delete Chat"]
+        XCTAssertTrue(deleteChat.waitForExistence(timeout: Self.slowRunnerTimeout), "More menu should show Delete Chat")
+        XCTAssertTrue(deleteChat.isEnabled, "Delete Chat should be enabled for a restored conversation")
+        deleteChat.tap()
+        let alert = restoredApp.alerts["Delete Chat?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: Self.slowRunnerTimeout), "Delete Chat should ask for confirmation")
+        alert.buttons["Delete"].tap()
+        XCTAssertTrue(waitForDisappearance(of: alert), "Delete should dismiss the alert")
+        assertConversationCleared(in: restoredApp, "After confirming Delete Chat")
         terminate(restoredApp)
 
         let clearedApp = launchApp(store: "disk")
