@@ -21,6 +21,10 @@ xcodebuild -project Prysm.xcodeproj -scheme Prysm -destination 'platform=iOS Sim
 
 Linux has no SwiftUI or FoundationModels, so it can only parse the Swift files (`swiftc -parse`). There, the pull request's CI run (`.github/workflows/ci.yml`) is the compile check: it builds macOS and iOS and runs the unit and UI tests.
 
+## Versions
+
+Never edit a version. `MARKETING_VERSION` reads `0.0.0` on `main`, and CI fails a pull request that changes it. A merge to `main` tags the next `vX.Y.Z` from its commits (`.github/workflows/version.yml`) and starts TestFlight on the tag when the app changed. To choose a number, raise `start` in `.github/version.json`; if nothing in the app changed with it, start the build by hand (`gh workflow run testflight.yml --ref vX.Y.Z`). Start App Store submissions on a tag.
+
 ## Native SwiftUI
 
 Build every screen from system containers and controls.
