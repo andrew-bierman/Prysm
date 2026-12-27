@@ -26,11 +26,14 @@ struct ModelUnavailableContent: View {
                     openModelSettings()
                 }
                 .buttonStyle(.borderedProminent)
+                .modifier(ProminentButtonTint())
             }
 
             if let onContinue {
                 Button("Continue Anyway", action: onContinue)
                     .buttonStyle(.bordered)
+                    // The accent color is hard to read on its own light fill
+                    .tint(.primary)
             }
         }
     }

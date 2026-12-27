@@ -85,6 +85,7 @@ struct WelcomeView: View {
             }
         }
         .buttonStyle(.borderedProminent)
+        .modifier(ProminentButtonTint())
         .controlSize(.large)
         .padding()
         .frame(maxWidth: .infinity)

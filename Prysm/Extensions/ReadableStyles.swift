@@ -49,6 +49,16 @@ nonisolated extension ShapeStyle where Self == RatingStarStyle {
     static var ratingStar: RatingStarStyle { RatingStarStyle() }
 }
 
+/// Fills prominent buttons with the chosen accent color, dark enough for their
+/// white text in dark appearance too.
+struct ProminentButtonTint: ViewModifier {
+    @AppStorage("accentColor") private var accentColorName = "blue"
+
+    func body(content: Content) -> some View {
+        content.tint(AppAppearanceSettings.bubbleColor(for: accentColorName))
+    }
+}
+
 /// Tints controls with the chosen accent color.
 struct AccentTint: ViewModifier {
     let accentColorName: String
