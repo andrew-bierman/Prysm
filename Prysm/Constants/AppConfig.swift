@@ -110,7 +110,6 @@ enum AppConfig {
 
     /// What's New text for updates
     static let whatsNew = """
-    Version 1.0.2
     • Responses now stream live as they are generated
     • Clear guidance when Apple Intelligence is unavailable on your device
     • New empty-chat state and loading indicator

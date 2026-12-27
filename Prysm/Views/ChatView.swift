@@ -12,10 +12,10 @@ struct ChatView: View {
     @Binding var viewModel: ChatViewModel
     @Binding var messageText: String
     @Binding var showInstructionsSheet: Bool
+    @Binding var showTokenCount: Bool
     @State private var scrollID: String?
     @State private var showInstructionsResetAlert = false
     @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
-    @State private var showTokenCount = false
     @State private var showDeleteChatAlert = false
     @State private var showChats = false
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
@@ -35,6 +35,7 @@ struct ChatView: View {
                 messageText: $messageText,
                 isTextFieldFocused: $isTextFieldFocused
             )
+            .centeredColumn()
         }
         .environment(viewModel)
         .navigationTitle(viewModel.chatTitle ?? "Chat")
@@ -129,6 +130,10 @@ struct ChatView: View {
             Text(viewModel.errorMessage ?? "An unknown error occurred")
         }
         .onAppear {
+            // Rebuilt with the sheet open, for example by a fold: nothing is saved yet.
+            if showInstructionsSheet && instructionsSnapshotOnOpen == nil {
+                instructionsSnapshotOnOpen = (useCustomInstructions, customInstructions)
+            }
 #if os(macOS)
             isTextFieldFocused = true
 #endif
@@ -198,6 +203,7 @@ struct ChatView: View {
                     }
                 }
                 .padding(.vertical)
+                .centeredColumn()
             }
 #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
@@ -253,33 +259,34 @@ struct ChatView: View {
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: Spacing.large) {
-            Spacer(minLength: Spacing.xLarge)
+        TwoColumnReflow(spacing: Spacing.large) {
+            VStack(spacing: Spacing.large) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 48))
+                    .foregroundStyle(Color.accentColor)
 
-            Image(systemName: "sparkles")
-                .font(.system(size: 48))
-                .foregroundStyle(Color.accentColor)
+                VStack(spacing: Spacing.xSmall) {
+                    Text(AppConfig.appName)
+                        .font(.title2)
+                        .bold()
 
-            VStack(spacing: Spacing.xSmall) {
-                Text(AppConfig.appName)
-                    .font(.title2)
-                    .bold()
+                    Text("Ask anything — all responses run on-device.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
 
-                Text("Ask anything — all responses run on-device.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                if case .unavailable(let reason) = viewModel.availability {
+                    Text(ModelUnavailabilityReason(reason).descriptionText)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
+                        .padding()
+                        .background(.regularMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+                }
             }
-
-            if case .unavailable(let reason) = viewModel.availability {
-                Text(ModelUnavailabilityReason(reason).descriptionText)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.center)
-                    .padding()
-                    .background(.regularMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
-            }
+            .reflowColumn(.leading)
 
             VStack(spacing: Spacing.small) {
                 ForEach(starterPrompts, id: \.self) { prompt in
@@ -307,8 +314,10 @@ struct ChatView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .frame(maxWidth: 480)
+            .frame(maxWidth: AdaptiveLayout.controlWidth)
+            .reflowColumn(.trailing)
         }
+        .padding(.top, Spacing.xxLarge)
         .padding(.horizontal)
     }
 }
@@ -318,7 +327,9 @@ struct ChatView: View {
         ChatView(
             viewModel: .constant(ChatViewModel()),
             messageText: .constant(""),
-            showInstructionsSheet: .constant(false)
+            showInstructionsSheet: .constant(false),
+            showTokenCount: .constant(false)
         )
     }
+    .environment(SheetDrafts())
 }

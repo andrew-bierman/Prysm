@@ -1,0 +1,31 @@
+{
+  "kind": "app",
+  "start": "1.0.3",
+  "files": [
+    {
+      "file": "Prysm.xcodeproj/project.pbxproj",
+      "match": "MARKETING_VERSION = ([^;]+);"
+    }
+  ],
+  "ships": [
+    "Prysm/**",
+    "Prysm.xcodeproj/**",
+    "ExportOptions-AppStore.plist",
+    "Scripts/**",
+    "AppIcon.png",
+    ".github/workflows/testflight.yml"
+  ],
+  "dispatch": [
+    {
+      "workflow": "testflight.yml",
+      "paths": [
+        "Prysm/**",
+        "Prysm.xcodeproj/**",
+        "ExportOptions-AppStore.plist",
+        "Scripts/**",
+        "AppIcon.png",
+        ".github/workflows/testflight.yml"
+      ]
+    }
+  ]
+}

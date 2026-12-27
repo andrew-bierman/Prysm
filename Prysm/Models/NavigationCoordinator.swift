@@ -14,6 +14,11 @@ final class NavigationCoordinator {
     var tabSelection: TabSelection = .chat
     var splitViewSelection: TabSelection? = .chat
 
+    /// The section to show at regular width. A split view can clear its selection when it expands.
+    var visibleSection: TabSelection {
+        splitViewSelection ?? tabSelection
+    }
+
     init() {
 #if DEBUG
         if let raw = UserDefaults.standard.string(forKey: "uiTestInitialTab"),
@@ -23,6 +28,15 @@ final class NavigationCoordinator {
         }
 #endif
     }
+
+    /// Highlights the open section again after the split view lost its selection.
+    @MainActor
+    func restoreSplitViewSelection() {
+        if splitViewSelection == nil {
+            splitViewSelection = tabSelection
+        }
+    }
+
     @MainActor
     public func navigate(to tab: TabSelection) {
         tabSelection = tab
