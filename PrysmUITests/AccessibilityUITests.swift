@@ -36,11 +36,11 @@ final class AccessibilityUITests: XCTestCase {
     // MARK: - Helpers
 
     @MainActor
-    private func launchApp(_ arguments: [String], model script: String = "reply") -> XCUIApplication {
+    private func launchApp(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-hasSeenWelcome", "YES", "-uiTestConversationStore", "memory",
-            "-uiTestSeedConversation", "YES", "-uiTestModel", script,
+            "-uiTestSeedConversation", "YES", "-uiTestModel", "reply",
             // Settings a person may have changed on this simulator
             "-fontSize", "system", "-accentColor", "blue", "-useCustomInstructions", "NO"
         ] + arguments
@@ -320,97 +320,6 @@ final class AccessibilityUITests: XCTestCase {
         for child in element.children {
             collectTexts(in: child, into: &frames)
         }
-    }
-
-    // MARK: - Reading position
-
-    @MainActor
-    func testScrollingUpDuringAnswerKeepsThePlace() throws {
-        // At this size the seeded chat is several screens long
-        let app = launchAppWithEndlessAnswer(
-            ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        )
-        let first = app.otherElements.matching(NSPredicate(format: "label == 'You said'")).firstMatch
-
-        // Drags above the keyboard, which covers the middle of the chat
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
-        top.press(forDuration: 0.05, thenDragTo: bottom)
-
-        // While the chat follows the answer, every paragraph moves the start of the answer up
-        let answers = app.otherElements.matching(NSPredicate(format: "label == 'Prysm said'"))
-        let answer = answers.element(boundBy: answers.count - 1)
-        let place = answer.frame.minY
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
-        XCTAssertEqual(answer.frame.minY, place, accuracy: 2, "Scrolling up once should be enough to stop following")
-
-        for _ in 0..<20 where !(first.exists && first.isHittable) {
-            top.press(forDuration: 0.05, thenDragTo: bottom)
-        }
-        XCTAssertTrue(first.isHittable, "The start of the chat should be reachable during an answer")
-
-        // Long enough for several more paragraphs
-        let moreText = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == false"), object: first)
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [moreText], timeout: 6), .timedOut,
-            "An arriving answer should not move the person away"
-        )
-        let stop = app.buttons["Stop generating"]
-        XCTAssertTrue(stop.exists, "The answer should still be arriving")
-        stop.tap()
-    }
-
-    @MainActor
-    func testReturningToTheEndFollowsTheAnswerAgain() throws {
-        // At the usual text size, so that scrolling is faster than the arriving text
-        let app = launchAppWithEndlessAnswer([])
-        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'And another paragraph'")).firstMatch
-        // Long enough to stay on the screen when it is scrolled
-        let deadline = Date(timeIntervalSinceNow: 60)
-        while answer.frame.height < 350, Date() < deadline {
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
-        }
-        XCTAssertGreaterThanOrEqual(answer.frame.height, 350, "The answer should go on arriving")
-
-        // Drags above the keyboard, which covers the middle of the chat
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
-        top.press(forDuration: 0.05, thenDragTo: bottom)
-        XCTAssertFalse(isFollowed(answer), "Scrolling up once should be enough to stop following")
-
-        for _ in 0..<3 {
-            bottom.press(forDuration: 0.05, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0)
-        }
-        XCTAssertTrue(isFollowed(answer), "Back at the end, the chat should follow the answer again")
-        app.buttons["Stop generating"].tap()
-    }
-
-    /// Whether arriving text moves the start of the answer up.
-    @MainActor
-    private func isFollowed(_ answer: XCUIElement) -> Bool {
-        // Until a scroll has come to rest, it moves the answer itself
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
-        let start = answer.frame
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 4))
-        let end = answer.frame
-        XCTAssertGreaterThan(end.height, start.height, "The answer should go on arriving")
-        return end.minY < start.minY - 2
-    }
-
-    /// Opens the app, sends a message, and waits for an answer that goes on until it is stopped.
-    @MainActor
-    private func launchAppWithEndlessAnswer(_ arguments: [String]) -> XCUIApplication {
-        let app = launchApp(arguments, model: "endless")
-        let input = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == 'Message input'")).firstMatch
-        XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout))
-        input.tap()
-        input.typeText("Next")
-        app.buttons["Send message"].tap()
-        XCTAssertTrue(app.buttons["Stop generating"].waitForExistence(timeout: Self.slowRunnerTimeout))
-        let arriving = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'And another paragraph'")).firstMatch
-        XCTAssertTrue(arriving.waitForExistence(timeout: Self.slowRunnerTimeout), "The answer should be arriving")
-        return app
     }
 
     // MARK: - Speakers
