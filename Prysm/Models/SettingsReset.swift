@@ -15,7 +15,7 @@ enum SettingsReset {
     static let defaults: [String: Any] = [
         "appearanceMode": "system",
         "accentColor": "blue",
-        "fontSize": "medium",
+        "fontSize": "system",
         "useBaseInstructions": true,
         "useCustomInstructions": false,
         "customInstructions": "",

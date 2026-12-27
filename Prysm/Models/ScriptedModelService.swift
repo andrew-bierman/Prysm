@@ -32,6 +32,8 @@ final class ScriptedModelService: ModelService {
         case hold
         /// Sends nothing until cancelled.
         case silent
+        /// Sends a new paragraph with every chunk until cancelled.
+        case endless
         /// Fails the first message, then behaves as `reply`.
         case failOnce = "fail-once"
         /// Overflows on the first message, then behaves as `reply`.
@@ -152,7 +154,7 @@ final class ScriptedModelService: ModelService {
         case .overflowOnce:
             hasFailed = true
             throw ModelError.contextWindowExceeded
-        case .reply, .hold, .silent:
+        case .reply, .hold, .silent, .endless:
             break
         }
     }
@@ -221,6 +223,12 @@ private final class ScriptedModelSession: ModelSession {
                 await service.onChunk(index)
             }
             if service.script == .hold { try await ScriptedModelService.waitUntilCancelled() }
+            while service.script == .endless {
+                // Never faster than this, so that a test without a delay cannot spin
+                try await Task.sleep(for: max(service.chunkDelay, .milliseconds(10)))
+                text += "\n\nAnd another paragraph."
+                onPartial(text)
+            }
 
             try await service.pause()
             append(.response(Transcript.Response(

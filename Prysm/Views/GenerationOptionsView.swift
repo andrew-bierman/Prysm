@@ -16,6 +16,7 @@ struct GenerationOptionsView: View {
     @AppStorage("contextWindowSize") private var contextWindowSize: Int = 4096
 
     @State private var showingResetConfirmation = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let limits: GenerationLimits
     var showsNavigationTitle = true
 
@@ -31,11 +32,16 @@ struct GenerationOptionsView: View {
         .optionalNavigationTitle("Generation Options", isEnabled: showsNavigationTitle)
     }
 
+    /// At accessibility sizes the words would squeeze the slider and break
+    /// apart. The value and the footer say the same.
+    private var showsSliderEnds: Bool { !dynamicTypeSize.isAccessibilitySize }
+
     private var temperatureSection: some View {
         Section {
             LabeledContent("Temperature") {
                 Text(limits.temperature(temperature), format: .number.precision(.fractionLength(1)))
                     .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
             }
 
             Slider(value: Binding(
@@ -44,17 +50,19 @@ struct GenerationOptionsView: View {
             ), in: limits.temperatures, step: 0.1) {
                 Text("Creativity")
             } minimumValueLabel: {
-                Text("Conservative").font(.caption)
+                if showsSliderEnds { Text("Conservative").font(.caption) }
             } maximumValueLabel: {
-                Text("Creative").font(.caption)
+                if showsSliderEnds { Text("Creative").font(.caption) }
             }
             .labelsHidden()
             .accessibilityLabel("Creativity")
         } header: {
             Text("Creativity")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         } footer: {
             Text("Higher values make responses more creative and varied")
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -63,6 +71,7 @@ struct GenerationOptionsView: View {
             LabeledContent("Maximum Tokens") {
                 Text("\(limits.responseLength(maxTokens))")
                     .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
             }
 
             Slider(value: Binding(
@@ -71,17 +80,19 @@ struct GenerationOptionsView: View {
             ), in: Double(limits.responseLengths.lowerBound)...Double(limits.responseLengths.upperBound), step: 256) {
                 Text("Response Length")
             } minimumValueLabel: {
-                Text("Short").font(.caption)
+                if showsSliderEnds { Text("Short").font(.caption) }
             } maximumValueLabel: {
-                Text("Long").font(.caption)
+                if showsSliderEnds { Text("Long").font(.caption) }
             }
             .labelsHidden()
             .accessibilityLabel("Response Length")
         } header: {
             Text("Response Length")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         } footer: {
             Text("Maximum tokens per response")
+                .foregroundStyle(.secondaryText)
         }
     }
 
@@ -90,11 +101,13 @@ struct GenerationOptionsView: View {
             Toggle(isOn: $streamResponses) {
                 Text("Stream Responses")
                 Text("Show responses as they're generated")
+                    .foregroundStyle(.secondaryText)
             }
 
             Toggle(isOn: $autoSummarize) {
                 Text("Auto-Summarize")
                 Text("Automatically summarize long conversations")
+                    .foregroundStyle(.secondaryText)
             }
 
             Stepper(value: Binding(
@@ -105,12 +118,13 @@ struct GenerationOptionsView: View {
                     Text("Context Window")
                     Text("\(limits.contextWindow(contextWindowSize)) tokens")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             }
         } header: {
             Text("Behavior")
                 .textCase(nil)
+                .foregroundStyle(.secondaryText)
         }
     }
 

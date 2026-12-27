@@ -285,6 +285,67 @@ extension SettingsTests {
         #expect(AppAppearanceSettings.dynamicTypeSize(for: "medium") == .medium)
         #expect(AppAppearanceSettings.dynamicTypeSize(for: "large") == .large)
         #expect(AppAppearanceSettings.dynamicTypeSize(for: "xlarge") == .xLarge)
+        #expect(AppAppearanceSettings.dynamicTypeSize(for: "system") == nil, "The system's size must not be replaced")
+    }
+
+    @Test(
+        "Sent messages are readable with every accent color",
+        arguments: ["blue", "purple", "pink", "green", "orange"], [ColorScheme.light, .dark]
+    )
+    func testBubbleContrast(accent: String, colorScheme: ColorScheme) {
+        #expect(contrast(
+            AppAppearanceSettings.bubbleTextColor,
+            AppAppearanceSettings.bubbleColor(for: accent),
+            in: environment(colorScheme)
+        ) >= Self.readableContrast)
+    }
+
+    @Test("Buttons are readable with every accent color", arguments: ["blue", "purple", "pink", "green", "orange"])
+    func testTintContrast(accent: String) {
+        for background in Self.lightBackgrounds {
+            #expect(contrast(
+                AppAppearanceSettings.tintColor(for: accent, in: .light), background, in: environment(.light)
+            ) >= Self.readableContrast)
+        }
+        #expect(AppAppearanceSettings.tintColor(for: accent, in: .dark) == AppAppearanceSettings.tintColor(for: accent))
+    }
+
+    @Test("Secondary and destructive text is readable on light backgrounds")
+    func testLightTextContrast() {
+        let light = environment(.light)
+        for background in Self.lightBackgrounds {
+            #expect(contrast(SecondaryTextStyle().resolve(in: light), background, in: light) >= Self.readableContrast)
+            #expect(contrast(DestructiveTextStyle().resolve(in: light), background, in: light) >= Self.readableContrast)
+        }
+    }
+
+    @Test("A disabled destructive button does not look active")
+    func testDisabledDestructiveText() {
+        var disabled = environment(.light)
+        disabled.isEnabled = false
+        #expect(DestructiveTextStyle().resolve(in: disabled) == .secondary)
+    }
+
+    /// The contrast that WCAG asks of normal text
+    private static let readableContrast = 4.5
+
+    /// A row, and the background behind grouped rows
+    private static let lightBackgrounds = [Color.white, Color(red: 0.949, green: 0.949, blue: 0.969)]
+
+    private func environment(_ colorScheme: ColorScheme) -> EnvironmentValues {
+        var environment = EnvironmentValues()
+        environment.colorScheme = colorScheme
+        return environment
+    }
+
+    private func contrast(_ first: Color, _ second: Color, in environment: EnvironmentValues) -> Double {
+        let luminances = [first, second].map { color in
+            let resolved = color.resolve(in: environment)
+            return 0.2126 * Double(resolved.linearRed)
+                + 0.7152 * Double(resolved.linearGreen)
+                + 0.0722 * Double(resolved.linearBlue)
+        }.sorted()
+        return (luminances[1] + 0.05) / (luminances[0] + 0.05)
     }
 
     @Test("CacheStorageCalculator measures directory bytes and formats output")
@@ -308,10 +369,10 @@ extension SettingsTests {
         #expect(!CacheStorageCalculator.formattedByteCount(-10).isEmpty)
     }
 
-    @Test("Empty ChatViewModel transcript exports empty string")
+    @Test("An empty chat has nothing to share")
     func testEmptyTranscriptExport() {
         let viewModel = ChatViewModel()
-        #expect(viewModel.formattedTranscriptForExport().isEmpty)
+        #expect(viewModel.savedChat == nil)
     }
 
     @Test("App bundle declares export compliance and Data Not Collected privacy manifest")
