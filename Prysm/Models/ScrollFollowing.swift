@@ -47,3 +47,15 @@ struct ScrollFollowing: Equatable {
         isFollowing = true
     }
 }
+
+extension ScrollFollowing.Position {
+    /// The scroll view reaches behind the bars, the composer and the keyboard, which the
+    /// insets measure. What is behind them is not visible.
+    init(offset: CGFloat, contentHeight: CGFloat, scrollViewHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat) {
+        self.init(
+            visibleEnd: offset + scrollViewHeight - bottomInset,
+            contentHeight: contentHeight,
+            containerHeight: scrollViewHeight - topInset - bottomInset
+        )
+    }
+}

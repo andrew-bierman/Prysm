@@ -134,6 +134,26 @@ struct ChatAnnouncementTests {
         #expect(following.shouldScroll)
     }
 
+    @Test("One scroll up is enough while the keyboard is open")
+    func testScrollingUpAboveTheKeyboard() {
+        func position(offset: CGFloat, contentHeight: CGFloat = 2000) -> Position {
+            Position(offset: offset, contentHeight: contentHeight, scrollViewHeight: 874, topInset: 116, bottomInset: 430)
+        }
+        let end = position(offset: 1556)
+        #expect(end.isAtEnd)
+
+        var following = ScrollFollowing()
+        following.isBeingScrolled = true
+        following.update(from: end, to: position(offset: 1386))
+        following.isBeingScrolled = false
+        #expect(!following.shouldScroll)
+
+        following.update(from: position(offset: 1386), to: position(offset: 1386, contentHeight: 2180))
+        #expect(!following.shouldScroll)
+        following.update(from: position(offset: 1386, contentHeight: 2180), to: position(offset: 1736, contentHeight: 2180))
+        #expect(following.shouldScroll, "Back at the end, new text is followed again")
+    }
+
     @Test("The keyboard does not stop following, and sending a message resumes it")
     func testKeyboardAndSending() {
         var following = ScrollFollowing()

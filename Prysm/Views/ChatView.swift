@@ -208,10 +208,11 @@ struct ChatView: View {
 #endif
             .onScrollGeometryChange(for: ScrollFollowing.Position.self) { geometry in
                 ScrollFollowing.Position(
-                    visibleEnd: geometry.visibleRect.maxY,
+                    offset: geometry.contentOffset.y,
                     contentHeight: geometry.contentSize.height,
-                    containerHeight: geometry.containerSize.height
-                        - geometry.contentInsets.top - geometry.contentInsets.bottom
+                    scrollViewHeight: geometry.containerSize.height,
+                    topInset: geometry.contentInsets.top,
+                    bottomInset: geometry.contentInsets.bottom
                 )
             } action: { old, new in
                 following.update(from: old, to: new)
