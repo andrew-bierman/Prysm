@@ -201,6 +201,66 @@ extension View {
         modifier(ReadableFormWidth())
 #endif
     }
+
+    /// Keeps toolbar actions visible longer than tab destinations in a vertical bar.
+    @ViewBuilder
+    func prefersToolbarItemsInVerticalBar() -> some View {
+#if os(iOS) && compiler(>=6.4.4)
+        if #available(iOS 27.1, *) {
+            self.toolbarVerticalCompressionBehavior(.prefersToolbarItems)
+        } else {
+            self
+        }
+#else
+        self
+#endif
+    }
+
+    /// Keeps standard horizontal bars where a vertical bar would cost more space than it saves.
+    @ViewBuilder
+    func disablesVerticalToolbar() -> some View {
+#if os(iOS) && compiler(>=6.4.4)
+        if #available(iOS 27.1, *) {
+            self.toolbarVerticalBehavior(.disabled)
+        } else {
+            self
+        }
+#else
+        self
+#endif
+    }
+}
+
+// MARK: - Vertical toolbar content
+
+extension ToolbarContent {
+    /// Keeps wide or multi-state toolbar items on a horizontal bar.
+    @ToolbarContentBuilder
+    func horizontalBarOnly() -> some ToolbarContent {
+#if os(iOS) && compiler(>=6.4.4)
+        if #available(iOS 27.1, *) {
+            self.axisBehavior(.horizontalOnly)
+        } else {
+            self
+        }
+#else
+        self
+#endif
+    }
+
+    /// Keeps important actions visible longer before overflowing.
+    @ToolbarContentBuilder
+    func highToolbarVisibilityPriority() -> some ToolbarContent {
+#if os(iOS) && compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            self.visibilityPriority(.high)
+        } else {
+            self
+        }
+#else
+        self
+#endif
+    }
 }
 
 #Preview("Two columns", traits: .fixedLayout(width: 900, height: 400)) {

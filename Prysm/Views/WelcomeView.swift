@@ -18,17 +18,18 @@ struct WelcomeView: View {
     var body: some View {
         NavigationStack {
             pages
-                .safeAreaInset(edge: .bottom) {
+                .safeAreaBar(edge: .bottom, spacing: 0) {
                     bottomBar
                 }
                 .toolbar {
                     if currentPage < lastPage {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Skip", action: finish)
+                            Button("Skip", systemImage: "forward.end", action: finish)
                         }
                     }
                 }
         }
+        .disablesVerticalToolbar()
 #if os(macOS)
         .frame(minWidth: 520, minHeight: 560)
 #endif
@@ -88,7 +89,6 @@ struct WelcomeView: View {
         .controlSize(.large)
         .padding()
         .frame(maxWidth: .infinity)
-        .background(.bar)
     }
 
     private func advance() {
