@@ -19,8 +19,7 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
     ]
 
-    /// The end of the last text on each screen audited with measuresTextSize. A row's words can
-    /// be one label together.
+    /// The end of the last text on each screen with a list. A row's words can be one label together.
     private static let lastTexts = [
         "Examples": "Try these examples to see what Prysm AI can do",
         "Instructions": "Warm and conversational",
@@ -35,8 +34,17 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         (title: "Privacy First", description: "All processing happens locally")
     ]
 
+    /// At accessibility sizes SwiftUI wraps the text of a Label around its icon. The audit then
+    /// reports these as clipped, although the screenshots show all of their text.
+    private static let wrappedLabels: Set<String> = [
+        "Generate", "On-Device Model", "Apple's privacy-focused language model",
+        "Fast responses · Privacy-focused · Offline capable"
+    ]
+
     /// Findings of every screen, so that one run reports them all.
     private var findings: [String] = []
+
+    private var usesLargestText = false
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -45,6 +53,44 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
 
     private func assertNoFindings() {
         XCTAssertTrue(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
+    }
+
+    @MainActor
+    private func launch(
+        _ arguments: [String],
+        hasSeenWelcome: Bool = true,
+        modelUnavailable: Bool = false
+    ) -> XCUIApplication {
+        usesLargestText = arguments.contains(Self.largestText[1])
+        return launchForAudit(arguments, hasSeenWelcome: hasSeenWelcome, modelUnavailable: modelUnavailable)
+    }
+
+    /// Every screen recorded here has to be measured by one of the text growth tests too.
+    @MainActor
+    private func record(_ screen: String, in app: XCUIApplication, bottomBar: CGRect? = nil) throws {
+        let usesLargestText = usesLargestText
+        findings += try audit(
+            screen, in: app, measuresTextSize: true, bottomBar: bottomBar,
+            isClippingExpected: { label in
+                // At other sizes the audit enlarges the text, which pushes some of it off the
+                // screen. The tests with the largest text find what is really clipped.
+                !usesLargestText || label.map(Self.wrappedLabels.contains) ?? false
+            }
+        )
+    }
+
+    /// The heights of the texts and buttons whose labels begin with these words.
+    @MainActor
+    private func heights(of labels: [String], in app: XCUIApplication) -> [String: CGFloat] {
+        var heights: [String: CGFloat] = [:]
+        for label in labels {
+            let predicate = NSPredicate(format: "label BEGINSWITH %@", label)
+            let text = app.staticTexts.matching(predicate).firstMatch
+            let element = text.exists ? text : app.buttons.matching(predicate).firstMatch
+            XCTAssertTrue(element.waitForExistence(timeout: Self.slowRunnerTimeout), "\(label) should be shown")
+            heights[label] = element.frame.height
+        }
+        return heights
     }
 
     // MARK: - Assistant and Model
@@ -80,20 +126,22 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         tap(app.tabBars.buttons["Model"], toShow: app.staticTexts["Your AI Model"])
     }
 
+    /// Returns the navigation bar of the example's sheet.
     @MainActor
-    private func record(_ screen: String, in app: XCUIApplication) throws {
-        findings += try audit(screen, in: app, measuresTextSize: Self.lastTexts[screen] != nil)
+    private func openExample(in app: XCUIApplication) -> XCUIElement {
+        let example = app.navigationBars["Recipe Ideas"]
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Recipe Ideas'")).firstMatch, toShow: example)
+        XCTAssertTrue(app.buttons["Generate"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        return example
     }
 
     @MainActor
     private func auditAssistantAndModels(_ arguments: [String]) throws {
-        let app = launchForAudit(arguments)
+        let app = launch(arguments)
 
         // The example first: auditing the list can scroll it away
         openExamples(in: app)
-        let example = app.navigationBars["Recipe Ideas"]
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Recipe Ideas'")).firstMatch, toShow: example)
-        XCTAssertTrue(app.buttons["Generate"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        let example = openExample(in: app)
         try record("Example", in: app)
         example.buttons["Close"].tap()
         XCTAssertTrue(example.waitForNonExistence(timeout: Self.slowRunnerTimeout), "Close should dismiss the example")
@@ -144,7 +192,7 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
 
     @MainActor
     private func textHeights(_ arguments: [String]) throws -> [String: [String: CGFloat]] {
-        let app = launchForAudit(arguments)
+        let app = launch(arguments)
         var heights: [String: [String: CGFloat]] = [:]
         openExamples(in: app)
         heights["Examples"] = try textHeightsToTheEnd(of: app)
@@ -153,6 +201,51 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         openModels(in: app)
         heights["Models"] = try textHeightsToTheEnd(of: app)
         return heights
+    }
+
+    // MARK: - Text size in the sheets
+
+    @MainActor
+    func testSheetsTextGrowsWithTheTextSize() throws {
+        let normal = sheetTextHeights(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"])
+        let largest = sheetTextHeights(Self.largestText)
+        for (screen, before) in normal {
+            assertTextGrows(on: screen, from: before, to: try XCTUnwrap(largest[screen]))
+        }
+    }
+
+    @MainActor
+    private func sheetTextHeights(_ arguments: [String]) -> [String: [String: CGFloat]] {
+        var result: [String: [String: CGFloat]] = [:]
+
+        var app = launch(arguments)
+        openExamples(in: app)
+        _ = openExample(in: app)
+        result["Example"] = heights(of: ["What would you like?", "Generate"], in: app)
+
+        app = launch(arguments, modelUnavailable: true)
+        XCTAssertTrue(app.buttons["Continue Anyway"].waitForExistence(timeout: Self.slowRunnerTimeout))
+        result["Unavailable model"] = heights(
+            of: [
+                "Apple Intelligence Not Available", "Apple Intelligence is turned off",
+                "Open Settings", "Continue Anyway"
+            ],
+            in: app
+        )
+
+        app = launch(arguments, hasSeenWelcome: false)
+        var current: String?
+        for (title, description) in Self.welcomePages {
+            if let current {
+                turnPage(from: current, to: title, in: app)
+            } else {
+                XCTAssertTrue(waitForPage(title, in: app, timeout: Self.slowRunnerTimeout), "Welcome should open")
+            }
+            current = title
+            let button = title == Self.welcomePages.last?.title ? "Get Started" : "Continue"
+            result[title] = heights(of: [title, description, button], in: app)
+        }
+        return result
     }
 
     // MARK: - Welcome
@@ -185,7 +278,7 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
 
     @MainActor
     private func auditWelcome(_ arguments: [String]) throws {
-        let app = launchForAudit(arguments, hasSeenWelcome: false)
+        let app = launch(arguments, hasSeenWelcome: false)
         var current: String?
 
         for (title, description) in Self.welcomePages {
@@ -208,13 +301,13 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
             XCTAssertTrue(lastText.waitForExistence(timeout: Self.slowRunnerTimeout))
             let isTooLong = lastText.frame.maxY > bar.minY
 
-            findings += try audit(title, in: app, bottomBar: bar)
+            try record(title, in: app, bottomBar: bar)
             guard isTooLong else { continue }
             for _ in 0..<8 where lastText.frame.maxY > bar.minY {
                 app.swipeUp()
             }
             XCTAssertLessThanOrEqual(lastText.frame.maxY, bar.minY, "\(title) should scroll clear of the bar")
-            findings += try audit("\(title), end", in: app, bottomBar: bar)
+            try record("\(title), end", in: app, bottomBar: bar)
         }
         assertNoFindings()
     }
@@ -238,12 +331,12 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
 
     @MainActor
     private func auditUnavailableModel(_ arguments: [String]) throws {
-        let app = launchForAudit(arguments, modelUnavailable: true)
+        let app = launch(arguments, modelUnavailable: true)
         XCTAssertTrue(
             app.buttons["Continue Anyway"].waitForExistence(timeout: Self.slowRunnerTimeout),
             "An unavailable model should be explained"
         )
-        findings += try audit("Unavailable model", in: app)
+        try record("Unavailable model", in: app)
         assertNoFindings()
     }
 

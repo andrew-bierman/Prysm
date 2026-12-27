@@ -51,16 +51,19 @@ extension XCTestCase {
     ///
     /// Only pass `measuresTextSize` for a screen whose text `assertTextGrows` measures.
     /// `bottomBar` is a bar that is not a tab bar but that content scrolls under as well.
+    /// `isClippingExpected` gets the label of a text reported as clipped, or nil without an element.
     @MainActor
     func audit(
         _ screen: String,
         in app: XCUIApplication,
         measuresTextSize: Bool = false,
-        bottomBar: CGRect? = nil
+        bottomBar: CGRect? = nil,
+        isClippingExpected: @escaping (String?) -> Bool = { _ in false }
     ) throws -> [String] {
         func issues(for types: XCUIAccessibilityAuditType, on screen: String) throws -> [AuditIssue] {
             try auditIssues(
-                for: types, on: screen, in: app, measuresTextSize: measuresTextSize, bottomBar: bottomBar
+                for: types, on: screen, in: app, measuresTextSize: measuresTextSize,
+                bottomBar: bottomBar, isClippingExpected: isClippingExpected
             )
         }
 
@@ -157,7 +160,8 @@ extension XCTestCase {
         on screen: String,
         in app: XCUIApplication,
         measuresTextSize: Bool,
-        bottomBar: CGRect?
+        bottomBar: CGRect?,
+        isClippingExpected: @escaping (String?) -> Bool
     ) throws -> [AuditIssue] {
         let navigationBars = app.navigationBars.allElementsBoundByIndex.map(\.frame)
         let tabBars = app.tabBars.allElementsBoundByIndex.map(\.frame) + [bottomBar].compactMap { $0 }
@@ -181,6 +185,8 @@ extension XCTestCase {
                         XCTContext.runActivity(named: "Set aside, in the navigation bar: \(text)") { _ in }
                     } else if measuresTextSize, issue.auditType == .dynamicType {
                         XCTContext.runActivity(named: "Set aside, measured separately: \(text)") { _ in }
+                    } else if issue.auditType == .textClipped, isClippingExpected(element?.label) {
+                        XCTContext.runActivity(named: "Set aside, expected clipping: \(text)") { _ in }
                     } else {
                         issues.append(AuditIssue(
                             text: text,
