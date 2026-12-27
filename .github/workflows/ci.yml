@@ -136,7 +136,9 @@ jobs:
         include:
           - part: iPhone A
             device: iPhone
-            tests: -only-testing:PrysmUITests/MainFlowsUITests
+            tests: >-
+              -only-testing:PrysmUITests/MainFlowsUITests
+              -only-testing:PrysmUITests/ReadingPositionUITests
           - part: iPad
             device: iPad
             tests: -only-testing:PrysmUITests/RegularWidthUITests
@@ -151,6 +153,7 @@ jobs:
             tests: >-
               -only-testing:PrysmUITests
               -skip-testing:PrysmUITests/MainFlowsUITests
+              -skip-testing:PrysmUITests/ReadingPositionUITests
               -skip-testing:PrysmUITests/RegularWidthUITests
               -skip-testing:PrysmUITests/SavedChatsUITests
               -skip-testing:PrysmUITests/AccessibilityUITests
