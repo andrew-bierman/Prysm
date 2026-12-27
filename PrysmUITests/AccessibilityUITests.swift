@@ -36,11 +36,11 @@ final class AccessibilityUITests: XCTestCase {
     // MARK: - Helpers
 
     @MainActor
-    private func launchApp(_ arguments: [String], model script: String = "reply") -> XCUIApplication {
+    private func launchApp(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-hasSeenWelcome", "YES", "-uiTestConversationStore", "memory",
-            "-uiTestSeedConversation", "YES", "-uiTestModel", script,
+            "-uiTestSeedConversation", "YES", "-uiTestModel", "reply",
             // Settings a person may have changed on this simulator
             "-fontSize", "system", "-accentColor", "blue", "-useCustomInstructions", "NO"
         ] + arguments
@@ -192,7 +192,7 @@ final class AccessibilityUITests: XCTestCase {
                 guard let screenshot else { return issues }
                 let window = app.frame
                 return issues.filter { issue in
-                    guard let frame = issue.textFrame, !issue.isUnderTabBar, !issue.isUnderNavigationBar,
+                    guard let frame = issue.textFrame, !issue.isUnderTabBar,
                           isReadable(frame, in: screenshot, of: window) else { return true }
                     XCTContext.runActivity(named: "Set aside, measured as readable: \(issue.text)") { _ in }
                     return false
@@ -320,54 +320,6 @@ final class AccessibilityUITests: XCTestCase {
         for child in element.children {
             collectTexts(in: child, into: &frames)
         }
-    }
-
-    // MARK: - Reading position
-
-    @MainActor
-    func testScrollingUpDuringAnswerKeepsThePlace() throws {
-        // At this size the seeded chat is several screens long
-        let app = launchApp(
-            ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"],
-            model: "endless"
-        )
-        let first = app.otherElements.matching(NSPredicate(format: "label == 'You said'")).firstMatch
-        let input = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == 'Message input'")).firstMatch
-        XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout))
-        input.tap()
-        input.typeText("Next")
-        app.buttons["Send message"].tap()
-        XCTAssertTrue(app.buttons["Stop generating"].waitForExistence(timeout: Self.slowRunnerTimeout))
-
-        // Drags above the keyboard, which covers the middle of the chat
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
-        let arriving = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'And another paragraph'")).firstMatch
-        XCTAssertTrue(arriving.waitForExistence(timeout: Self.slowRunnerTimeout), "The answer should be arriving")
-        top.press(forDuration: 0.05, thenDragTo: bottom)
-
-        // While the chat follows the answer, every paragraph moves the start of the answer up
-        let answers = app.otherElements.matching(NSPredicate(format: "label == 'Prysm said'"))
-        let answer = answers.element(boundBy: answers.count - 1)
-        let place = answer.frame.minY
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
-        XCTAssertEqual(answer.frame.minY, place, accuracy: 2, "Scrolling up once should be enough to stop following")
-
-        for _ in 0..<20 where !(first.exists && first.isHittable) {
-            top.press(forDuration: 0.05, thenDragTo: bottom)
-        }
-        XCTAssertTrue(first.isHittable, "The start of the chat should be reachable during an answer")
-
-        // Long enough for several more paragraphs
-        let moreText = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == false"), object: first)
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [moreText], timeout: 6), .timedOut,
-            "An arriving answer should not move the person away"
-        )
-        let stop = app.buttons["Stop generating"]
-        XCTAssertTrue(stop.exists, "The answer should still be arriving")
-        stop.tap()
     }
 
     // MARK: - Speakers

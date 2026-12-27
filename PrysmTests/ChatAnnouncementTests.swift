@@ -134,6 +134,22 @@ struct ChatAnnouncementTests {
         #expect(following.shouldScroll)
     }
 
+    @Test("The jump back as the chat starts to scroll by itself does not stop following")
+    func testOwnAnimation() {
+        // Positions that SwiftUI reported after a message was sent
+        let sent = Position(visibleEnd: 434, contentHeight: 434, containerHeight: 331)
+        let start = Position(visibleEnd: 354, contentHeight: 434, containerHeight: 331)
+
+        var following = ScrollFollowing()
+        following.isAnimating = true
+        following.update(from: sent, to: start)
+        #expect(following.shouldScroll)
+
+        following.isAnimating = false
+        following.update(from: sent, to: start)
+        #expect(!following.shouldScroll, "Without an animation, it is the person")
+    }
+
     @Test("The keyboard does not stop following, and sending a message resumes it")
     func testKeyboardAndSending() {
         var following = ScrollFollowing()

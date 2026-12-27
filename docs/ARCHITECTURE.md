@@ -86,6 +86,7 @@ Prysm/
 │   ├── NativeLayoutUITests.swift
 │   ├── PrysmUITests.swift
 │   ├── PrysmUITestsLaunchTests.swift
+│   ├── ReadingPositionUITests.swift
 │   ├── RegularWidthUITests.swift
 │   └── SavedChatsUITests.swift
 └── Scripts/                        # Asset & project utility scripts
