@@ -15,7 +15,7 @@ final class ReadingPositionUITests: XCTestCase {
     /// Loaded macOS runners keep the app busy for several seconds after a tap.
     private static let slowRunnerTimeout: TimeInterval = 10
 
-    private static let isAnswer = NSPredicate(format: "label CONTAINS 'And another paragraph'")
+    private static var isAnswer: NSPredicate { NSPredicate(format: "label CONTAINS 'And another paragraph'") }
 
     override func setUpWithError() throws {
         continueAfterFailure = false
