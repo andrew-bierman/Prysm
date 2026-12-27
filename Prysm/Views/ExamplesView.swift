@@ -71,7 +71,6 @@ struct ExampleDetailView: View {
     @Binding var prompt: String
     @State private var generationTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationStack {
@@ -147,10 +146,9 @@ struct ExampleDetailView: View {
         }
     }
 
-    /// Dark appearance keeps the system's placeholder color, which is dimmer than secondary text.
+    /// The system's placeholder color is too faint to read easily.
     private var placeholder: Text {
-        let text = Text(placeholderText)
-        return colorScheme == .dark ? text : text.foregroundStyle(.secondaryText)
+        Text(placeholderText).foregroundStyle(.secondaryText)
     }
 
     private var placeholderText: String {
