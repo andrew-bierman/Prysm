@@ -192,7 +192,7 @@ final class AccessibilityUITests: XCTestCase {
                 guard let screenshot else { return issues }
                 let window = app.frame
                 return issues.filter { issue in
-                    guard let frame = issue.textFrame, !issue.isUnderTabBar, !issue.isUnderNavigationBar,
+                    guard let frame = issue.textFrame, !issue.isUnderTabBar,
                           isReadable(frame, in: screenshot, of: window) else { return true }
                     XCTContext.runActivity(named: "Set aside, measured as readable: \(issue.text)") { _ in }
                     return false
@@ -353,6 +353,17 @@ final class AccessibilityUITests: XCTestCase {
         let place = answer.frame.minY
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
         XCTAssertEqual(answer.frame.minY, place, accuracy: 2, "Scrolling up once should be enough to stop following")
+
+        var isFollowing = false
+        for _ in 0..<5 where !isFollowing {
+            bottom.press(forDuration: 0.05, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0)
+            // Until the scroll has come to rest, it moves the answer itself
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+            let start = answer.frame.minY
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+            isFollowing = answer.frame.minY < start - 2
+        }
+        XCTAssertTrue(isFollowing, "Back at the end, the chat should follow the answer again")
 
         for _ in 0..<20 where !(first.exists && first.isHittable) {
             top.press(forDuration: 0.05, thenDragTo: bottom)
