@@ -31,6 +31,7 @@ Prysm/
 │   │   ├── ModelUnavailabilityReason.swift # Explains an unavailable model
 │   │   ├── NavigationCoordinator.swift # Navigation state
 │   │   ├── ScriptedModelService.swift # Debug-only stand-in for the model, for tests
+│   │   ├── SheetDrafts.swift       # Unsaved sheet text that survives a fold
 │   │   └── TabSelection.swift      # Tab navigation enum
 │   ├── ViewModels/
 │   │   ├── ChatViewModel.swift     # Chat session, streaming, sliding window
@@ -52,6 +53,7 @@ Prysm/
 │   │   ├── TranscriptEntryView.swift # Message & Markdown display
 │   │   ├── WelcomeView.swift       # Onboarding flow
 │   │   └── Components/
+│   │       ├── AdaptiveLayout.swift # Two-column reflow and readable widths
 │   │       ├── ChatInputView.swift # Message input field
 │   │       └── MessageBubbleView.swift # Message bubbles
 │   ├── Extensions/
@@ -60,6 +62,7 @@ Prysm/
 │   └── Utilities/
 │       └── Pasteboard.swift        # Copying text on every platform
 ├── PrysmTests/                     # Unit tests
+│   ├── AdaptiveLayoutTests.swift
 │   ├── ChatAnnouncementTests.swift
 │   ├── ChatGenerationTests.swift
 │   ├── ChatLibraryTests.swift
@@ -70,12 +73,14 @@ Prysm/
 │   ├── ConversationStoreTests.swift
 │   ├── PrysmTests.swift
 │   ├── SettingsTests.swift
+│   ├── SheetDraftsTests.swift
 │   └── UIComponentTests.swift
 ├── PrysmUITests/                   # UI tests
 │   ├── AccessibilityUITests.swift
 │   ├── ChatAvailabilityUITests.swift
 │   ├── ConversationPersistenceUITests.swift
 │   ├── ConversationUITests.swift
+│   ├── FoldUITests.swift
 │   ├── GenerationUITests.swift
 │   ├── MainFlowsUITests.swift
 │   ├── NativeLayoutUITests.swift
@@ -95,6 +100,7 @@ Prysm/
 - **Model Access**: `ModelService` is the only code that calls `SystemLanguageModel` or creates a `LanguageModelSession`. `PrysmApp` makes one service and passes it down. `LiveModelService` wraps Apple's model and maps its errors to `ModelError`.
 - **Structured Output**: `DataModels.swift` defines `@Generable` types for recipes, book recommendations, travel plans, stories, business ideas, emails, and product reviews.
 - **Platform Navigation**: `AdaptiveNavigationView` uses `TabView` on compact iOS and `NavigationSplitView` on regular-width iPadOS and macOS. The ⌘1–⌘4 section shortcuts and ⇧⌘N for a new chat live in `ChatCommands`.
+- **Adaptive Layout**: Layout follows the offered width, so iPhone Duo, iPad, Split View and resized windows need no device checks. `AdaptiveNavigationView` rebuilds its screens when it switches containers, so state that has to survive a fold (section, chat draft, segments, the Settings path, and the unsaved sheet text in `SheetDrafts`) is owned there. `AdaptiveLayout.swift` has the shared pieces: `TwoColumnReflow` for the empty chat and onboarding, `.centeredColumn()` for the chat column, and `.readableFormWidth()` for the main `Form` and `List` screens.
 - **Native UI**: Screens use system containers and controls only. See the Native SwiftUI rule in [AGENTS.md](../AGENTS.md).
 
 ## Testing
@@ -108,6 +114,7 @@ Run tests in Xcode with `⌘U`:
 - `ChatLibraryTests` — Loading, search, window ownership, renaming, and deleting saved chats
 - `ChatViewModelTests` — Session state, custom instructions, sliding window, and error handling
 - `ContentViewModelTests` — Structured `@Generable` output models
+- `AdaptiveLayoutTests` — Width decisions and two-column frames
 - `ConversationStoreTests` — Saving, loading, importing, and deleting chat files
 - `ConversationPersistenceTests` — Restoring, saving, and switching chats through `ChatViewModel`
 - `SettingsTests` — Configuration, appearance mapping, cache storage, and persistence
@@ -127,6 +134,8 @@ Only inference is replaced. The scripts say nothing about answer quality, speed,
 ### UI tests in CI
 
 CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests`, "iPad" runs `RegularWidthUITests`, "iPhone C" runs `SavedChatsUITests` and `AccessibilityUITests`, and "iPhone B" runs every class the others do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
+
+`FoldUITests` folds and unfolds iPhone Duo through `XCUIHinge`. CI builds with Xcode 26, which has no such API, so run it locally with a current Xcode 27 and an iPhone Duo simulator.
 
 ### Seeded conversations in UI tests
 

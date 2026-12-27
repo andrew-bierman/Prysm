@@ -28,6 +28,7 @@ struct GenerationOptionsView: View {
             resetSection
         }
         .formStyle(.grouped)
+        .readableFormWidth()
         .optionalNavigationTitle("Generation Options", isEnabled: showsNavigationTitle)
     }
 

@@ -10,7 +10,7 @@ import FoundationModels
 
 struct InstructionsSheet: View {
     @Binding var isPresented: Bool
-    @State private var draft = InstructionsDraft(useCustomInstructions: false, instructions: "")
+    @Environment(SheetDrafts.self) private var drafts
     @FocusState private var isTextFieldFocused: Bool
 
     private let samplePrompts = [
@@ -21,6 +21,12 @@ struct InstructionsSheet: View {
         ("Friendly", "Be warm and conversational. Use a casual, friendly tone."),
         ("Technical", "Provide detailed technical explanations with precision and accuracy.")
     ]
+
+    private var draft: InstructionsDraft { drafts.instructions }
+
+    private var draftBinding: Binding<InstructionsDraft> {
+        Bindable(drafts).instructions
+    }
 
     var body: some View {
         NavigationStack {
@@ -53,7 +59,7 @@ struct InstructionsSheet: View {
             }
         }
         .onAppear {
-            draft = InstructionsDraft.load()
+            drafts.beginInstructions()
             if draft.useCustomInstructions && draft.instructions.isEmpty {
                 isTextFieldFocused = true
             }
@@ -65,7 +71,7 @@ struct InstructionsSheet: View {
 
     private var toggleSection: some View {
         Section {
-            Toggle("Enable Custom Instructions", isOn: $draft.useCustomInstructions)
+            Toggle("Enable Custom Instructions", isOn: draftBinding.useCustomInstructions)
         } footer: {
             Text("Your custom instructions are included with every message you send, so responses follow your preferences.")
         }
@@ -73,7 +79,7 @@ struct InstructionsSheet: View {
 
     private var editorSection: some View {
         Section {
-            TextEditor(text: $draft.instructions)
+            TextEditor(text: draftBinding.instructions)
                 .focused($isTextFieldFocused)
                 .frame(minHeight: 120)
                 .accessibilityLabel("Your Instructions")
@@ -89,7 +95,7 @@ struct InstructionsSheet: View {
         Section {
             ForEach(samplePrompts, id: \.0) { sample in
                 Button(sample.0) {
-                    draft.instructions = sample.1
+                    drafts.instructions.instructions = sample.1
                 }
             }
         } header: {
@@ -106,4 +112,5 @@ struct InstructionsSheet: View {
 
 #Preview {
     InstructionsSheet(isPresented: .constant(true))
+        .environment(SheetDrafts())
 }
