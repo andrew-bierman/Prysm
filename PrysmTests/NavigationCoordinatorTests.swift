@@ -43,4 +43,29 @@ struct NavigationCoordinatorTests {
         coordinator.splitViewSelection = .model
         #expect(coordinator.splitViewSelection == .model)
     }
+
+    @Test("A cleared split view selection keeps showing the open section, and is restored")
+    func testClearedSplitViewSelectionIsRestored() {
+        let coordinator = NavigationCoordinator.shared
+        coordinator.navigate(to: .model)
+        defer { coordinator.navigate(to: .chat) }
+
+        coordinator.splitViewSelection = nil
+        #expect(coordinator.visibleSection == .model)
+
+        coordinator.restoreSplitViewSelection()
+        #expect(coordinator.splitViewSelection == .model)
+    }
+
+    @Test("Restoring does not replace an existing split view selection")
+    func testRestoreKeepsExistingSelection() {
+        let coordinator = NavigationCoordinator.shared
+        coordinator.navigate(to: .model)
+        defer { coordinator.navigate(to: .chat) }
+
+        coordinator.splitViewSelection = .settings
+        coordinator.restoreSplitViewSelection()
+        #expect(coordinator.splitViewSelection == .settings)
+        #expect(coordinator.visibleSection == .settings)
+    }
 }

@@ -178,6 +178,55 @@ final class RegularWidthUITests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testPushedSettingsScreenSurvivesRotation() throws {
+        let app = try launchApp()
+        try open("Settings", in: app)
+        element(containing: "Generation Options", in: app).tap()
+        let pushedBar = app.navigationBars["Generation Options"]
+        XCTAssertTrue(pushedBar.waitForExistence(timeout: Self.slowRunnerTimeout), "Generation Options should open")
+
+        XCTAssertTrue(rotate(to: .portrait, in: app), "The window should rotate to portrait")
+        XCTAssertTrue(pushedBar.waitForExistence(timeout: Self.slowRunnerTimeout), "Rotating should keep the pushed screen")
+        XCTAssertTrue(rotate(to: .landscapeLeft, in: app), "The window should rotate back to landscape")
+        XCTAssertTrue(pushedBar.waitForExistence(timeout: Self.slowRunnerTimeout), "Rotating back should keep the pushed screen")
+    }
+
+    // MARK: - Wide layout
+
+    /// Must match AdaptiveLayout in the app target.
+    private static let readableWidth: CGFloat = 800
+    private static let formWidth: CGFloat = 720
+
+    @MainActor
+    func testEmptyChatUsesTwoColumnsAndReadableMessageBar() throws {
+        let app = try launchApp()
+        let subtitle = app.staticTexts[Self.emptyStateSubtitle]
+        XCTAssertTrue(subtitle.waitForExistence(timeout: Self.slowRunnerTimeout), "The empty state should be shown")
+        let prompt = element(containing: "Explain quantum computing", in: app)
+        XCTAssertTrue(prompt.exists, "Starter prompts should be shown")
+        XCTAssertGreaterThanOrEqual(prompt.frame.minX, subtitle.frame.maxX, "Prompts should sit beside the introduction")
+
+        let input = messageInput(in: app)
+        XCTAssertTrue(input.isHittable, "Message input should be reachable")
+        XCTAssertLessThanOrEqual(input.frame.width, Self.readableWidth, "The message bar should not span the pane")
+    }
+
+    @MainActor
+    func testSettingsRowsStayReadableAndCentered() throws {
+        let app = try launchApp()
+        try open("Settings", in: app)
+        let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'Generation Options'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.slowRunnerTimeout), "Settings should list Generation Options")
+        XCTAssertLessThanOrEqual(row.frame.width, Self.formWidth + 1, "Rows should not span the pane")
+        XCTAssertGreaterThan(row.frame.width, Self.formWidth / 2, "Rows should fill the readable width")
+        let sidebarEdge = try sidebarRow("Settings", in: app).frame.maxX
+        let leadingGap = row.frame.minX - sidebarEdge
+        let trailingGap = app.windows.firstMatch.frame.maxX - row.frame.maxX
+        XCTAssertGreaterThan(leadingGap, 0, "Rows should not slide under the sidebar")
+        XCTAssertEqual(leadingGap, trailingGap, accuracy: 60, "Rows should be centered in the pane")
+    }
+
     // MARK: - Conversation
 
     @MainActor
