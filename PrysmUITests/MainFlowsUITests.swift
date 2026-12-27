@@ -76,6 +76,16 @@ final class MainFlowsUITests: XCTestCase {
         let tab = tabBar.buttons[name]
         XCTAssertTrue(tab.waitForExistence(timeout: Self.slowRunnerTimeout), "\(name) tab should exist")
         tab.tap()
+
+        // Loaded runners can swallow the first tap right after launch if the tab bar is still settling.
+        let selected = NSPredicate(format: "isSelected == true")
+        if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: tab)], timeout: 3) != .completed {
+            tab.tap()
+            XCTAssertTrue(
+                XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: tab)], timeout: Self.slowRunnerTimeout) == .completed,
+                "\(name) tab should become selected"
+            )
+        }
     }
 
     @MainActor
@@ -464,6 +474,10 @@ final class MainFlowsUITests: XCTestCase {
         let app = launchApp()
         selectTab("Assistant", in: app)
 
+        XCTAssertTrue(
+            app.navigationBars["Assistant"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Assistant navigation bar should exist"
+        )
         XCTAssertTrue(
             app.navigationBars.buttons["Examples"].waitForExistence(timeout: Self.slowRunnerTimeout),
             "Examples segment should exist"
