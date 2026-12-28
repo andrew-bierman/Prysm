@@ -688,7 +688,9 @@ struct ChatGenerationTests {
     func testExternalCancellationReturnsUnansweredMessage() async {
         let store = makeStore()
         defer { remove(store) }
-        let viewModel = ChatViewModel(service: CancellingModelService(), library: ChatLibrary(store: store), defaults: makeDefaults())
+        let service = ScriptedModelService()
+        service.cancelsNextResponse = true
+        let viewModel = ChatViewModel(service: service, library: ChatLibrary(store: store), defaults: makeDefaults())
 
         let handled = await viewModel.sendMessage("Hello?")
 
@@ -697,60 +699,5 @@ struct ChatGenerationTests {
         #expect(viewModel.displayedEntries.isEmpty)
         #expect(!viewModel.showError)
     }
-}
-
-private final class CancellingModelService: ModelService {
-    var availability: SystemLanguageModel.Availability { .available }
-    var contextSize: Int { 4096 }
-
-    func makeSession(instructions: String) -> any ModelSession {
-        CancellingModelSession(transcript: Transcript(entries: []))
-    }
-
-    func makeSession(transcript: Transcript) -> any ModelSession {
-        CancellingModelSession(transcript: transcript)
-    }
-
-    func generate<Content: Generable & Sendable>(
-        _ type: Content.Type,
-        from prompt: String,
-        instructions: String?
-    ) async throws -> Content {
-        throw CancellationError()
-    }
-}
-
-@Observable
-private final class CancellingModelSession: ModelSession {
-    var transcript: Transcript
-
-    init(transcript: Transcript) {
-        self.transcript = transcript
-    }
-
-    @MainActor
-    private func appendPrompt(_ prompt: String) {
-        var entries = Array(transcript)
-        entries.append(.prompt(Transcript.Prompt(
-            id: UUID().uuidString,
-            segments: [.text(Transcript.TextSegment(content: prompt))]
-        )))
-        transcript = Transcript(entries: entries)
-    }
-
-    func streamResponse(
-        to prompt: String,
-        options: GenerationOptions,
-        onPartial: (String) -> Void
-    ) async throws {
-        await appendPrompt(prompt)
-        throw CancellationError()
-    }
-
-    func respond(to prompt: String, options: GenerationOptions) async throws -> String {
-        throw CancellationError()
-    }
-
-    func rate(_ sentiment: LanguageModelFeedback.Sentiment) {}
 }
 #endif
