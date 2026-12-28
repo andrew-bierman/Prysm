@@ -10,11 +10,28 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  qa-lint:
+    name: Release Config & Script QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts, ASC config, AppIcon catalog, and ExportOptions
+        run: |
+          for s in build.sh Scripts/*.sh ci_scripts/*.sh; do bash -n "$s"; done
+          python3 -m unittest discover -s Scripts -p 'test_*.py' -v
+          python3 Scripts/validate-release-config.py
+
   macos:
     name: Build & Test (macOS)
     if: github.event_name != 'pull_request'
