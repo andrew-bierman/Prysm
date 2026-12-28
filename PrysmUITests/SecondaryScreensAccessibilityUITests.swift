@@ -103,10 +103,21 @@ final class SecondaryScreensAccessibilityUITests: XCTestCase {
         for label in labels {
             let predicate = NSPredicate(format: "label BEGINSWITH %@", label)
             let texts = app.staticTexts.matching(predicate)
-            // The chat behind a sheet can have the same text
-            let text = texts.count > 1
-                ? texts.allElementsBoundByIndex.first(where: \.isHittable) ?? texts.firstMatch
-                : texts.firstMatch
+            var text = texts.firstMatch
+            if texts.count > 1 {
+                // The chat behind a sheet can have the same text, which the sheet covers
+                let deadline = Date(timeIntervalSinceNow: Self.slowRunnerTimeout)
+                var visible = texts.allElementsBoundByIndex.first(where: \.isHittable)
+                while visible == nil, Date() < deadline {
+                    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+                    visible = texts.allElementsBoundByIndex.first(where: \.isHittable)
+                }
+                guard let visible else {
+                    XCTFail("\(label) should be shown on the sheet")
+                    continue
+                }
+                text = visible
+            }
             let element = text.exists ? text : app.buttons.matching(predicate).firstMatch
             XCTAssertTrue(element.waitForExistence(timeout: Self.slowRunnerTimeout), "\(label) should be shown")
             heights[label] = element.frame.height
