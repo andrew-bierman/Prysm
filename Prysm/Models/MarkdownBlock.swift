@@ -20,24 +20,36 @@ nonisolated struct CodeFence {
     /// What the block's other lines start with. For a fence that follows a list
     /// marker, it is as wide as the marker.
     let indentation: String
-    let backticks: Substring
+    let marker: Substring
     let language: String?
+    private let fenceChar: Character
 
     /// Nil when the line does not open a code block.
     init?(opening line: String) {
         // With more backticks on the line, it is code within a sentence
-        let pattern = #/([ \t]*)((?:[-*+]|[0-9]{1,9}[.)])[ \t]+)?(`{3,})([^`]*)/#
-        guard let match = line.wholeMatch(of: pattern) else { return nil }
-        indentation = match.1 + String(repeating: " ", count: match.2?.count ?? 0)
-        backticks = match.3
-        let info = match.4.trimmingCharacters(in: .whitespaces)
-        language = info.isEmpty ? nil : info
+        let backtickPattern = #/([ \t]*)((?:[-*+]|[0-9]{1,9}[.)])[ \t]+)?(`{3,})([^`]*)/#
+        let tildePattern = #/([ \t]*)((?:[-*+]|[0-9]{1,9}[.)])[ \t]+)?(~{3,})(.*)/#
+        if let match = line.wholeMatch(of: backtickPattern) {
+            indentation = match.1 + String(repeating: " ", count: match.2?.count ?? 0)
+            marker = match.3
+            fenceChar = "`"
+            let info = match.4.trimmingCharacters(in: .whitespaces)
+            language = info.isEmpty ? nil : info
+        } else if let match = line.wholeMatch(of: tildePattern) {
+            indentation = match.1 + String(repeating: " ", count: match.2?.count ?? 0)
+            marker = match.3
+            fenceChar = "~"
+            let info = match.4.trimmingCharacters(in: .whitespaces)
+            language = info.isEmpty ? nil : info
+        } else {
+            return nil
+        }
     }
 
     /// Code can hold shorter fences, and fences that name a language.
     func isClosed(by line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.count >= backticks.count && trimmed.allSatisfy { $0 == "`" }
+        return trimmed.count >= marker.count && trimmed.allSatisfy { $0 == fenceChar }
     }
 
     /// The line without the indentation that it shares with the fence.
