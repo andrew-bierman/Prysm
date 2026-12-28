@@ -76,17 +76,19 @@ struct AssistantView: View {
                 Toggle(isOn: $useCustomInstructions) {
                     Text("Enable Custom Instructions")
                     Text("Apply personalized instructions to all conversations")
+                        .foregroundStyle(.secondaryText)
                 }
             } header: {
                 Text("Custom Instructions")
                     .textCase(nil)
+                    .foregroundStyle(.secondaryText)
             }
 
             if useCustomInstructions {
                 Section {
                     if customInstructions.isEmpty {
                         Text("No instructions set. Tap Edit to add your preferences.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                     } else {
                         Text(customInstructions)
                     }
@@ -97,6 +99,7 @@ struct AssistantView: View {
                 } header: {
                     Text("Current Instructions")
                         .textCase(nil)
+                        .foregroundStyle(.secondaryText)
                 }
             }
 
@@ -107,6 +110,7 @@ struct AssistantView: View {
             } header: {
                 Text("Quick Templates")
                     .textCase(nil)
+                    .foregroundStyle(.secondaryText)
             }
         }
         .formStyle(.grouped)
@@ -124,7 +128,7 @@ struct AssistantView: View {
                     Text(template.name)
                     Text(template.description)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             } icon: {
                 Image(systemName: template.icon)

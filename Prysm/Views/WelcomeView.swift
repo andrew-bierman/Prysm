@@ -86,6 +86,7 @@ struct WelcomeView: View {
             }
         }
         .buttonStyle(.borderedProminent)
+        .modifier(ProminentButtonTint())
         .controlSize(.large)
         .padding()
         .frame(maxWidth: .infinity)
@@ -210,12 +211,12 @@ struct WelcomePageView: View {
                             Text(subtitle)
                                 .font(.title3)
                                 .multilineTextAlignment(.center)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
 
                             Text(description)
                                 .font(.body)
                                 .multilineTextAlignment(.center)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .padding(.horizontal)
                         }
                         // Wrap in a narrow column instead of truncating.

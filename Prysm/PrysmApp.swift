@@ -131,7 +131,6 @@ struct PrysmApp: App {
             .frame(minWidth: 900, minHeight: 600)
 #endif
             .preferredColorScheme(AppAppearanceSettings.colorScheme(for: appearanceMode))
-            .modifier(AccentTint(accentColorName: accentColorName))
             .transformEnvironment(\.dynamicTypeSize) { size in
                 if let chosenSize = AppAppearanceSettings.dynamicTypeSize(for: fontSize) {
                     size = chosenSize
@@ -165,6 +164,8 @@ struct PrysmApp: App {
                     )
                 }
             }
+            // After the sheet, so that its buttons get the tint too
+            .modifier(AccentTint(accentColorName: accentColorName))
         }
         .commands {
             ChatCommands()
