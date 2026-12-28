@@ -105,6 +105,98 @@ struct ChatLibraryTests {
         #expect(library.chats.isEmpty)
     }
 
+    // MARK: - Restoring the open chat
+
+    @Test("A fresh library restores the saved open chat and records it as open")
+    func testRestoreLastChat() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let saved = ChatLibrary(store: store)
+        let id = add(exchange(1), to: saved)
+
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        let other = Window()
+        let chat = try #require(library.restoreLastChat(for: window))
+
+        #expect(chat.id == id)
+        #expect(chat.messages.map(\.id) == ["p1", "r1"])
+        #expect(library.chats.map(\.id) == [id])
+        #expect(library.isOpenElsewhere(id, for: other))
+        #expect(store.loadOpenChatID() == id)
+        withExtendedLifetime((window, other)) {}
+    }
+
+    @Test("Restoring does not take a chat another window has open")
+    func testRestoreLastChatDoesNotStealClaimedChat() {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        let first = Window()
+        let second = Window()
+        let id = UUID()
+        library.save(exchange(1), as: id, for: first)
+
+        #expect(library.restoreLastChat(for: second) == nil)
+        #expect(library.isOpenElsewhere(id, for: second))
+        #expect(!library.isOpenElsewhere(id, for: first))
+        #expect(store.loadOpenChatID() == id)
+        library.save(exchange(1) + exchange(2), as: id, for: first)
+        #expect(store.loadChat(id)?.messages.map(\.id) == ["p1", "r1", "p2", "r2"])
+        withExtendedLifetime((first, second)) {}
+    }
+
+    @Test("Restoring returns nil for a missing or corrupt open-chat file", arguments: ["missing", "corrupt"])
+    func testRestoreLastChatWithBadOpenChatFile(kind: String) throws {
+        let store = makeStore()
+        defer { remove(store) }
+        let library = ChatLibrary(store: store)
+        _ = add(exchange(1), to: library)
+        let openChatURL = store.directory.appendingPathComponent("open-chat.json", isDirectory: false)
+        if kind == "missing" {
+            try FileManager.default.removeItem(at: openChatURL)
+        } else {
+            try Data("not a list of chat ids".utf8).write(to: openChatURL)
+        }
+
+        let relaunched = ChatLibrary(store: store)
+        let window = Window()
+        #expect(relaunched.restoreLastChat(for: window) == nil)
+        #expect(relaunched.chats.isEmpty)
+    }
+
+    @Test("An earlier-version conversation is imported once on launch and saved as the open chat")
+    func testRestoreImportsEarlierChat() throws {
+        let store = makeStore()
+        defer { remove(store) }
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        let conversation = StoredConversation(version: 1, messages: [
+            StoredMessage(id: "p1", role: .user, text: "Question"),
+            StoredMessage(id: "r1", role: .assistant, text: "Answer")
+        ])
+        try JSONEncoder().encode(conversation).write(to: store.earlierChatURL)
+
+        let library = ChatLibrary(store: store)
+        let window = Window()
+        let chat = try #require(library.restoreLastChat(for: window))
+
+        #expect(chat.id == ConversationStore.importedChatID)
+        #expect(chat.messages == conversation.messages)
+        #expect(library.chats == [chat])
+        #expect(!FileManager.default.fileExists(atPath: store.earlierChatURL.path))
+        #expect(store.importEarlierChat() == nil)
+        #expect(store.loadOpenChatID() == chat.id)
+        #expect(store.loadAllChats() == [chat])
+
+        // The next launch opens the same chat instead of importing a second copy.
+        library.releaseClaims(of: window)
+        let relaunched = ChatLibrary(store: store)
+        let nextWindow = Window()
+        #expect(relaunched.restoreLastChat(for: nextWindow)?.id == chat.id)
+        #expect(store.loadAllChats().map(\.id) == [chat.id])
+        withExtendedLifetime((window, nextWindow)) {}
+    }
+
     // MARK: - Saving
 
     @Test("Saving updates the date only when the messages changed")
