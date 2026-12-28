@@ -60,52 +60,43 @@ enum AppConfig {
     // MARK: - App Store Metadata
 
     /// App subtitle (30 characters max)
-    static let appSubtitle = "Powered by Apple Intelligence"
+    static let appSubtitle = "Private On-Device AI Chat"
 
     /// Promotional text (170 characters max) - can be updated anytime
-    static let promotionalText = "Experience the future of AI assistance with Prysm AI - built on Apple's Foundation Models for uncompromising privacy and performance."
+    static let promotionalText = "Chat with an AI assistant that runs completely on your iPhone, iPad, or Mac. Fast, private, and free—no account, no cloud, and no subscription."
 
     /// App Store keywords (100 characters total)
     static let keywords = [
         "AI", "assistant", "chat", "Apple Intelligence",
-        "Foundation Models", "on-device", "privacy",
-        "GPT", "language model", "productivity"
+        "on-device", "private", "privacy",
+        "writing", "offline", "productivity", "notes"
     ]
 
     /// App Store description
     static let appDescription = """
-    Prysm AI brings the power of advanced language models directly to your Apple devices, with a focus on privacy, performance, and ease of use.
+    Prysm AI is a private AI assistant that runs directly on your iPhone, iPad, and Mac using Apple Intelligence. No account, no cloud servers, and no subscriptions—your conversations stay on your device.
 
     KEY FEATURES:
 
-    ● Private & Secure
-    All processing happens on-device using Apple's Foundation Models framework. Your conversations never leave your device, ensuring complete privacy.
+    ● 100% On-Device Privacy
+    Every message is processed locally on your Apple device. Your chats never leave your hardware and are never used to train external models.
 
-    ● Smart Conversations
-    Engage in natural, contextual conversations with an AI that understands nuance and can help with a wide variety of tasks.
+    ● Fast, Natural Conversations
+    Stream responses live, set custom instructions to match your style, and search or export past conversations as Markdown anytime.
 
-    ● Creative Tools
-    Generate structured content including recipes, travel itineraries, book summaries, and product reviews with specialized templates.
+    ● Built-In Creative & Productivity Tools
+    Draft recipes, travel itineraries, emails, book summaries, stories, and product reviews with structured templates and curated prompt examples.
 
-    ● Adaptive Interface
-    Beautiful, native experience optimized for iPhone, iPad, and Mac with support for light/dark modes and customizable themes.
+    ● Works Offline & Across Your Devices
+    Designed specifically for iPhone, iPad, and Mac with Light and Dark appearance, customizable themes, Dynamic Type, and VoiceOver support.
 
-    ● No Subscription Required
-    Completely free with no subscriptions, no ads, and no tracking.
-
-    ● Examples Library
-    Get inspired with curated prompts and templates across categories like productivity, creativity, learning, and entertainment.
+    ● Completely Free
+    No subscriptions, no API keys, no ads, and no tracking.
 
     PERFECT FOR:
-    • Students and educators
-    • Writers and content creators
-    • Developers and designers
-    • Business professionals
-    • Anyone curious about AI
-
-    Prysm AI respects your privacy while delivering powerful AI capabilities. No account required, just pure AI assistance when you need it.
-
-    Built with SwiftUI and powered by Apple Intelligence, Prysm AI represents the future of on-device AI assistance.
+    • Writers, students, and researchers
+    • Professionals drafting notes and emails
+    • Anyone who wants helpful AI without sending personal data to the cloud
     """
 
     /// What's New text for updates
