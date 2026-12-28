@@ -671,7 +671,9 @@ struct ChatGenerationTests {
 
     @Test("Whitespace-only messages are ignored without starting generation")
     func testWhitespaceMessageIsIgnored() async {
-        let viewModel = makeViewModel(ScriptedModelService())
+        let store = makeStore()
+        defer { remove(store) }
+        let viewModel = ChatViewModel(service: ScriptedModelService(), library: ChatLibrary(store: store), defaults: makeDefaults())
 
         let emptyHandled = await viewModel.sendMessage("")
         let blankHandled = await viewModel.sendMessage("   \n\t  ")
@@ -684,7 +686,9 @@ struct ChatGenerationTests {
 
     @Test("External CancellationError returns the unanswered message and cleans up prompts")
     func testExternalCancellationReturnsUnansweredMessage() async {
-        let viewModel = makeViewModel(CancellingModelService())
+        let store = makeStore()
+        defer { remove(store) }
+        let viewModel = ChatViewModel(service: CancellingModelService(), library: ChatLibrary(store: store), defaults: makeDefaults())
 
         let handled = await viewModel.sendMessage("Hello?")
 
@@ -724,19 +728,22 @@ private final class CancellingModelSession: ModelSession {
         self.transcript = transcript
     }
 
+    @MainActor
+    private func appendPrompt(_ prompt: String) {
+        var entries = Array(transcript)
+        entries.append(.prompt(Transcript.Prompt(
+            id: UUID().uuidString,
+            segments: [.text(Transcript.TextSegment(content: prompt))]
+        )))
+        transcript = Transcript(entries: entries)
+    }
+
     func streamResponse(
         to prompt: String,
         options: GenerationOptions,
         onPartial: (String) -> Void
     ) async throws {
-        await MainActor.run {
-            var entries = Array(transcript)
-            entries.append(.prompt(Transcript.Prompt(
-                id: UUID().uuidString,
-                segments: [.text(Transcript.TextSegment(content: prompt))]
-            )))
-            transcript = Transcript(entries: entries)
-        }
+        await appendPrompt(prompt)
         throw CancellationError()
     }
 
