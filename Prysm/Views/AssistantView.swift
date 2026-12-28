@@ -40,6 +40,7 @@ struct AssistantView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
+            .horizontalBarOnly()
         }
         .sheet(isPresented: $showingInstructionsSheet) {
             InstructionsSheet(isPresented: $showingInstructionsSheet)

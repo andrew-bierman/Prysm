@@ -36,6 +36,7 @@ struct ModelView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
+            .horizontalBarOnly()
         }
     }
 }

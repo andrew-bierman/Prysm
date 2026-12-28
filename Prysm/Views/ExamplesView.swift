@@ -130,7 +130,7 @@ struct ExampleDetailView: View {
 #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
+                    Button("Close", systemImage: "xmark") {
                         generationTask?.cancel()
                         dismiss()
                     }

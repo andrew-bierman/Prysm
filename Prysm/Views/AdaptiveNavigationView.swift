@@ -85,6 +85,7 @@ struct AdaptiveNavigationView: View {
                         showTokenCount: $showTokenCount
                     )
                 }
+                .prefersToolbarItemsInVerticalBar()
             }
 
             Tab(TabSelection.assistant.displayName, systemImage: TabSelection.assistant.systemImage, value: TabSelection.assistant) {

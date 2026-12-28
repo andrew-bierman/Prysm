@@ -50,6 +50,11 @@ final class ChatAvailabilityUITests: XCTestCase {
         let input = messageInput(in: app)
         XCTAssertTrue(input.waitForExistence(timeout: 5))
         input.tap()
+        // The first keyboard on a new simulator took over 40 seconds to load on a CI runner.
+        let focus = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: input
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [focus], timeout: 90), .completed, "The input should take the keyboard")
         input.typeText("Hello Prysm")
         app.buttons["Send message"].tap()
 
