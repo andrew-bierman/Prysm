@@ -671,7 +671,7 @@ struct ChatGenerationTests {
 
     @Test("Whitespace-only messages are ignored without starting generation")
     func testWhitespaceMessageIsIgnored() async {
-        let viewModel = ChatViewModel(service: ScriptedModelService(), library: makeLibrary(), defaults: makeDefaults())
+        let viewModel = makeViewModel(ScriptedModelService())
 
         let emptyHandled = await viewModel.sendMessage("")
         let blankHandled = await viewModel.sendMessage("   \n\t  ")
@@ -684,8 +684,7 @@ struct ChatGenerationTests {
 
     @Test("External CancellationError returns the unanswered message and cleans up prompts")
     func testExternalCancellationReturnsUnansweredMessage() async {
-        let service = CancellingModelService()
-        let viewModel = ChatViewModel(service: service, library: makeLibrary(), defaults: makeDefaults())
+        let viewModel = makeViewModel(CancellingModelService())
 
         let handled = await viewModel.sendMessage("Hello?")
 
@@ -730,12 +729,14 @@ private final class CancellingModelSession: ModelSession {
         options: GenerationOptions,
         onPartial: (String) -> Void
     ) async throws {
-        var entries = Array(transcript)
-        entries.append(.prompt(Transcript.Prompt(
-            id: UUID().uuidString,
-            segments: [.text(Transcript.TextSegment(content: prompt))]
-        )))
-        transcript = Transcript(entries: entries)
+        await MainActor.run {
+            var entries = Array(transcript)
+            entries.append(.prompt(Transcript.Prompt(
+                id: UUID().uuidString,
+                segments: [.text(Transcript.TextSegment(content: prompt))]
+            )))
+            transcript = Transcript(entries: entries)
+        }
         throw CancellationError()
     }
 
