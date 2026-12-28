@@ -26,11 +26,14 @@ Prysm/
 │   │   ├── ExampleType.swift       # Example categories enum
 │   │   ├── FoundationModelsError.swift # Error handling
 │   │   ├── GenerationLimits.swift  # Settings values the model accepts
+│   │   ├── InstructionsDraft.swift # Editable copy of custom instructions until saved
 │   │   ├── MarkdownBlock.swift     # Splits a message into headings, lists, code and text
 │   │   ├── ModelService.swift      # The only code that calls the on-device model
 │   │   ├── ModelUnavailabilityReason.swift # Explains an unavailable model
 │   │   ├── NavigationCoordinator.swift # Navigation state
 │   │   ├── ScriptedModelService.swift # Debug-only stand-in for the model, for tests
+│   │   ├── ScrollFollowing.swift   # Whether the chat follows new text
+│   │   ├── SettingsReset.swift     # Defaults restored by Reset All Settings
 │   │   ├── SheetDrafts.swift       # Unsaved sheet text that survives a fold
 │   │   └── TabSelection.swift      # Tab navigation enum
 │   ├── ViewModels/
@@ -55,9 +58,11 @@ Prysm/
 │   │   └── Components/
 │   │       ├── AdaptiveLayout.swift # Two-column reflow and readable widths
 │   │       ├── ChatInputView.swift # Message input field
+│   │       ├── InstructionChangeAlert.swift # Confirmation for instruction changes
 │   │       └── MessageBubbleView.swift # Message bubbles
 │   ├── Extensions/
 │   │   ├── Color+Extensions.swift  # Color utilities
+│   │   ├── ReadableStyles.swift    # Text styles that meet contrast requirements
 │   │   └── Transcript+TokenCounting.swift # Token estimation
 │   └── Utilities/
 │       └── Pasteboard.swift        # Copying text on every platform
@@ -68,12 +73,23 @@ Prysm/
 │   ├── ChatLibraryTests.swift
 │   ├── ChatViewModelTests.swift
 │   ├── ContentViewModelTests.swift
+│   ├── ConversationDisplayTests.swift
 │   ├── ConversationExportTests.swift
 │   ├── ConversationPersistenceTests.swift
+│   ├── ConversationSeedTests.swift
 │   ├── ConversationStoreTests.swift
+│   ├── FoundationModelsErrorTests.swift
+│   ├── GenerationLimitsTests.swift
+│   ├── InstructionsChangeTests.swift
+│   ├── MarkdownBlockTests.swift
+│   ├── ModelEdgeCaseTests.swift
+│   ├── ModelsTabTests.swift
+│   ├── NavigationCoordinatorTests.swift
 │   ├── PrysmTests.swift
+│   ├── SettingsResetTests.swift
 │   ├── SettingsTests.swift
 │   ├── SheetDraftsTests.swift
+│   ├── TokenCountingTests.swift
 │   └── UIComponentTests.swift
 ├── PrysmUITests/                   # UI tests
 │   ├── AccessibilityAudit.swift    # The audit shared by the accessibility tests
@@ -120,7 +136,18 @@ Run tests in Xcode with `⌘U`:
 - `AdaptiveLayoutTests` — Width decisions and two-column frames
 - `ConversationStoreTests` — Saving, loading, importing, and deleting chat files
 - `ConversationPersistenceTests` — Restoring, saving, and switching chats through `ChatViewModel`
+- `ConversationDisplayTests` — Archived entries merged with live transcript, and recent turns within budget
+- `ConversationSeedTests` — Seeded conversation launch argument and UI test store selection
+- `FoundationModelsErrorTests` — Error descriptions and `GenerationError`/`ToolCallError` formatting
+- `GenerationLimitsTests` — Clamping saved settings and ranges from the context size
+- `InstructionsChangeTests` — Instruction change confirmation, reset snapshots, and the instructions draft
+- `ModelEdgeCaseTests` — Markdown fence edge cases, scroll following, day sections, stored titles, and draft round-trip
+- `ModelsTabTests` — Model availability states and unavailable guidance wording
+- `NavigationCoordinatorTests` — Tab and split-view selection, restoration, and per-window independence
+- `SettingsResetTests` — Reset keys and defaults for Reset All Settings
 - `SettingsTests` — Configuration, appearance mapping, cache storage, and persistence
+- `SheetDraftsTests` — Unsaved sheet text that survives a fold
+- `TokenCountingTests` — Token estimates, limit checks, and entries within budget
 - `UIComponentTests` — Design constants, navigation observation, and Markdown rendering
 - `PrysmTests` & `PrysmUITests` — App-level and UI launch checks
 
