@@ -55,7 +55,10 @@ final class AccessibilityUITests: XCTestCase {
 
         tap(app.buttons["Chats"], toShow: app.navigationBars["Chats"])
         try record("Chats", in: app)
-        app.navigationBars["Chats"].buttons["Close"].tap()
+        let chats = app.navigationBars["Chats"]
+        chats.buttons["Close"].tap()
+        // The sheet covers the next button until it is gone, half a minute on a loaded runner
+        XCTAssertTrue(chats.waitForNonExistence(timeout: 60), "Close should dismiss Chats")
 
         tap(app.buttons["New Chat"], toShow: app.staticTexts[Self.emptyStateSubtitle])
         try record("Empty chat", in: app)
