@@ -208,22 +208,46 @@ jobs:
           echo "Using destination: $DESTINATION"
           # Warm the simulator so tests do not start on a cold device.
           # Bound the wait (macOS runners have no `timeout`) so a hung boot fails fast.
-          xcrun simctl boot "$SIM_UDID" || true
-          if ! perl -e 'alarm 900; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
-            echo "::error::Simulator $SIM_UDID failed to boot within 900s"
-            exit 1
-          fi
-          # TEST_SELECTION is a list of arguments, so it must split into words.
-          # shellcheck disable=SC2086
-          xcodebuild \
-            -project Prysm.xcodeproj \
-            -scheme Prysm \
-            -destination "$DESTINATION" \
-            $TEST_SELECTION \
-            -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            test
+          boot_sim() {
+            xcrun simctl boot "$SIM_UDID" || true
+            if ! perl -e 'alarm 900; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
+              echo "::error::Simulator $SIM_UDID failed to boot within 900s"
+              exit 1
+            fi
+          }
+          boot_sim
+
+          # Retry once only when XCTest's UI runner fails to initialize (simulator AX daemon cold-start timeout),
+          # never when an actual test fails.
+          LOG_FILE="$RUNNER_TEMP/xcodebuild-uitests.log"
+          for ATTEMPT in 1 2; do
+            rm -rf "$RUNNER_TEMP/PrysmUITests.xcresult"
+            set +e
+            # TEST_SELECTION is a list of arguments, so it must split into words.
+            # shellcheck disable=SC2086
+            xcodebuild \
+              -project Prysm.xcodeproj \
+              -scheme Prysm \
+              -destination "$DESTINATION" \
+              $TEST_SELECTION \
+              -parallel-testing-enabled NO \
+              -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
+              CODE_SIGNING_ALLOWED=NO \
+              test 2>&1 | tee "$LOG_FILE"
+            STATUS=${PIPESTATUS[0]}
+            set -e
+            if [ "$STATUS" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$ATTEMPT" -eq 1 ] && grep -qE "failed to initialize for UI testing|Timed out waiting for AX loaded notification" "$LOG_FILE"; then
+              echo "::warning::XCTest UI runner failed to initialize (AX daemon timeout); rebooting simulator and retrying once"
+              xcrun simctl shutdown "$SIM_UDID" || true
+              sleep 3
+              boot_sim
+              continue
+            fi
+            exit "$STATUS"
+          done
 
       # Also after a pass: the screenshots in it show the main screens.
       - name: Upload UI test results
