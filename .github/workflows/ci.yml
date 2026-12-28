@@ -32,6 +32,40 @@ jobs:
           python3 -m unittest discover -s Scripts -p 'test_*.py' -v
           python3 Scripts/validate-release-config.py
 
+  core-tests:
+    name: Unit Tests (macOS PR)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          if [ -d "/Applications/Xcode_26.app/Contents/Developer" ]; then
+            sudo xcode-select -s "/Applications/Xcode_26.app/Contents/Developer"
+          else
+            LATEST_XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_XCODE" ]; then
+              sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+            fi
+          fi
+          sw_vers
+          xcodebuild -version
+
+      - name: Test Prysm (macOS unit tests)
+        run: |
+          xcodebuild \
+            -project Prysm.xcodeproj \
+            -scheme Prysm \
+            -destination 'platform=macOS' \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM="" \
+            -only-testing:PrysmTests \
+            test
+
   macos:
     name: Build & Test (macOS)
     if: github.event_name != 'pull_request'
