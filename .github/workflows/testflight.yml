@@ -48,12 +48,30 @@ jobs:
       - name: Select Xcode 27 & verify iOS 27+ SDK
         run: |
           set -euo pipefail
-          XCODE_APP="$(find /Applications -maxdepth 1 \( -type d -o -type l \) -name 'Xcode_27*.app' | sort -V | tail -n 1)"
-          if [ -z "$XCODE_APP" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
-            XCODE_APP="/Applications/Xcode.app"
-          fi
+          XCODE_APP=""
+          BEST_SCORE=0
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app/Contents/Developer" ] || continue
+            XCODE_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
+            SDK_VER="$(DEVELOPER_DIR="$app/Contents/Developer" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+            X_MAJ="${XCODE_VER%%.*}"
+            X_REST="${XCODE_VER#*.}"
+            X_MIN="${X_REST%%.*}"
+            S_MAJ="${SDK_VER%%.*}"
+            S_REST="${SDK_VER#*.}"
+            S_MIN="${S_REST%%.*}"
+            [[ "$X_MAJ" =~ ^[0-9]+$ ]] && [[ "$X_MIN" =~ ^[0-9]+$ ]] || continue
+            [[ "$S_MAJ" =~ ^[0-9]+$ ]] && [[ "$S_MIN" =~ ^[0-9]+$ ]] || continue
+            if [ "$S_MAJ" -gt 27 ] || { [ "$S_MAJ" -eq 27 ] && [ "$S_MIN" -ge 2 ]; }; then
+              SCORE=$((S_MAJ * 10000 + S_MIN * 100 + X_MIN))
+              if [ "$SCORE" -gt "$BEST_SCORE" ]; then
+                BEST_SCORE="$SCORE"
+                XCODE_APP="$app"
+              fi
+            fi
+          done
           if [ -z "$XCODE_APP" ] || [ ! -d "$XCODE_APP/Contents/Developer" ]; then
-            echo "::error::No Xcode 27+ installation found in /Applications"
+            echo "::error::No Xcode with iPhoneOS SDK >= 27.2 found in /Applications"
             ls -la /Applications || true
             exit 1
           fi
@@ -64,11 +82,6 @@ jobs:
           swift --version
           SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version)"
           echo "iPhoneOS SDK: $SDK_VER"
-          SDK_MAJOR="${SDK_VER%%.*}"
-          if ! [[ "$SDK_MAJOR" =~ ^[0-9]+$ ]] || [ "$SDK_MAJOR" -lt 27 ]; then
-            echo "::error::iPhoneOS SDK $SDK_VER is < 27; refusing to archive/upload without iOS 27+ Duo SDK support"
-            exit 1
-          fi
 
       - name: Prepare ASC API credentials and build number
         env:
