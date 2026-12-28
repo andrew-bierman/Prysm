@@ -30,8 +30,18 @@
   },
   "primary_category": "PRODUCTIVITY",
   "secondary_category": "UTILITIES",
+  "free_pricing": true,
+  "review": {
+    "demo_account_required": false
+  },
+  "screenshots_dir": "docs/app-store/screenshots",
   "platforms": {
-    "ios": {},
+    "ios": {
+      "screenshots": {
+        "iphone-6-9": "APP_IPHONE_67",
+        "ipad-13": "APP_IPAD_PRO_3GEN_129"
+      }
+    },
     "macos": {}
   }
 }
