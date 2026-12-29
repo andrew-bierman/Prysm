@@ -172,10 +172,9 @@ struct ChatSearchTests {
 
     @Test("A match inside an emoji shows the whole emoji")
     func testMatchInsideCharacter() {
-        // Whether Foundation finds one person of a family is up to the system
         let results = ChatSearch.results(for: "👧", in: [makeChat(title: "Title", "Our 👩‍👩‍👧‍👦 photo")])
 
-        #expect(results.allSatisfy { $0.snippet == "Our 👩‍👩‍👧‍👦 photo" })
+        #expect(results.map(\.snippet) == ["Our 👩‍👩‍👧‍👦 photo"])
     }
 
     @Test("Line breaks and repeated spaces become one space")
