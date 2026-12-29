@@ -130,4 +130,20 @@ struct MarkdownBlockTests {
             #expect(visible(shown) == visible(part), "After \(length) characters")
         }
     }
+
+    @Test("MarkdownRenderCache caches normal blocks/inline spans and skips oversized inputs")
+    func testMarkdownRenderCache() {
+        let sample = "# Cached Heading\n\nBody with **bold** and [link](https://example.com)"
+        let first = parse(sample)
+        #expect(MarkdownRenderCache.blocks(for: sample) == first)
+        #expect(parse(sample) == first)
+
+        let inline = "Hello **world**"
+        let parsedInline = MarkdownRenderer.parseInlineAttributedString(inline)
+        #expect(MarkdownRenderCache.inline(for: inline) == parsedInline)
+
+        let oversized = String(repeating: "a", count: 70_000)
+        MarkdownRenderCache.storeBlocks([.text(oversized)], for: oversized)
+        #expect(MarkdownRenderCache.blocks(for: oversized) == nil)
+    }
 }
