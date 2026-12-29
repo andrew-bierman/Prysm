@@ -5,6 +5,7 @@
 //  Testing how a message is split into headings, lists, code and text
 //
 
+import Foundation
 import Testing
 @testable import Prysm
 
