@@ -111,7 +111,8 @@ final class SavedChatsUITests: XCTestCase {
         XCTAssertTrue(waitForDisappearance(of: app.navigationBars["Chats"]), "Close should dismiss Chats")
     }
 
-    /// A row in the Chats list. Its label is the chat's name and time.
+    /// A row in the Chats list. Its label is the chat's name and time, and
+    /// while searching the passage that matches.
     @MainActor
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
@@ -120,8 +121,13 @@ final class SavedChatsUITests: XCTestCase {
     /// On a loaded runner, typed text can still be arriving when `typeText` returns.
     @MainActor
     private func waitForValue(of element: XCUIElement, containing text: String) -> Bool {
+        wait(for: element, toMatch: "value CONTAINS %@", text)
+    }
+
+    @MainActor
+    private func wait(for element: XCUIElement, toMatch format: String, _ text: String) -> Bool {
         let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value CONTAINS %@", text),
+            predicate: NSPredicate(format: format, text),
             object: element
         )
         return XCTWaiter.wait(for: [expectation], timeout: Self.slowRunnerTimeout) == .completed
@@ -180,7 +186,12 @@ final class SavedChatsUITests: XCTestCase {
         search.tap()
         search.typeText("api key")
         XCTAssertTrue(waitForDisappearance(of: row("Something new", in: app)), "Search should hide other chats")
-        row(Self.seededTitle, in: app).tap()
+        let found = row(Self.seededTitle, in: app)
+        XCTAssertTrue(
+            wait(for: found, toMatch: "label CONTAINS %@", "No account, API key or server is required."),
+            "The result should show the passage that matches"
+        )
+        found.tap()
 
         assertSeededMessagesVisible(in: app, "The whole chat should be shown again")
         XCTAssertFalse(app.staticTexts["Something new"].exists, "Messages of the other chat should not be shown")
