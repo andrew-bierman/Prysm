@@ -189,10 +189,10 @@ struct ModelEdgeCaseTests {
         }
     }
 
-    @Test("TabSelection cases have unique identifiers and non-empty metadata")
+    @Test("TabSelection cases have unique raw values and non-empty metadata")
     func testTabSelectionMetadata() {
         let tabs = TabSelection.allCases
-        #expect(Set(tabs.map(\.id)).count == tabs.count)
+        #expect(Set(tabs.map(\.rawValue)).count == tabs.count)
         for tab in tabs {
             #expect(!tab.displayName.isEmpty)
             #expect(!tab.systemImage.isEmpty)
