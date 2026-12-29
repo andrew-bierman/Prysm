@@ -135,12 +135,16 @@ nonisolated struct ConversationStore: Sendable {
 
     /// Nil if the file is missing, damaged, or from a later version.
     func loadChat(_ id: UUID) -> StoredChat? {
+        loadChat(id, using: JSONDecoder())
+    }
+
+    private func loadChat(_ id: UUID, using decoder: JSONDecoder) -> StoredChat? {
         guard let data = read(fileURL(for: id)) else { return nil }
         do {
-            guard try JSONDecoder().decode(FileVersion.self, from: data).version == StoredChat.currentVersion else {
+            guard try decoder.decode(FileVersion.self, from: data).version == StoredChat.currentVersion else {
                 return nil
             }
-            var chat = try JSONDecoder().decode(StoredChat.self, from: data)
+            var chat = try decoder.decode(StoredChat.self, from: data)
             // A copied file would otherwise list the same chat twice
             guard chat.id == id else { return nil }
             chat.messages = Self.removingRepeatedIDs(chat.messages)
@@ -161,9 +165,25 @@ nonisolated struct ConversationStore: Sendable {
             log(error, during: "list")
             return []
         }
-        return files.compactMap { file in
-            UUID(uuidString: file.deletingPathExtension().lastPathComponent).flatMap(loadChat)
+        let ids = files.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
+        guard !ids.isEmpty else { return [] }
+        if ids.count < 4 {
+            let decoder = JSONDecoder()
+            return ids.compactMap { loadChat($0, using: decoder) }
         }
+        let workerCount = min(ids.count, max(1, ProcessInfo.processInfo.activeProcessorCount))
+        let buckets = OSAllocatedUnfairLock(initialState: [[StoredChat]](repeating: [], count: workerCount))
+        DispatchQueue.concurrentPerform(iterations: workerCount) { workerIndex in
+            let decoder = JSONDecoder()
+            var local: [StoredChat] = []
+            for index in stride(from: workerIndex, to: ids.count, by: workerCount) {
+                if let chat = loadChat(ids[index], using: decoder) {
+                    local.append(chat)
+                }
+            }
+            buckets.withLock { $0[workerIndex] = local }
+        }
+        return buckets.withLock { $0.flatMap(\.self) }
     }
 
     /// Returns false if the chat could not be written; an earlier copy is then unchanged.

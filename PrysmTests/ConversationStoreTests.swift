@@ -382,4 +382,25 @@ struct ConversationStoreTests {
         #expect(values.isExcludedFromBackup == true)
         #endif
     }
+
+    @Test("loadAllChats loads many chats across parallel workers and skips invalid files")
+    func testLoadAllChatsParallelBatch() throws {
+        let store = makeStore()
+        defer { remove(store) }
+
+        let expected = (0..<40).map { index in
+            makeChat("p\(index)", "r\(index)")
+        }
+        for chat in expected {
+            #expect(store.save(chat))
+        }
+        // Non-UUID and corrupt UUID files should be ignored without affecting valid chats.
+        try write(Data("not-json".utf8), to: store.fileURL(for: UUID()))
+        let nonUUIDURL = store.directory.appendingPathComponent("chats/notes.json", isDirectory: false)
+        try write(Data("{}".utf8), to: nonUUIDURL)
+
+        let loaded = store.loadAllChats()
+        #expect(Set(loaded.map(\.id)) == Set(expected.map(\.id)))
+        #expect(loaded.count == expected.count)
+    }
 }
