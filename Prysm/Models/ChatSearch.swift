@@ -45,9 +45,9 @@ nonisolated enum ChatSearch {
             guard let match = firstMatch(of: query, in: message.text) else { continue }
             isMatch = true
             // A chat is named after its first message, so that one often adds nothing
-            let snippet = snippet(of: message.text, from: match.lowerBound)
-            if snippet != chat.title {
-                return ChatSearchResult(chatID: chat.id, snippet: snippet)
+            let passage = snippet(of: message.text, from: match.lowerBound)
+            if passage != chat.title {
+                return ChatSearchResult(chatID: chat.id, snippet: passage)
             }
         }
         return isMatch ? ChatSearchResult(chatID: chat.id, snippet: nil) : nil
