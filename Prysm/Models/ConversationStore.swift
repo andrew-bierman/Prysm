@@ -181,7 +181,8 @@ nonisolated struct ConversationStore: Sendable {
                     local.append(chat)
                 }
             }
-            buckets.withLock { $0[workerIndex] = local }
+            let workerChats = local
+            buckets.withLock { $0[workerIndex] = workerChats }
         }
         return buckets.withLock { $0.flatMap(\.self) }
     }
