@@ -66,17 +66,54 @@ nonisolated extension ConversationExport {
     }
 
     /// A stopped answer can end inside a code block, which would take in every
-    /// message after it.
+    /// message after it. Scans lines in a single pass without creating an
+    /// intermediate normalized string or line array.
     private func closingCodeFence(in text: String) -> String {
+        guard text.utf8.contains(UInt8(ascii: "`")) || text.utf8.contains(UInt8(ascii: "~")) else {
+            return text
+        }
+
         var openFence: CodeFence?
-        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
-        for line in normalized.components(separatedBy: "\n") {
+        func scanLine(_ slice: Substring) {
             if let fence = openFence {
-                if fence.isClosed(by: line) { openFence = nil }
+                guard slice.utf8.count >= fence.marker.utf8.count,
+                      let fenceByte = fence.marker.utf8.first,
+                      slice.utf8.contains(fenceByte)
+                else {
+                    return
+                }
+                if fence.isClosed(by: String(slice)) {
+                    openFence = nil
+                }
             } else {
-                openFence = CodeFence(opening: line)
+                guard slice.utf8.count >= 3,
+                      slice.utf8.contains(UInt8(ascii: "`")) || slice.utf8.contains(UInt8(ascii: "~"))
+                else {
+                    return
+                }
+                openFence = CodeFence(opening: String(slice))
             }
         }
+
+        let scalars = text.unicodeScalars
+        var lineStart = scalars.startIndex
+        var cursor = lineStart
+        while cursor < scalars.endIndex {
+            if scalars[cursor] == "\n" {
+                var lineEnd = cursor
+                if lineEnd > lineStart {
+                    let before = scalars.index(before: lineEnd)
+                    if scalars[before] == "\r" {
+                        lineEnd = before
+                    }
+                }
+                scanLine(text[lineStart..<lineEnd])
+                lineStart = scalars.index(after: cursor)
+            }
+            cursor = scalars.index(after: cursor)
+        }
+        scanLine(text[lineStart..<scalars.endIndex])
+
         guard let openFence else { return text }
         return text + "\n" + openFence.indentation + openFence.marker
     }
