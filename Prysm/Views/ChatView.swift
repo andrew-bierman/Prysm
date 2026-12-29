@@ -344,37 +344,37 @@ struct ChatView: View {
                         .font(.callout)
                         .multilineTextAlignment(.center)
                         .padding()
-                        .background(.regularMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+                        .prysmGlassSurface(cornerRadius: CornerRadius.medium)
                 }
             }
             .reflowColumn(.leading)
 
-            VStack(spacing: Spacing.small) {
-                ForEach(starterPrompts, id: \.self) { prompt in
-                    Button {
-                        Task {
-                            let wasHandled = await viewModel.sendMessage(prompt)
-                            // Keep an unanswered prompt for retry, unless something has been typed meanwhile.
-                            if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                messageText = prompt
+            PrysmGlassContainer(spacing: Spacing.small) {
+                VStack(spacing: Spacing.small) {
+                    ForEach(starterPrompts, id: \.self) { prompt in
+                        Button {
+                            Task {
+                                let wasHandled = await viewModel.sendMessage(prompt)
+                                // Keep an unanswered prompt for retry, unless something has been typed meanwhile.
+                                if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    messageText = prompt
+                                }
                             }
+                        } label: {
+                            HStack {
+                                Text(prompt)
+                                    .font(.subheadline)
+                                    .multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "arrow.up.circle")
+                                    .foregroundStyle(.secondaryText)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding()
+                            .prysmGlassSurface(cornerRadius: CornerRadius.medium, interactive: true)
                         }
-                    } label: {
-                        HStack {
-                            Text(prompt)
-                                .font(.subheadline)
-                                .multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "arrow.up.circle")
-                                .foregroundStyle(.secondaryText)
-                                .accessibilityHidden(true)
-                        }
-                        .padding()
-                        .background(.regularMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .frame(maxWidth: AdaptiveLayout.controlWidth)
