@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Prysm App Store Connect config, AppIcon catalog, and ExportOptions plist."""
+"""Validate Prysm App Store Connect config, screenshot spec, AppIcon catalog, and ExportOptions plist."""
 from __future__ import annotations
 
 import json
@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+AGE_RATING_PRESETS = {"4+", "9+", "12+", "17+"}
 
 
 def png_info(path: Path) -> tuple[int, int, int]:
@@ -47,6 +48,113 @@ def validate_asc_submit(root: Path) -> list[str]:
     for platform in ("ios", "macos"):
         if platform not in platforms:
             problems.append(f"asc-submit.json: missing platform {platform!r}")
+
+    age_rating = asc.get("age_rating")
+    if not isinstance(age_rating, dict):
+        problems.append("asc-submit.json: missing age_rating object")
+    else:
+        preset = str(age_rating.get("preset") or "").strip()
+        if preset not in AGE_RATING_PRESETS:
+            problems.append(
+                f"asc-submit.json: age_rating preset {preset!r} is not one of {sorted(AGE_RATING_PRESETS)}"
+            )
+
+    return problems
+
+
+def validate_screenshots(root: Path) -> list[str]:
+    problems: list[str] = []
+    spec_path = root / "Scripts/screenshots.json"
+    if not spec_path.is_file():
+        return ["Missing Scripts/screenshots.json"]
+    try:
+        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    except ValueError as err:
+        return [f"Invalid JSON in Scripts/screenshots.json: {err}"]
+    if not isinstance(spec, dict):
+        return ["Scripts/screenshots.json: root must be a JSON object"]
+
+    targets = spec.get("targets")
+    if not isinstance(targets, dict) or not targets:
+        problems.append("Scripts/screenshots.json: missing or empty targets")
+        targets = {}
+    else:
+        for target_name, target in targets.items():
+            if not isinstance(target, dict):
+                problems.append(f"Scripts/screenshots.json: target {target_name!r} must be an object")
+                continue
+            if not str(target.get("label") or "").strip():
+                problems.append(f"Scripts/screenshots.json: target {target_name!r} missing label")
+            for dimension in ("width", "height"):
+                value = target.get(dimension)
+                if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                    problems.append(
+                        f"Scripts/screenshots.json: target {target_name!r} has invalid {dimension}: {value!r}"
+                    )
+
+    slides = spec.get("slides")
+    if not isinstance(slides, list) or not slides:
+        problems.append("Scripts/screenshots.json: missing or empty slides")
+    else:
+        seen_filenames: set[str] = set()
+        seen_ids: set[str] = set()
+        for index, slide in enumerate(slides):
+            if not isinstance(slide, dict):
+                problems.append(f"Scripts/screenshots.json: slide #{index} must be an object")
+                continue
+            slide_id = str(slide.get("id") or "").strip()
+            if not slide_id:
+                problems.append(f"Scripts/screenshots.json: slide #{index} missing id")
+            elif slide_id in seen_ids:
+                problems.append(f"Scripts/screenshots.json: duplicate slide id {slide_id!r}")
+            else:
+                seen_ids.add(slide_id)
+            if not str(slide.get("title") or "").strip():
+                problems.append(f"Scripts/screenshots.json: slide #{index} missing title")
+            filename = str(slide.get("filename") or "").strip()
+            if not filename:
+                problems.append(f"Scripts/screenshots.json: slide #{index} missing filename")
+            elif not filename.lower().endswith(".png"):
+                problems.append(
+                    f"Scripts/screenshots.json: slide #{index} filename must end with .png: {filename!r}"
+                )
+            elif filename in seen_filenames:
+                problems.append(f"Scripts/screenshots.json: duplicate slide filename {filename!r}")
+            else:
+                seen_filenames.add(filename)
+
+    asc_path = root / ".github/asc-submit.json"
+    if asc_path.is_file():
+        try:
+            asc = json.loads(asc_path.read_text(encoding="utf-8"))
+        except ValueError:
+            asc = {}
+        if isinstance(asc, dict):
+            app = spec.get("app")
+            if not isinstance(app, dict):
+                problems.append("Scripts/screenshots.json: missing app object")
+            else:
+                asc_bundle_id = str(asc.get("bundle_id") or "").strip()
+                spec_bundle_id = str(app.get("bundle_id") or "").strip()
+                if asc_bundle_id and spec_bundle_id and asc_bundle_id != spec_bundle_id:
+                    problems.append(
+                        f"Scripts/screenshots.json: app bundle_id {spec_bundle_id!r} does not match "
+                        f"asc-submit.json bundle_id {asc_bundle_id!r}"
+                    )
+                spec_scheme = str(app.get("scheme") or "").strip()
+                if not spec_scheme:
+                    problems.append("Scripts/screenshots.json: app missing scheme")
+            platforms = asc.get("platforms")
+            if isinstance(platforms, dict):
+                ios = platforms.get("ios")
+                screenshots = ios.get("screenshots") if isinstance(ios, dict) else None
+                if isinstance(screenshots, dict):
+                    for target_name in screenshots:
+                        if targets and target_name not in targets:
+                            problems.append(
+                                ".github/asc-submit.json: screenshot target "
+                                f"{target_name!r} not defined in Scripts/screenshots.json"
+                            )
 
     return problems
 
@@ -121,7 +229,12 @@ def validate_export_options(root: Path) -> list[str]:
 
 
 def validate_all(root: Path = ROOT) -> list[str]:
-    return validate_asc_submit(root) + validate_app_icons(root) + validate_export_options(root)
+    return (
+        validate_asc_submit(root)
+        + validate_app_icons(root)
+        + validate_export_options(root)
+        + validate_screenshots(root)
+    )
 
 
 def main() -> int:
@@ -130,7 +243,7 @@ def main() -> int:
         for problem in problems:
             print(f"ERROR: {problem}", file=sys.stderr)
         return 1
-    print("OK: Prysm ASC config, AppIcon catalog, and ExportOptions-AppStore.plist are valid.")
+    print("OK: Prysm ASC config, screenshot spec, AppIcon catalog, and ExportOptions-AppStore.plist are valid.")
     return 0
 
 
