@@ -24,6 +24,9 @@ final class RegularWidthUITests: XCTestCase {
         "No account, API key or server is required."
     ]
 
+    /// The seeded chat's name is its first message.
+    private static let seededTitle = "What is Prysm?"
+
     private static let emptyStateSubtitle = "Ask anything — all responses run on-device."
 
     /// The second line of each sidebar row, which appears nowhere else in the app.
@@ -94,6 +97,60 @@ final class RegularWidthUITests: XCTestCase {
             .firstMatch
     }
 
+    /// A chat under Recent. Its label is the chat's name, then "Open now" if this window shows it.
+    /// The Chats sheet lists the same names, so only use this while that is closed.
+    @MainActor
+    private func recentRow(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    @MainActor
+    private func recentHeader(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label ==[c] 'Recent'"))
+            .firstMatch
+    }
+
+    @MainActor
+    private func startNewChat(in app: XCUIApplication) {
+        app.buttons["New Chat"].tap()
+        XCTAssertTrue(
+            app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "New Chat should show an empty chat"
+        )
+    }
+
+    /// Must match ScriptedModelService.chunks(answering:earlierMessages:).
+    private func answer(to question: String, earlierMessages: Int) -> String {
+        "You asked: “\(question)”. Earlier messages: \(earlierMessages)."
+    }
+
+    /// Sends a message and waits for the whole answer of the `reply` script.
+    @MainActor
+    private func send(_ text: String, in app: XCUIApplication, expectingEarlierMessages count: Int) {
+        let input = messageInput(in: app)
+        XCTAssertTrue(input.waitForExistence(timeout: Self.slowRunnerTimeout), "Chat input should exist")
+        input.tap()
+        input.typeText(text)
+        XCTAssertTrue(wait(for: input, toMatch: "value == %@", text), "The input should hold the whole message")
+        app.buttons["Send message"].tap()
+        XCTAssertTrue(
+            app.staticTexts[answer(to: text, earlierMessages: count)].waitForExistence(timeout: 30),
+            "The answer should know exactly \(count) earlier messages"
+        )
+        XCTAssertTrue(
+            app.buttons["Send message"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Send should return after the answer"
+        )
+    }
+
+    /// The on-screen keyboard can cover the lower sidebar rows. It is absent with a hardware keyboard.
+    @MainActor
+    private func hideKeyboard(in app: XCUIApplication) {
+        let hide = app.keyboards.buttons["Hide keyboard"]
+        if hide.exists { hide.tap() }
+    }
+
     @MainActor
     private func messageInput(in app: XCUIApplication) -> XCUIElement {
         app.textViews["Message input"].exists
@@ -125,9 +182,10 @@ final class RegularWidthUITests: XCTestCase {
 
     @MainActor
     private func assertSeededConversationVisible(in app: XCUIApplication, _ reason: String) {
+        // Texts only: the sidebar has a button with the first message as its name
         for text in Self.seededMessages {
             XCTAssertTrue(
-                element(containing: text, in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
+                app.staticTexts[text].waitForExistence(timeout: Self.slowRunnerTimeout),
                 "\(reason): \(text)"
             )
         }
@@ -143,6 +201,62 @@ final class RegularWidthUITests: XCTestCase {
             try open(section, in: app)
         }
         XCTAssertTrue(messageInput(in: app).exists, "Returning to Chat should show the message input")
+    }
+
+    @MainActor
+    func testSidebarListsOpenChatUnderRecent() throws {
+        let app = try launchApp(seeded: true)
+
+        XCTAssertTrue(
+            recentHeader(in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
+            "A saved chat should show the Recent section"
+        )
+        let row = recentRow(Self.seededTitle, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: Self.slowRunnerTimeout), "The seeded chat should be listed")
+        XCTAssertTrue(row.label.contains("Open now"), "The open chat should say so")
+        XCTAssertTrue(row.isSelected, "The open chat should be marked selected")
+    }
+
+    @MainActor
+    func testSidebarHasNoRecentSectionWithoutSavedChats() throws {
+        let app = try launchApp()
+        XCTAssertTrue(
+            app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "The chat should be empty"
+        )
+        XCTAssertFalse(recentHeader(in: app).exists, "An empty library should not show the Recent section")
+    }
+
+    @MainActor
+    func testRecentChatOpensFromAnotherSectionWithItsContext() throws {
+        let app = try launchApp(seeded: true, model: "reply")
+        startNewChat(in: app)
+        send("Something new", in: app, expectingEarlierMessages: 0)
+
+        let newer = recentRow("Something new", in: app)
+        let older = recentRow(Self.seededTitle, in: app)
+        XCTAssertTrue(newer.waitForExistence(timeout: Self.slowRunnerTimeout), "An answered chat should be listed")
+        XCTAssertTrue(older.exists, "The earlier chat should stay listed")
+        XCTAssertTrue(wait(for: newer, toMatch: "label CONTAINS 'Open now'"), "The new chat should be the open one")
+        XCTAssertFalse(older.label.contains("Open now"), "Only one chat can be the open one")
+        XCTAssertLessThan(newer.frame.minY, older.frame.minY, "The newest chat should come first")
+
+        hideKeyboard(in: app)
+        try open("Settings", in: app)
+        older.tap()
+
+        XCTAssertTrue(
+            messageInput(in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Choosing a recent chat should return to Chat"
+        )
+        assertSeededConversationVisible(in: app, "The whole chat should be shown again")
+        XCTAssertFalse(
+            app.staticTexts[answer(to: "Something new", earlierMessages: 0)].exists,
+            "Messages of the other chat should not be shown"
+        )
+        XCTAssertTrue(wait(for: older, toMatch: "label CONTAINS 'Open now'"), "The chosen chat should be the open one")
+        XCTAssertFalse(newer.label.contains("Open now"), "The other chat should no longer be the open one")
+        send("Next question", in: app, expectingEarlierMessages: Self.seededMessages.count)
     }
 
     // MARK: - State
@@ -234,33 +348,22 @@ final class RegularWidthUITests: XCTestCase {
     func testSearchReopensOldChatWithItsContext() throws {
         let app = try launchApp(seeded: true, model: "reply")
         assertSeededConversationVisible(in: app, "Seeded message should be shown")
-        app.buttons["New Chat"].tap()
-        XCTAssertTrue(
-            app.staticTexts[Self.emptyStateSubtitle].waitForExistence(timeout: Self.slowRunnerTimeout),
-            "New Chat should show an empty chat"
-        )
+        startNewChat(in: app)
 
         app.buttons["Chats"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: Self.slowRunnerTimeout), "Chats should offer search")
         search.tap()
         search.typeText("api key")
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'What is Prysm?'")).firstMatch
+        // The sheet adds a time to the name. The sidebar row behind it is only the name, as the chat is not open.
+        let row = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@ AND label != %@", Self.seededTitle, Self.seededTitle)
+        ).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: Self.slowRunnerTimeout), "A word from an answer should find its chat")
         row.tap()
         assertSeededConversationVisible(in: app, "The whole chat should be shown again")
 
-        let input = messageInput(in: app)
-        input.tap()
-        input.typeText("Next question")
-        XCTAssertTrue(wait(for: input, toMatch: "value == %@", "Next question"), "The input should hold the whole message")
-        app.buttons["Send message"].tap()
-        // Must match ScriptedModelService.chunks(answering:earlierMessages:).
-        XCTAssertTrue(
-            app.staticTexts["You asked: “Next question”. Earlier messages: \(Self.seededMessages.count)."]
-                .waitForExistence(timeout: 30),
-            "The next answer should know the reopened chat's messages"
-        )
+        send("Next question", in: app, expectingEarlierMessages: Self.seededMessages.count)
     }
 
     @MainActor
@@ -290,6 +393,10 @@ final class RegularWidthUITests: XCTestCase {
     func testSeededChatShowsInDetailPaneAndSettingsDeletesIt() throws {
         let app = try launchApp(seeded: true)
         assertSeededConversationVisible(in: app, "Seeded message should be shown in the detail pane")
+        XCTAssertTrue(
+            recentRow(Self.seededTitle, in: app).waitForExistence(timeout: Self.slowRunnerTimeout),
+            "The seeded chat should be listed in the sidebar"
+        )
 
         try open("Settings", in: app)
         let deleteAll = app.buttons.matching(
@@ -306,6 +413,11 @@ final class RegularWidthUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: Self.slowRunnerTimeout), "Clearing should ask for confirmation")
         alert.buttons["Delete All"].tap()
         XCTAssertTrue(wait(for: alert, toMatch: "exists == false"), "Deleting should dismiss the alert")
+        XCTAssertTrue(
+            wait(for: recentHeader(in: app), toMatch: "exists == false"),
+            "Deleting all chats should remove the Recent section"
+        )
+        XCTAssertFalse(recentRow(Self.seededTitle, in: app).exists, "The deleted chat should not be listed")
 
         try open("Chat", in: app)
         XCTAssertTrue(
