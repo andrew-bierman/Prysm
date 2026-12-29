@@ -20,14 +20,14 @@ Prysm/
 │   │   ├── ConversationExport.swift # A chat as a Markdown file or plain text
 │   │   ├── ConversationDisplay.swift # Displayed entries and recent-turn selection
 │   │   ├── ConversationSeed.swift  # Debug-only seeded conversation for UI tests
-│   │   ├── ConversationStore.swift # Reads and writes saved chat files
+│   │   ├── ConversationStore.swift # Reads, writes, and parallel-loads saved chat files
 │   │   ├── ConversationSummary.swift # @Generable conversation summary
 │   │   ├── DataModels.swift        # @Generable structured output models
 │   │   ├── ExampleType.swift       # Example categories enum
 │   │   ├── FoundationModelsError.swift # Error handling
 │   │   ├── GenerationLimits.swift  # Settings values the model accepts
 │   │   ├── InstructionsDraft.swift # Editable copy of custom instructions until saved
-│   │   ├── MarkdownBlock.swift     # Splits a message into headings, lists, code and text
+│   │   ├── MarkdownBlock.swift     # Streaming Markdown parser, GFM tables/callouts, inline repair, cache
 │   │   ├── ModelService.swift      # The only code that calls the on-device model
 │   │   ├── ModelUnavailabilityReason.swift # Explains an unavailable model
 │   │   ├── NavigationCoordinator.swift # Navigation state
@@ -51,13 +51,14 @@ Prysm/
 │   │   ├── LanguagesView.swift     # Language/model selection
 │   │   ├── ModelView.swift         # Model configuration hub
 │   │   ├── ModelUnavailableView.swift # Unavailability state view
-│   │   ├── SettingsView.swift      # App settings
+│   │   ├── SettingsView.swift      # App settings, AboutView, and async CacheStorageCalculator
 │   │   ├── SidebarView.swift       # macOS/iPad sidebar
 │   │   ├── TranscriptEntryView.swift # Message & Markdown display
 │   │   ├── WelcomeView.swift       # Onboarding flow
 │   │   └── Components/
-│   │       ├── AdaptiveLayout.swift # Two-column reflow and readable widths
+│   │       ├── AdaptiveLayout.swift # Two-column reflow, readable widths, and vertical-bar helpers
 │   │       ├── ChatInputView.swift # Message input field
+│   │       ├── GlassSurface.swift  # Liquid Glass surface and container helpers with material fallback
 │   │       ├── InstructionChangeAlert.swift # Confirmation for instruction changes
 │   │       └── MessageBubbleView.swift # Message bubbles
 │   ├── Extensions/
@@ -114,13 +115,37 @@ Prysm/
 
 - **State Management**: `ChatViewModel` and `ContentViewModel` use `@Observable` and drive SwiftUI views without Combine boilerplate.
 - **Session & Context**: `ChatViewModel` manages a `ModelSession`, streams responses, owns the task that answers a message so it can be stopped, applies a token-budget sliding window (`Transcript+TokenCounting`), and summarizes context when the window is exceeded.
-- **Persistence**: `ConversationStore` keeps each chat in its own file, `Application Support/Conversation/chats/<id>.json`, in a directory excluded from backups. There is no index file, and a file that cannot be read is left alone. The single `conversation.json` of earlier versions is imported once and removed after the copy has been read back. `ChatLibrary` holds the list for all windows, and `ChatViewModel` saves after each answered or stopped message. A chat is shown in full, but only recent turns that fit the token budget go back into the model session.
+- **Persistence**: `ConversationStore` keeps each chat in its own file, `Application Support/Conversation/chats/<id>.json`, in a directory excluded from backups. There is no index file, and a file that cannot be read is left alone. The single `conversation.json` of earlier versions is imported once and removed after the copy has been read back. `ConversationStore.loadAllChats()` enumerates UUID chat files and decodes sequentially with one reused `JSONDecoder` when fewer than 4 chats exist; for 4 or more chats, it decodes in parallel via `DispatchQueue.concurrentPerform` across `min(ids.count, max(1, ProcessInfo.processInfo.activeProcessorCount))` strided workers, each reusing a worker-local `JSONDecoder` and writing into per-worker buckets guarded by `OSAllocatedUnfairLock` before flattening. `ChatLibrary` holds the list for all windows, invokes `loadAllChats()` off the main actor inside `Task.detached`, and `ChatViewModel` saves after each answered or stopped message. A chat is shown in full, but only recent turns that fit the token budget go back into the model session.
 - **Windows**: A chat belongs to the window that has it open, and other windows cannot open, change or delete it on its own. Closing the window frees it. Delete All Chats closes every open chat. Each window has its own `NavigationCoordinator`, and menu commands reach the front window through focused scene values.
 - **Model Access**: `ModelService` is the only code that calls `SystemLanguageModel` or creates a `LanguageModelSession`. `PrysmApp` makes one service and passes it down. `LiveModelService` wraps Apple's model and maps its errors to `ModelError`.
 - **Structured Output**: `DataModels.swift` defines `@Generable` types for recipes, book recommendations, travel plans, stories, business ideas, emails, and product reviews.
 - **Platform Navigation**: `AdaptiveNavigationView` uses `TabView` on compact iOS and `NavigationSplitView` on regular-width iPadOS and macOS. The ⌘1–⌘4 section shortcuts and ⇧⌘N for a new chat live in `ChatCommands`.
-- **Adaptive Layout**: Layout follows the offered width, so iPhone Duo, iPad, Split View and resized windows need no device checks. `AdaptiveNavigationView` rebuilds its screens when it switches containers, so state that has to survive a fold (section, chat draft, segments, the Settings path, and the unsaved sheet text in `SheetDrafts`) is owned there. `AdaptiveLayout.swift` has the shared pieces: `TwoColumnReflow` for the empty chat and onboarding, `.centeredColumn()` for the chat column, and `.readableFormWidth()` for the main `Form` and `List` screens.
-- **Native UI**: Screens use system containers and controls only. See the Native SwiftUI rule in [AGENTS.md](../AGENTS.md).
+- **Adaptive Layout**: Layout follows the offered width, so iPhone Duo, iPad, Split View and resized windows need no device checks. `AdaptiveNavigationView` rebuilds its screens when it switches containers, so state that has to survive a fold (section, chat draft, segments, the Settings path, and the unsaved sheet text in `SheetDrafts`) is owned there. `AdaptiveLayout.swift` has the shared pieces: `TwoColumnReflow` for the empty chat and onboarding, `.centeredColumn()` for the chat column, `.readableFormWidth()` for the main `Form` and `List` screens, and iOS 27.0/27.1+ vertical-bar adaptation helpers (detailed below).
+- **Settings & Cache Storage**: `SettingsView.swift` defines `nonisolated enum CacheStorageCalculator`, which sums `URLCache.shared.currentDiskUsage` and non-hidden regular files in the temporary directory (`currentCacheByteCount(urlCache:temporaryDirectory:fileManager:)`), clears temporary directory contents (`clearTemporaryDirectory(_:fileManager:)`), and formats sizes via `ByteCountFormatter` (`formattedByteCount(_:)`). `SettingsView` runs cache size calculation (`refreshCacheSize()` from `.task`) and temporary directory deletion (`clearCache()`) off the main actor in `Task.detached(priority: .utility)`, then updates `cacheSizeText` on the main actor after resetting `URLCache.shared` responses and capacities.
+- **Native UI**: Screens use system containers and controls only. `GlassSurface.swift` (`prysmGlassSurface` / `PrysmGlassContainer`) applies native Liquid Glass on iOS 26 / macOS 26+ with a `.regularMaterial` fallback on earlier releases. See the Native SwiftUI rule in [AGENTS.md](../AGENTS.md).
+
+### Streaming Markdown Pipeline
+
+Assistant and user messages pass through a `nonisolated` parsing and caching pipeline in `Prysm/Models/MarkdownBlock.swift` and render via `MarkdownTextView` in `Prysm/Views/TranscriptEntryView.swift`:
+
+- **Block parsing (`MarkdownBlock` / `MarkdownRenderer.parseBlocks(from:)`)**: Splits lines (LF/CRLF in one pass) into `.text`, `.heading(level:text:)`, `.listItem(level:marker:text:)`, and `.codeBlock(language:code:)`. Open `CodeFence` blocks (backticks or tildes, including fences inside list items) run to the end of the message so in-progress streamed code renders cleanly before the closing fence arrives.
+- **Rich text segments (`MarkdownTextSegment` / `MarkdownRenderer.parseTextSegments(from:)`)**: Fast-paths plain text without `|` or `>` straight to `[.paragraph(text)]`. Otherwise splits `.text` blocks into `.paragraph`, `.blockquote(kind: MarkdownCalloutKind?, text:)` (plain blockquotes and GitHub-style alert callouts `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION` with titles and SF Symbols), and `.table(MarkdownTable)` (GFM pipe tables with escaped-pipe `\|` support, `:---:` alignment parsing into `.leading`/`.center`/`.trailing`, and column-count normalization). `MarkdownTextView` renders tables in a scrollable `Grid` and code blocks in `MarkdownCodeBlockView` (language badge, line count, copy button), both styled with `.prysmGlassSurface`.
+- **Streaming inline repair (`MarkdownRenderer.repairStreamingInline(_:)`)**: Temporarily closes unterminated inline emphasis (`*`, `**`, `***`, `_`, `__`, `___`, `~~`), backtick code spans, and `[label](url` link destinations on the active trailing line without altering completed lines. `ChatView` passes `isStreaming: true` through `MessageBubbleView` to `MarkdownTextView`, which opts into repair only on the final block (and final segment or final table cell) via `MarkdownRenderer.parseInlineAttributedString(_:repairStreaming:)`.
+- **Bounded cache (`MarkdownRenderCache` & `SendableCacheHolder`)**: Avoids re-parsing blocks, segments, and inline `AttributedString`s during scrolling and token streaming. Each cache pool wraps an `NSCache<NSString, MarkdownCacheBox<Value>>` inside a private `nonisolated final class SendableCacheHolder<Value>: @unchecked Sendable` for Swift 6 concurrency safety:
+  - `blocksHolder` (256 entries, 8 MB total cost)
+  - `segmentsHolder` (256 entries, 8 MB total cost)
+  - `inlineHolder` (512 entries, 8 MB total cost)
+  - `streamingInlineHolder` (128 entries, 2 MB total cost)
+  Entries are costed by UTF-8 byte length, and strings exceeding `65_536` UTF-16 code units (`maxCachedCharacters`) bypass the cache.
+
+### Vertical-Bar Adaptation Helpers (iOS 27.0 / 27.1+)
+
+`Prysm/Views/Components/AdaptiveLayout.swift` wraps iOS 27 vertical-bar and toolbar-priority APIs behind Swift compiler-version (`#if os(iOS) && compiler(>=6.4)` / `compiler(>=6.4.4)`) and runtime availability (`#available(iOS 27.0, *)` / `#available(iOS 27.1, *)`) guards so older SDKs (such as Xcode 26 / Swift 6.3 CI) compile cleanly with no-op fallbacks:
+
+- `View.prefersToolbarItemsInVerticalBar()` (iOS 27.1+): applies `.toolbarVerticalCompressionBehavior(.prefersToolbarItems)` so toolbar actions remain visible longer than tab destinations in a vertical bar (used on the Chat tab in `AdaptiveNavigationView`).
+- `View.disablesVerticalToolbar()` (iOS 27.1+): applies `.toolbarVerticalBehavior(.disabled)` to keep standard horizontal bars where a vertical bar costs more space than it saves (used on `WelcomeView`, `ChatsView`, and `AboutView`).
+- `ToolbarContent.horizontalBarOnly()` (iOS 27.1+): applies `.axisBehavior(.horizontalOnly)` so wide or multi-state items remain on a horizontal bar (used on the segmented `Picker` controls in `AssistantView` and `ModelView`, and on the token-count readout in `ChatView`).
+- `ToolbarContent.highToolbarVisibilityPriority()` (iOS 27.0+): applies `.visibilityPriority(.high)` so key actions stay visible longer before overflowing (used on the Instructions button in `ChatView` alongside `.topBarPinnedTrailing` and `ToolbarOverflowMenu`).
 
 ## Testing
 
