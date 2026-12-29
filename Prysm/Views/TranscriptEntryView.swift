@@ -141,10 +141,12 @@ struct MarkdownTextView: View {
                     if let kind {
                         HStack(spacing: Spacing.xSmall) {
                             Image(systemName: kind.systemImage)
+                                .accessibilityHidden(true)
                             Text(kind.title)
                                 .font(.caption.weight(.semibold))
                         }
                         .foregroundStyle(accent)
+                        .accessibilityElement(children: .combine)
                     }
                     if !text.isEmpty {
                         inlineText(text, repairStreaming: repairStreaming)
@@ -266,6 +268,7 @@ private struct MarkdownCodeBlockView: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
                             copied = false
                         }
+                        resetTask = nil
                     }
                 } label: {
                     Label(
@@ -277,6 +280,7 @@ private struct MarkdownCodeBlockView: View {
                     .messageActionTarget()
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("Copies the code block to the clipboard")
                 .help(copied ? "Copied" : "Copy code")
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -292,6 +296,13 @@ private struct MarkdownCodeBlockView: View {
             RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
                 .strokeBorder(.separator.opacity(0.35), lineWidth: 1)
         )
+        .onDisappear {
+            resetTask?.cancel()
+            resetTask = nil
+            if copied {
+                copied = false
+            }
+        }
     }
 }
 

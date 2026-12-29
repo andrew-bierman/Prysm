@@ -53,6 +53,7 @@ struct ChatInputView: View {
                     .buttonStyle(.plain)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel("Stop generating")
+                    .accessibilityHint("Stops generating the response")
                     .help("Stop generating")
                 } else {
                     Button(action: sendMessage) {
@@ -64,6 +65,7 @@ struct ChatInputView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Send message")
+                    .accessibilityHint("Sends your message")
                     .help("Send message")
                     .disabled(trimmedMessage.isEmpty)
                 }
