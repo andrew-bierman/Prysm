@@ -168,4 +168,35 @@ struct ModelEdgeCaseTests {
                 == InstructionsDraft(useCustomInstructions: true, instructions: "Be concise.")
         )
     }
+
+    // MARK: - ModelUnavailabilityReason & TabSelection
+
+    @Test("ModelUnavailabilityReason exposes consistent settings eligibility and fallback copy")
+    func testModelUnavailabilityReason() {
+        #expect(ModelUnavailabilityReason.from(nil) == nil)
+        #expect(ModelUnavailabilityReason.descriptionText(for: nil) == ModelUnavailabilityReason.unavailableDescriptionText)
+
+        let cases: [ModelUnavailabilityReason] = [
+            .deviceNotEligible,
+            .appleIntelligenceNotEnabled,
+            .modelNotReady,
+            .unknown
+        ]
+        for reason in cases {
+            #expect(!reason.descriptionText.isEmpty)
+            #expect(ModelUnavailabilityReason.descriptionText(for: reason) == reason.descriptionText)
+            #expect(reason.showsOpenSettings == (reason == .appleIntelligenceNotEnabled))
+        }
+    }
+
+    @Test("TabSelection cases have unique identifiers and non-empty metadata")
+    func testTabSelectionMetadata() {
+        let tabs = TabSelection.allCases
+        #expect(Set(tabs.map(\.id)).count == tabs.count)
+        for tab in tabs {
+            #expect(!tab.displayName.isEmpty)
+            #expect(!tab.systemImage.isEmpty)
+            #expect(!tab.description.isEmpty)
+        }
+    }
 }
