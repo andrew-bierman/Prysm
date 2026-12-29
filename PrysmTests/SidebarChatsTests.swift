@@ -95,6 +95,28 @@ struct SidebarChatsTests {
         #expect(rows.map(\.isOpenNow) == [false, false, true])
     }
 
+    @Test("An open chat that is the last of the newest ones is not listed twice")
+    func testOpenChatAtTheLimit() {
+        let library = ChatLibrary()
+        let window = Window()
+        let ids = addChats(4, to: library)
+        #expect(library.claim(ids[1], for: window))
+
+        let rows = SidebarChats(library: library, openChatID: ids[1], owner: window, limit: 3).rows
+
+        #expect(rows.map(\.id) == [ids[3], ids[2], ids[1]])
+        #expect(rows.map(\.isOpenNow) == [false, false, true])
+    }
+
+    @Test("A limit below one lists nothing, even with a saved chat open", arguments: [0, -1])
+    func testLimitBelowOne(limit: Int) {
+        let library = ChatLibrary()
+        let window = Window()
+        let open = save("Open", to: library, for: window)
+
+        #expect(SidebarChats(library: library, openChatID: open, owner: window, limit: limit).rows.isEmpty)
+    }
+
     @Test("A chat another window has open is flagged only for this window")
     func testOpenElsewhere() {
         let library = ChatLibrary()

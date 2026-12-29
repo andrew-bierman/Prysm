@@ -24,7 +24,13 @@ struct SidebarChats: Equatable {
 
     /// Lists the newest chats. The open chat takes the last place if it is
     /// older than those, so the sidebar always shows where the window is.
+    /// A limit below one lists nothing.
     init(library: ChatLibrary, openChatID: UUID, owner: any ChatOwner, limit: Int = SidebarChats.defaultLimit) {
+        // `prefix` traps on a negative length, and a limit of zero has no place for the open chat
+        guard limit > 0 else {
+            rows = []
+            return
+        }
         var chats = Array(library.chats.prefix(limit))
         if let openChat = library.chat(openChatID), !chats.contains(where: { $0.id == openChatID }) {
             _ = chats.popLast()
