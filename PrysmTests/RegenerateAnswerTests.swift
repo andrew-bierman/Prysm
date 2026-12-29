@@ -274,23 +274,26 @@ struct RegenerateAnswerTests {
         #expect(ids(viewModel).last != answer)
     }
 
-    @Test("Stopping before any text brings back the old answer")
+    @Test("Stopping before any text brings back the old answer and its rating")
     func testStopWithoutTextRestoresAnswer() async {
         let store = makeStore()
         defer { remove(store) }
         let service = ScriptedModelService()
         let viewModel = await makeAnsweredChat(service, store: store)
         let before = ids(viewModel)
+        viewModel.submitFeedback(for: before[3], sentiment: .positive)
         let savedBefore = store.loadAllChats()
         service.script = .silent
         let regeneration = await startRegenerating(viewModel, service: service)
         #expect(!ids(viewModel).contains(before[3]), "The old answer should leave the screen")
+        #expect(viewModel.getFeedback(for: before[3]) == nil, "The rating should leave with the answer")
         #expect(store.loadAllChats() == savedBefore, "The saved chat should keep the old answer until there is a new one")
 
         viewModel.stopGenerating()
 
         #expect(!(await regeneration.value))
         #expect(ids(viewModel) == before)
+        #expect(viewModel.getFeedback(for: before[3]) == .positive)
         #expect(viewModel.regenerableResponseID == before.last)
         #expect(store.loadAllChats() == savedBefore)
         #expect(!viewModel.showError)
@@ -307,6 +310,7 @@ struct RegenerateAnswerTests {
         let service = ScriptedModelService()
         let viewModel = await makeAnsweredChat(service, store: store)
         let before = ids(viewModel)
+        viewModel.submitFeedback(for: before[3], sentiment: .positive)
         service.script = .hold
         let partial = "You asked: “Again”. Earlier messages:"
         let regeneration = await startRegenerating(viewModel, service: service, until: partial)
@@ -319,6 +323,8 @@ struct RegenerateAnswerTests {
             "user: Again", "assistant: \(partial)"
         ])
         #expect(!ids(viewModel).contains(before[3]))
+        #expect(viewModel.getFeedback(for: before[3]) == nil, "The old answer's rating should not come back")
+        #expect(viewModel.regenerableResponseID == ids(viewModel).last, "The stopped answer can be regenerated in turn")
         #expect(store.loadAllChats().map { $0.messages.map(\.id) } == [ids(viewModel)])
     }
 
