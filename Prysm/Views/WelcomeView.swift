@@ -70,7 +70,8 @@ struct WelcomeView: View {
                         .frame(width: 8, height: 8)
                 }
             }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Page \(currentPage + 1) of \(lastPage + 1)")
 #endif
 
             if currentPage < lastPage {
