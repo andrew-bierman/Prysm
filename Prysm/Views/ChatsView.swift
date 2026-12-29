@@ -128,6 +128,8 @@ struct ChatsView: View {
         }
         .buttonStyle(.plain)
         .disabled(isOpenElsewhere)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(chat.id == viewModel.chatID ? .isSelected : [])
         .swipeActions {
             if !isOpenElsewhere {
                 deleteButton(for: chat)
