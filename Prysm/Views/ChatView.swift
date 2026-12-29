@@ -371,9 +371,12 @@ struct ChatView: View {
                                     .accessibilityHidden(true)
                             }
                             .padding()
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
                             .prysmGlassSurface(cornerRadius: CornerRadius.medium, interactive: true)
                         }
                         .buttonStyle(.plain)
+                        .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
                     }
                 }
             }
