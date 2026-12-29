@@ -3,7 +3,7 @@
 # Build script for Prysm app
 # Supports iOS, macOS, and visionOS platforms
 
-set -e
+set -euo pipefail
 
 # Colors for output
 RED='\033[0;31m'
@@ -16,34 +16,48 @@ echo ""
 
 # Default to iOS if no platform specified
 PLATFORM=${1:-iOS}
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+
+run_xcodebuild() {
+    local description="$1"
+    shift
+    echo "$description"
+    local status=0
+    xcodebuild "$@" || status=$?
+    if [ "$status" -ne 0 ]; then
+        echo ""
+        echo -e "${RED}❌ Build failed${NC}"
+        exit "$status"
+    fi
+}
 
 case $PLATFORM in
     iOS|ios)
-        echo "📱 Building for iOS Simulator..."
-        xcodebuild -project Prysm.xcodeproj \
-                   -scheme Prysm \
-                   -destination 'platform=iOS Simulator,name=iPhone 15 Pro' \
-                   clean build
+        run_xcodebuild "📱 Building for iOS Simulator..." \
+            -project Prysm.xcodeproj \
+            -scheme Prysm \
+            -destination 'platform=iOS Simulator,name=iPhone 15 Pro' \
+            clean build
         ;;
     macOS|macos|mac)
-        echo "💻 Building for macOS..."
-        xcodebuild -project Prysm.xcodeproj \
-                   -scheme Prysm \
-                   -destination 'platform=macOS' \
-                   clean build
+        run_xcodebuild "💻 Building for macOS..." \
+            -project Prysm.xcodeproj \
+            -scheme Prysm \
+            -destination 'platform=macOS' \
+            clean build
         ;;
     visionOS|visionos|vision)
-        echo "🥽 Building for visionOS Simulator..."
-        xcodebuild -project Prysm.xcodeproj \
-                   -scheme Prysm \
-                   -destination 'platform=visionOS Simulator,name=Apple Vision Pro' \
-                   clean build
+        run_xcodebuild "🥽 Building for visionOS Simulator..." \
+            -project Prysm.xcodeproj \
+            -scheme Prysm \
+            -destination 'platform=visionOS Simulator,name=Apple Vision Pro' \
+            clean build
         ;;
     all)
         echo "🚀 Building for all platforms..."
-        $0 iOS
-        $0 macOS
-        $0 visionOS
+        "${SCRIPT_PATH}" iOS
+        "${SCRIPT_PATH}" macOS
+        "${SCRIPT_PATH}" visionOS
         ;;
     *)
         echo -e "${RED}Error: Unknown platform '$PLATFORM'${NC}"
@@ -52,11 +66,5 @@ case $PLATFORM in
         ;;
 esac
 
-if [ $? -eq 0 ]; then
-    echo ""
-    echo -e "${GREEN}✅ Build successful!${NC}"
-else
-    echo ""
-    echo -e "${RED}❌ Build failed${NC}"
-    exit 1
-fi
+echo ""
+echo -e "${GREEN}✅ Build successful!${NC}"
