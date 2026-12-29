@@ -68,8 +68,7 @@ struct ChatInputView: View {
                 }
             }
             .padding(Spacing.small)
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.pill))
+            .prysmGlassSurface(cornerRadius: CornerRadius.pill, interactive: true)
             .padding()
         }
     }
