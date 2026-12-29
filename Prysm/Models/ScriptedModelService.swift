@@ -58,6 +58,8 @@ final class ScriptedModelService: ModelService {
     var holdsSummaries = false
     /// Keeps answering after being cancelled, as a slow model could.
     var ignoresCancellation = false
+    /// Throws `CancellationError` on the next chat request, simulating external cancellation.
+    var cancelsNextResponse = false
     /// Runs after each chunk is sent, with its position. The answer waits for it.
     var onChunk: (Int) async -> Void = { _ in }
     /// Runs once an answer is in the transcript, before the chat is told.
@@ -146,6 +148,10 @@ final class ScriptedModelService: ModelService {
 
     fileprivate func receive(_ request: Request) throws {
         requests.append(request)
+        if cancelsNextResponse {
+            cancelsNextResponse = false
+            throw CancellationError()
+        }
         guard !hasFailed else { return }
         switch script {
         case .failOnce:
