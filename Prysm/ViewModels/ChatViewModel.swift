@@ -312,7 +312,7 @@ final class ChatViewModel {
     @MainActor
     @discardableResult
     func sendMessage(_ content: String) async -> Bool {
-        guard !isGenerating else { return false }
+        guard !isGenerating, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
 
         if case .unavailable(let reason) = availability {
             errorMessage = ModelUnavailabilityReason(reason).descriptionText
@@ -423,7 +423,9 @@ final class ChatViewModel {
             try await respond(to: content, generation: generation)
             return true
         } catch is CancellationError {
-            return true
+            guard activeSessionGeneration == generation else { return true }
+            discardUnansweredPrompts()
+            return false
         } catch ModelError.contextWindowExceeded {
             guard activeSessionGeneration == generation else { return true }
             // Fallback: Handle context window exceeded by summarizing and creating new session
@@ -587,7 +589,9 @@ final class ChatViewModel {
             try await respond(to: userMessage, generation: generation)
             return true
         } catch is CancellationError {
-            return true
+            guard activeSessionGeneration == generation else { return true }
+            discardUnansweredPrompts()
+            return false
         } catch {
             guard activeSessionGeneration == generation else { return true }
             discardUnansweredPrompts()

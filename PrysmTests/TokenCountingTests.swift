@@ -102,4 +102,35 @@ struct TokenCountingTests {
 
         #expect(kept.map(\.id) == ["inst"])
     }
+
+    @Test("entriesWithinTokenBudget scales linearly and preserves order across large transcripts")
+    func testEntriesWithinTokenBudgetLargeTranscript() {
+        var entries: [Transcript.Entry] = [
+            .instructions(Transcript.Instructions(
+                id: "inst",
+                segments: [.text(Transcript.TextSegment(content: String(repeating: "i", count: 45)))],
+                toolDefinitions: []
+            ))
+        ]
+        for idx in 0..<120 {
+            let content = String(repeating: "x", count: 45) // 10 tokens each
+            if idx.isMultiple(of: 2) {
+                entries.append(.prompt(Transcript.Prompt(
+                    id: "e-\(idx)",
+                    segments: [.text(Transcript.TextSegment(content: content))]
+                )))
+            } else {
+                entries.append(.response(Transcript.Response(
+                    id: "e-\(idx)",
+                    assetIDs: [],
+                    segments: [.text(Transcript.TextSegment(content: content))]
+                )))
+            }
+        }
+
+        let transcript = Transcript(entries: entries)
+        // Budget 65 fits inst (10) + last 5 entries (50) = 60 tokens
+        let kept = transcript.entriesWithinTokenBudget(65)
+        #expect(kept.map(\.id) == ["inst", "e-115", "e-116", "e-117", "e-118", "e-119"])
+    }
 }

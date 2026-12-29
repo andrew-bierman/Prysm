@@ -93,20 +93,17 @@ extension Transcript {
             tokenCount += instructions.estimatedTokenCount
         }
 
-        let nonInstructionEntries = self.filter { entry in
-            if case .instructions = entry { return false }
-            return true
-        }
-
-        let insertionIndex = result.count
-        for entry in nonInstructionEntries.reversed() {
+        var keptReversed: [Transcript.Entry] = []
+        for entry in self.reversed() {
+            if case .instructions = entry { continue }
             let entryTokens = entry.estimatedTokenCount
             if tokenCount + entryTokens > budget { break }
 
-            result.insert(entry, at: insertionIndex)
+            keptReversed.append(entry)
             tokenCount += entryTokens
         }
 
+        result.append(contentsOf: keptReversed.reversed())
         return result
     }
 }

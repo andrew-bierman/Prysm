@@ -3,14 +3,69 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  qa-lint:
+    name: Release Config & Script QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts, ASC config, AppIcon catalog, and ExportOptions
+        run: |
+          for s in build.sh Scripts/*.sh ci_scripts/*.sh; do bash -n "$s"; done
+          python3 -m unittest discover -s Scripts -p 'test_*.py' -v
+          python3 Scripts/validate-release-config.py
+
+  core-tests:
+    name: Unit Tests (macOS PR)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          if [ -d "/Applications/Xcode_26.app/Contents/Developer" ]; then
+            sudo xcode-select -s "/Applications/Xcode_26.app/Contents/Developer"
+          else
+            LATEST_XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_XCODE" ]; then
+              sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+            fi
+          fi
+          sw_vers
+          xcodebuild -version
+
+      - name: Test Prysm (macOS unit tests)
+        run: |
+          xcodebuild \
+            -project Prysm.xcodeproj \
+            -scheme Prysm \
+            -destination 'platform=macOS' \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM="" \
+            -only-testing:PrysmTests \
+            test
+
   macos:
     name: Build & Test (macOS)
     if: github.event_name != 'pull_request'
@@ -204,22 +259,46 @@ jobs:
           echo "Using destination: $DESTINATION"
           # Warm the simulator so tests do not start on a cold device.
           # Bound the wait (macOS runners have no `timeout`) so a hung boot fails fast.
-          xcrun simctl boot "$SIM_UDID" || true
-          if ! perl -e 'alarm 900; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
-            echo "::error::Simulator $SIM_UDID failed to boot within 900s"
-            exit 1
-          fi
-          # TEST_SELECTION is a list of arguments, so it must split into words.
-          # shellcheck disable=SC2086
-          xcodebuild \
-            -project Prysm.xcodeproj \
-            -scheme Prysm \
-            -destination "$DESTINATION" \
-            $TEST_SELECTION \
-            -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            test
+          boot_sim() {
+            xcrun simctl boot "$SIM_UDID" || true
+            if ! perl -e 'alarm 900; exec @ARGV' xcrun simctl bootstatus "$SIM_UDID" -b; then
+              echo "::error::Simulator $SIM_UDID failed to boot within 900s"
+              exit 1
+            fi
+          }
+          boot_sim
+
+          # Retry once only when XCTest's UI runner fails to initialize (simulator AX daemon cold-start timeout),
+          # never when an actual test fails.
+          LOG_FILE="$RUNNER_TEMP/xcodebuild-uitests.log"
+          for ATTEMPT in 1 2; do
+            rm -rf "$RUNNER_TEMP/PrysmUITests.xcresult"
+            set +e
+            # TEST_SELECTION is a list of arguments, so it must split into words.
+            # shellcheck disable=SC2086
+            xcodebuild \
+              -project Prysm.xcodeproj \
+              -scheme Prysm \
+              -destination "$DESTINATION" \
+              $TEST_SELECTION \
+              -parallel-testing-enabled NO \
+              -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
+              CODE_SIGNING_ALLOWED=NO \
+              test 2>&1 | tee "$LOG_FILE"
+            STATUS=${PIPESTATUS[0]}
+            set -e
+            if [ "$STATUS" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$ATTEMPT" -eq 1 ] && grep -qE "failed to initialize for UI testing|Timed out waiting for AX loaded notification" "$LOG_FILE"; then
+              echo "::warning::XCTest UI runner failed to initialize (AX daemon timeout); rebooting simulator and retrying once"
+              xcrun simctl shutdown "$SIM_UDID" || true
+              sleep 3
+              boot_sim
+              continue
+            fi
+            exit "$STATUS"
+          done
 
       # Also after a pass: the screenshots in it show the main screens.
       - name: Upload UI test results

@@ -166,3 +166,30 @@ extension UIComponentTests {
         #expect(String(attributed.characters) == malformed)
     }
 }
+
+// MARK: - Liquid Glass Surface Tests
+
+extension UIComponentTests {
+
+    @Test("PrysmGlassSurfaceModifier stores corner radius and interactivity")
+    func testGlassSurfaceModifierConfiguration() {
+        let nonInteractive = PrysmGlassSurfaceModifier(cornerRadius: CornerRadius.medium, isInteractive: false)
+        #expect(nonInteractive.cornerRadius == CornerRadius.medium)
+        #expect(nonInteractive.isInteractive == false)
+
+        let interactive = PrysmGlassSurfaceModifier(cornerRadius: CornerRadius.pill, isInteractive: true)
+        #expect(interactive.cornerRadius == CornerRadius.pill)
+        #expect(interactive.isInteractive == true)
+
+        _ = Text("Prompt").prysmGlassSurface(cornerRadius: CornerRadius.medium, interactive: true)
+    }
+
+    @Test("PrysmGlassContainer constructs with custom spacing")
+    func testGlassContainerConfiguration() {
+        let container = PrysmGlassContainer(spacing: Spacing.medium) {
+            Text("Item 1")
+            Text("Item 2")
+        }
+        #expect(container.spacing == Spacing.medium)
+    }
+}

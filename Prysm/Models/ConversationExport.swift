@@ -38,12 +38,20 @@ nonisolated extension ConversationExport {
     /// The title without characters that file systems reserve.
     var fileName: String {
         let reserved = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
-        let name = chat.title
+        let trimChars = CharacterSet(charactersIn: ".-").union(.whitespaces)
+        let cleaned = chat.title
             .components(separatedBy: reserved)
             .joined(separator: "-")
             // A leading dot would hide the file
-            .trimmingCharacters(in: CharacterSet(charactersIn: ".-").union(.whitespaces))
-        return (name.isEmpty ? "Chat" : name) + ".md"
+            .trimmingCharacters(in: trimChars)
+        // Stay within APFS's 255-byte decomposed filename limit (leaving room for ".md").
+        var remainingBytes = 240
+        let fitted = cleaned.prefix { character in
+            remainingBytes -= String(character).decomposedStringWithCanonicalMapping.utf8.count
+            return remainingBytes >= 0
+        }
+        .trimmingCharacters(in: trimChars)
+        return (fitted.isEmpty ? "Chat" : fitted) + ".md"
     }
 
     private var date: String {
@@ -61,7 +69,8 @@ nonisolated extension ConversationExport {
     /// message after it.
     private func closingCodeFence(in text: String) -> String {
         var openFence: CodeFence?
-        for line in text.components(separatedBy: .newlines) {
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+        for line in normalized.components(separatedBy: "\n") {
             if let fence = openFence {
                 if fence.isClosed(by: line) { openFence = nil }
             } else {
@@ -69,6 +78,6 @@ nonisolated extension ConversationExport {
             }
         }
         guard let openFence else { return text }
-        return text + "\n" + openFence.indentation + openFence.backticks
+        return text + "\n" + openFence.indentation + openFence.marker
     }
 }

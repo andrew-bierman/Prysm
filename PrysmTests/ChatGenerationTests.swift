@@ -666,5 +666,38 @@ struct ChatGenerationTests {
         #expect(ModelServiceFactory.makeForLaunch(arguments: ["Prysm", argument, "reply"]) is ScriptedModelService)
         #expect(ModelServiceFactory.makeForLaunch(arguments: ["Prysm"]) is LiveModelService)
     }
+
+    // MARK: - Edge Cases
+
+    @Test("Whitespace-only messages are ignored without starting generation")
+    func testWhitespaceMessageIsIgnored() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let viewModel = ChatViewModel(service: ScriptedModelService(), library: ChatLibrary(store: store), defaults: makeDefaults())
+
+        let emptyHandled = await viewModel.sendMessage("")
+        let blankHandled = await viewModel.sendMessage("   \n\t  ")
+
+        #expect(!emptyHandled)
+        #expect(!blankHandled)
+        #expect(!viewModel.isGenerating)
+        #expect(viewModel.displayedEntries.isEmpty)
+    }
+
+    @Test("External CancellationError returns the unanswered message and cleans up prompts")
+    func testExternalCancellationReturnsUnansweredMessage() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let service = ScriptedModelService()
+        service.cancelsNextResponse = true
+        let viewModel = ChatViewModel(service: service, library: ChatLibrary(store: store), defaults: makeDefaults())
+
+        let handled = await viewModel.sendMessage("Hello?")
+
+        #expect(!handled)
+        #expect(!viewModel.isGenerating)
+        #expect(viewModel.displayedEntries.isEmpty)
+        #expect(!viewModel.showError)
+    }
 }
 #endif

@@ -10,6 +10,7 @@ import FoundationModels
 
 struct MessageBubbleView: View {
     let message: ChatMessage
+    var isStreaming: Bool = false
     @Environment(ChatViewModel.self) var viewModel
     @AppStorage("accentColor") private var accentColorName = "blue"
 
@@ -68,7 +69,7 @@ struct MessageBubbleView: View {
     @ViewBuilder
     private var bubble: some View {
         // The accent color of links is too close to either bubble color to read
-        let text = MarkdownTextView(content: String(message.content.characters))
+        let text = MarkdownTextView(content: String(message.content.characters), isStreaming: isStreaming)
         if message.isFromUser {
             text
                 .foregroundStyle(AppAppearanceSettings.bubbleTextColor)

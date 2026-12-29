@@ -54,11 +54,7 @@ struct ChatView: View {
             // Isolated from action items so a text-only readout never keeps them horizontal.
             if showTokenCount {
                 ToolbarItem(placement: .primaryAction) {
-                    Text("\(viewModel.session.transcript.estimatedTokenCount) tokens")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondaryText)
-                        .accessibilityLabel("\(viewModel.session.transcript.estimatedTokenCount) tokens used")
+                    TokenCountToolbarLabel(count: viewModel.session.transcript.estimatedTokenCount)
                 }
                 .horizontalBarOnly()
             }
@@ -191,7 +187,8 @@ struct ChatView: View {
                        !streamingText.isEmpty,
                        !lastTranscriptEntryIsResponse {
                         MessageBubbleView(
-                            message: ChatMessage(content: streamingText, isFromUser: false, timestamp: nil)
+                            message: ChatMessage(content: streamingText, isFromUser: false, timestamp: nil),
+                            isStreaming: true
                         )
                         .id("streaming")
                     } else if viewModel.isLoading && !viewModel.isSummarizing && !viewModel.isApplyingWindow {
@@ -344,37 +341,40 @@ struct ChatView: View {
                         .font(.callout)
                         .multilineTextAlignment(.center)
                         .padding()
-                        .background(.regularMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+                        .prysmGlassSurface(cornerRadius: CornerRadius.medium)
                 }
             }
             .reflowColumn(.leading)
 
-            VStack(spacing: Spacing.small) {
-                ForEach(starterPrompts, id: \.self) { prompt in
-                    Button {
-                        Task {
-                            let wasHandled = await viewModel.sendMessage(prompt)
-                            // Keep an unanswered prompt for retry, unless something has been typed meanwhile.
-                            if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                messageText = prompt
+            PrysmGlassContainer(spacing: Spacing.small) {
+                VStack(spacing: Spacing.small) {
+                    ForEach(starterPrompts, id: \.self) { prompt in
+                        Button {
+                            Task {
+                                let wasHandled = await viewModel.sendMessage(prompt)
+                                // Keep an unanswered prompt for retry, unless something has been typed meanwhile.
+                                if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    messageText = prompt
+                                }
                             }
+                        } label: {
+                            HStack {
+                                Text(prompt)
+                                    .font(.subheadline)
+                                    .multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "arrow.up.circle")
+                                    .foregroundStyle(.secondaryText)
+                                    .accessibilityHidden(true)
+                            }
+                            .padding()
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
+                            .prysmGlassSurface(cornerRadius: CornerRadius.medium, interactive: true)
                         }
-                    } label: {
-                        HStack {
-                            Text(prompt)
-                                .font(.subheadline)
-                                .multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "arrow.up.circle")
-                                .foregroundStyle(.secondaryText)
-                                .accessibilityHidden(true)
-                        }
-                        .padding()
-                        .background(.regularMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.medium))
+                        .buttonStyle(.plain)
+                        .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .frame(maxWidth: AdaptiveLayout.controlWidth)
@@ -403,6 +403,18 @@ struct ShareChatLink: View {
 
     private var label: some View {
         Label(title, systemImage: "square.and.arrow.up")
+    }
+}
+
+private struct TokenCountToolbarLabel: View {
+    let count: Int
+
+    var body: some View {
+        Text("\(count) tokens")
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(.secondaryText)
+            .accessibilityLabel("\(count) tokens used")
     }
 }
 

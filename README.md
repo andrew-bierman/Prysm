@@ -2,7 +2,7 @@
 
 # Prysm
 
-Prysm is a chat app that runs on Apple's on-device Foundation Models. No account, no API key, no server — prompts stay on your device.
+Prysm is a private AI chat app powered by Apple Intelligence on iPhone, iPad, and Mac. No account, no API key, no cloud server — your conversations stay on your device.
 
 [![Download on the App Store](https://img.shields.io/badge/App%20Store-Download-blue.svg)](https://apps.apple.com/us/app/prysm-ai/id6754121721)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)

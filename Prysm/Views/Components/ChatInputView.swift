@@ -26,6 +26,7 @@ struct ChatInputView: View {
                 .foregroundStyle(.secondaryText)
                 .padding(.horizontal)
                 .padding(.bottom, 4)
+                .accessibilityElement(children: .combine)
             }
 
             HStack(alignment: .center, spacing: Spacing.small) {
@@ -68,8 +69,7 @@ struct ChatInputView: View {
                 }
             }
             .padding(Spacing.small)
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.pill))
+            .prysmGlassSurface(cornerRadius: CornerRadius.pill, interactive: true)
             .padding()
         }
     }

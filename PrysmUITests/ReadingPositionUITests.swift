@@ -43,9 +43,11 @@ final class ReadingPositionUITests: XCTestCase {
         XCTAssertTrue(first.isHittable, "The start of the chat should be reachable during an answer")
 
         // Long enough for several more paragraphs
-        let moreText = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == false"), object: first)
+        let startFrame = first.frame
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 6))
+        XCTAssertTrue(first.exists, "An arriving answer should not move the person away")
         XCTAssertEqual(
-            XCTWaiter.wait(for: [moreText], timeout: 6), .timedOut,
+            first.frame.minY, startFrame.minY, accuracy: 4,
             "An arriving answer should not move the person away"
         )
         let stop = app.buttons["Stop generating"]
