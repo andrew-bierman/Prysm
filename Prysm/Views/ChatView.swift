@@ -54,11 +54,7 @@ struct ChatView: View {
             // Isolated from action items so a text-only readout never keeps them horizontal.
             if showTokenCount {
                 ToolbarItem(placement: .primaryAction) {
-                    Text("\(viewModel.session.transcript.estimatedTokenCount) tokens")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondaryText)
-                        .accessibilityLabel("\(viewModel.session.transcript.estimatedTokenCount) tokens used")
+                    TokenCountToolbarLabel(count: viewModel.session.transcript.estimatedTokenCount)
                 }
                 .horizontalBarOnly()
             }
@@ -191,7 +187,8 @@ struct ChatView: View {
                        !streamingText.isEmpty,
                        !lastTranscriptEntryIsResponse {
                         MessageBubbleView(
-                            message: ChatMessage(content: streamingText, isFromUser: false, timestamp: nil)
+                            message: ChatMessage(content: streamingText, isFromUser: false, timestamp: nil),
+                            isStreaming: true
                         )
                         .id("streaming")
                     } else if viewModel.isLoading && !viewModel.isSummarizing && !viewModel.isApplyingWindow {
@@ -406,6 +403,18 @@ struct ShareChatLink: View {
 
     private var label: some View {
         Label(title, systemImage: "square.and.arrow.up")
+    }
+}
+
+private struct TokenCountToolbarLabel: View {
+    let count: Int
+
+    var body: some View {
+        Text("\(count) tokens")
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(.secondaryText)
+            .accessibilityLabel("\(count) tokens used")
     }
 }
 
