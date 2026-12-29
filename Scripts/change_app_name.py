@@ -10,14 +10,24 @@ def is_valid_brand_name(name):
     return name.isprintable() and bool(name.strip()) and not any(char in name for char in '"\\')
 
 
-def replace_project_setting(content, setting, current_values, new_value):
-    values = [re.escape(value) for value in current_values]
-    alternatives = "|".join([*values, *(f'"{value}"' for value in values)])
-    pattern = rf'^(\s*{setting}\s*=\s*)(?:{alternatives})(?=;)'
-    return re.sub(pattern, lambda match: f'{match[1]}"{new_value}"', content, flags=re.MULTILINE)
+def replace_project_setting(content, setting, current_values, new_value, preserve_suffix=False):
+    values = [re.escape(value) for value in current_values if value]
+    if not values:
+        return content
+    alternatives = "|".join(values)
+    suffix = r"(\.[A-Za-z0-9._-]+)?" if preserve_suffix else ""
+    quoted_pattern = rf'^(\s*{re.escape(setting)}\s*=\s*)"(?:{alternatives}){suffix}"(?=;)'
+    unquoted_pattern = rf'^(\s*{re.escape(setting)}\s*=\s*)(?:{alternatives}){suffix}(?=;)'
+
+    def replace(match):
+        extra_suffix = match.group(2) if preserve_suffix else ""
+        return f'{match.group(1)}"{new_value}{extra_suffix or ""}"'
+
+    content = re.sub(quoted_pattern, replace, content, flags=re.MULTILINE)
+    return re.sub(unquoted_pattern, replace, content, flags=re.MULTILINE)
 
 
-def update_app_name(new_name, new_short_name=None):
+def update_app_name(new_name, new_short_name=None, project_root=None):
     """Update the app name in AppConfig.swift and Xcode project"""
 
     safe_bundle_name = new_name.lower().replace(" ", "-").replace("'", "")
@@ -33,9 +43,9 @@ def update_app_name(new_name, new_short_name=None):
 
     short_name = new_short_name if new_short_name is not None else new_name.split()[0]
     bundle_id = f"andrewbierman.{safe_bundle_name}"
-    project_root = Path(__file__).resolve().parent.parent
-    config_path = project_root / "Prysm" / "Constants" / "AppConfig.swift"
-    project_path = project_root / "Prysm.xcodeproj" / "project.pbxproj"
+    root = Path(project_root) if project_root is not None else Path(__file__).resolve().parent.parent
+    config_path = root / "Prysm" / "Constants" / "AppConfig.swift"
+    project_path = root / "Prysm.xcodeproj" / "project.pbxproj"
 
     try:
         content = config_path.read_text(encoding="utf-8")
@@ -64,7 +74,11 @@ def update_app_name(new_name, new_short_name=None):
         project_content, "INFOPLIST_KEY_CFBundleDisplayName", current_names, new_name
     )
     project_content = replace_project_setting(
-        project_content, "PRODUCT_BUNDLE_IDENTIFIER", current_bundle_ids, bundle_id
+        project_content,
+        "PRODUCT_BUNDLE_IDENTIFIER",
+        current_bundle_ids,
+        bundle_id,
+        preserve_suffix=True,
     )
     config_path.write_text(content, encoding="utf-8")
     project_path.write_text(project_content, encoding="utf-8")
