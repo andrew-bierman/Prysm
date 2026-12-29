@@ -8,7 +8,7 @@
 import SwiftUI
 import FoundationModels
 
-enum CacheStorageCalculator {
+nonisolated enum CacheStorageCalculator {
     static func currentCacheByteCount(
         urlCache: URLCache = .shared,
         temporaryDirectory: URL = FileManager.default.temporaryDirectory,
@@ -29,6 +29,21 @@ enum CacheStorageCalculator {
             }
         }
         return totalBytes
+    }
+
+    static func clearTemporaryDirectory(
+        _ temporaryDirectory: URL = FileManager.default.temporaryDirectory,
+        fileManager: FileManager = .default
+    ) {
+        guard let tempContents = try? fileManager.contentsOfDirectory(
+            at: temporaryDirectory,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for file in tempContents {
+            try? fileManager.removeItem(at: file)
+        }
     }
 
     static func formattedByteCount(_ byteCount: Int64) -> String {
@@ -66,8 +81,10 @@ struct SettingsView: View {
             aboutSection
         }
         .onAppear {
-            refreshCacheSize()
             observedInstructions = InstructionsSnapshot.load()
+        }
+        .task {
+            await refreshCacheSize()
         }
         .onChange(of: useBaseInstructions) { _, _ in
             handleInstructionsChange()
@@ -286,30 +303,29 @@ struct SettingsView: View {
         }
     }
 
-    private func refreshCacheSize() {
-        let bytes = CacheStorageCalculator.currentCacheByteCount()
+    private func refreshCacheSize() async {
+        let bytes = await Task.detached(priority: .utility) {
+            CacheStorageCalculator.currentCacheByteCount()
+        }.value
         cacheSizeText = CacheStorageCalculator.formattedByteCount(bytes)
     }
 
     private func clearCache() {
-        // Clear URLCache
-        URLCache.shared.removeAllCachedResponses()
+        Task {
+            URLCache.shared.removeAllCachedResponses()
 
-        // Clear temporary directory
-        let tempDirectory = FileManager.default.temporaryDirectory
-        if let tempContents = try? FileManager.default.contentsOfDirectory(at: tempDirectory, includingPropertiesForKeys: nil) {
-            for file in tempContents {
-                try? FileManager.default.removeItem(at: file)
-            }
+            await Task.detached(priority: .utility) {
+                CacheStorageCalculator.clearTemporaryDirectory()
+            }.value
+
+            // Reset URLCache capacities
+            URLCache.shared.diskCapacity = 0
+            URLCache.shared.diskCapacity = 50 * 1024 * 1024 // Reset to 50MB
+            URLCache.shared.memoryCapacity = 0
+            URLCache.shared.memoryCapacity = 10 * 1024 * 1024 // Reset to 10MB
+
+            await refreshCacheSize()
         }
-
-        // Clear image cache if any
-        URLCache.shared.diskCapacity = 0
-        URLCache.shared.diskCapacity = 50 * 1024 * 1024 // Reset to 50MB
-        URLCache.shared.memoryCapacity = 0
-        URLCache.shared.memoryCapacity = 10 * 1024 * 1024 // Reset to 10MB
-
-        refreshCacheSize()
     }
 }
 
