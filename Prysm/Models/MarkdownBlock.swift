@@ -59,10 +59,55 @@ nonisolated struct CodeFence {
     }
 }
 
+private final class MarkdownCacheBox<Value>: NSObject {
+    let value: Value
+    init(_ value: Value) { self.value = value }
+}
+
+/// Bounded in-memory cache avoiding repeated block and inline Markdown parsing during scroll and streaming updates.
+enum MarkdownRenderCache {
+    private static let maxCachedCharacters = 65_536
+
+    nonisolated(unsafe) private static let blocksCache: NSCache<NSString, MarkdownCacheBox<[MarkdownBlock]>> = {
+        let cache = NSCache<NSString, MarkdownCacheBox<[MarkdownBlock]>>()
+        cache.countLimit = 256
+        return cache
+    }()
+
+    nonisolated(unsafe) private static let inlineCache: NSCache<NSString, MarkdownCacheBox<AttributedString>> = {
+        let cache = NSCache<NSString, MarkdownCacheBox<AttributedString>>()
+        cache.countLimit = 512
+        return cache
+    }()
+
+    static func blocks(for content: String) -> [MarkdownBlock]? {
+        guard content.utf16.count <= maxCachedCharacters else { return nil }
+        return blocksCache.object(forKey: content as NSString)?.value
+    }
+
+    static func storeBlocks(_ blocks: [MarkdownBlock], for content: String) {
+        guard content.utf16.count <= maxCachedCharacters else { return }
+        blocksCache.setObject(MarkdownCacheBox(blocks), forKey: content as NSString)
+    }
+
+    static func inline(for text: String) -> AttributedString? {
+        guard text.utf16.count <= maxCachedCharacters else { return nil }
+        return inlineCache.object(forKey: text as NSString)?.value
+    }
+
+    static func storeInline(_ attributed: AttributedString, for text: String) {
+        guard text.utf16.count <= maxCachedCharacters else { return }
+        inlineCache.setObject(MarkdownCacheBox(attributed), forKey: text as NSString)
+    }
+}
+
 enum MarkdownRenderer {
     /// Splits a message into blocks. A code fence that is still open, as it is
     /// while an answer arrives, runs to the end.
     static func parseBlocks(from content: String) -> [MarkdownBlock] {
+        if let cached = MarkdownRenderCache.blocks(for: content) {
+            return cached
+        }
         let lines = content
             .replacingOccurrences(of: "\r\n", with: "\n")
             .components(separatedBy: "\n")
@@ -136,6 +181,7 @@ enum MarkdownRenderer {
         }
         endCode()
         endText()
+        MarkdownRenderCache.storeBlocks(blocks, for: content)
         return blocks
     }
 

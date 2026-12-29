@@ -45,17 +45,23 @@ struct TranscriptEntryView: View {
 
 extension MarkdownRenderer {
     static func parseInlineAttributedString(_ text: String) -> AttributedString {
+        if let cached = MarkdownRenderCache.inline(for: text) {
+            return cached
+        }
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
         guard var attributed = try? AttributedString(markdown: text, options: options) else {
-            return AttributedString(text)
+            let fallback = AttributedString(text)
+            MarkdownRenderCache.storeInline(fallback, for: text)
+            return fallback
         }
         // Links have the color of the text around them, so the line is what marks them
         let links = attributed.runs.filter { $0.link != nil }.map(\.range)
         for range in links {
             attributed[range].swiftUI.underlineStyle = .single
         }
+        MarkdownRenderCache.storeInline(attributed, for: text)
         return attributed
     }
 }
