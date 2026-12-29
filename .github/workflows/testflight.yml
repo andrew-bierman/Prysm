@@ -18,6 +18,11 @@ on:
         description: Optional CFBundleVersion override (defaults to ASC max build + 1)
         required: false
         type: string
+      force_upload:
+        description: Bypass 60m upload cooldown and already-uploaded guards
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,8 +33,85 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  upload-guard:
+    name: Check ASC Upload Cooldown & Idempotency
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      upload_ios: ${{ steps.guard.outputs.upload_ios }}
+      upload_macos: ${{ steps.guard.outputs.upload_macos }}
+      should_run: ${{ steps.guard.outputs.should_run }}
+    steps:
+      - name: Require a version tag
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Run this on a version tag, not on $GITHUB_REF_NAME: branches hold the version 0.0.0"
+            exit 1
+          fi
+
+      - name: Checkout shared upload guard
+        uses: actions/checkout@v4
+        with:
+          repository: andrew-bierman/.github
+          ref: main
+          path: _asc_shared
+          sparse-checkout: scripts/apple_upload_guard.py
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+
+      - name: Evaluate per-platform 60m cooldown and already-uploaded guards
+        id: guard
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          BUNDLE_ID: andrewbierman.prysm
+          REQUESTED_PLATFORM: ${{ inputs.platform || 'all' }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number || '' }}
+          FORCE_UPLOAD: ${{ inputs.force_upload == true }}
+        run: |
+          set -euo pipefail
+          for var in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_B64; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required App Store Connect secret: $var"
+              exit 1
+            fi
+          done
+
+          APP_VER="${GITHUB_REF_NAME#v}"
+          should_run=false
+          for plat in ios macos; do
+            if [ "$REQUESTED_PLATFORM" != "all" ] && [ "$REQUESTED_PLATFORM" != "$plat" ]; then
+              echo "upload_${plat}=false" >> "$GITHUB_OUTPUT"
+              continue
+            fi
+            OUT_FILE="$RUNNER_TEMP/guard_${plat}.out"
+            : > "$OUT_FILE"
+            GITHUB_OUTPUT="$OUT_FILE" uv run --no-project --with 'pyjwt>=2.9,<3' --with 'cryptography>=43' \
+              python3 _asc_shared/scripts/apple_upload_guard.py \
+              --bundle-id "$BUNDLE_ID" \
+              --platform "$plat" \
+              --cooldown-minutes 60 \
+              --version "$APP_VER" \
+              --build-number "$INPUT_BUILD_NUMBER" \
+              --force "$FORCE_UPLOAD"
+            if grep -q '^skip_upload=true$' "$OUT_FILE"; then
+              echo "upload_${plat}=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "upload_${plat}=true" >> "$GITHUB_OUTPUT"
+              should_run=true
+            fi
+          done
+          echo "should_run=$should_run" >> "$GITHUB_OUTPUT"
+
   testflight:
     name: Archive & Upload to TestFlight
+    needs: upload-guard
+    if: needs.upload-guard.outputs.should_run == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -201,7 +283,7 @@ jobs:
           /usr/bin/plutil -replace destination -string "export" ExportOptions-AppStore.plist
 
       - name: Archive & upload iOS build to TestFlight
-        if: ${{ inputs.platform == 'ios' || inputs.platform == 'all' }}
+        if: ${{ needs.upload-guard.outputs.upload_ios == 'true' }}
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -270,7 +352,7 @@ jobs:
           PY
 
       - name: Archive & upload macOS build to TestFlight
-        if: ${{ inputs.platform == 'macos' || inputs.platform == 'all' }}
+        if: ${{ needs.upload-guard.outputs.upload_macos == 'true' }}
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
