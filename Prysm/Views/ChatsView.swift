@@ -92,6 +92,7 @@ struct ChatsView: View {
                 Button("OK") { }
             }
         }
+        .disablesVerticalToolbar()
         .task {
             await library.loadAll()
         }

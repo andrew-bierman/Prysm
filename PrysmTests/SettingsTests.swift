@@ -369,6 +369,13 @@ extension SettingsTests {
         #expect(measured == 2048)
         #expect(!CacheStorageCalculator.formattedByteCount(measured).isEmpty)
         #expect(!CacheStorageCalculator.formattedByteCount(-10).isEmpty)
+
+        CacheStorageCalculator.clearTemporaryDirectory(tempRoot)
+        let afterClear = CacheStorageCalculator.currentCacheByteCount(
+            urlCache: emptyCache,
+            temporaryDirectory: tempRoot
+        )
+        #expect(afterClear == 0)
     }
 
     @Test("An empty chat has nothing to share")

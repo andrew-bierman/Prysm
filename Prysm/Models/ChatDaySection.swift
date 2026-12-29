@@ -25,12 +25,24 @@ struct ChatDaySection: Equatable, Identifiable {
         return days.map { ChatDaySection(day: $0, chats: chatsByDay[$0] ?? []) }
     }
 
+    private static var cachedFormatter: (locale: Locale, timeZone: TimeZone, formatter: DateFormatter)?
+
     /// "Today" and "Yesterday" where they apply, and otherwise a date.
     var title: String {
+        let locale = Locale.current
+        let timeZone = Calendar.current.timeZone
+        if let cached = Self.cachedFormatter,
+           cached.locale == locale,
+           cached.timeZone == timeZone {
+            return cached.formatter.string(from: day)
+        }
         let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
         formatter.dateStyle = .long
         formatter.timeStyle = .none
         formatter.doesRelativeDateFormatting = true
+        Self.cachedFormatter = (locale, timeZone, formatter)
         return formatter.string(from: day)
     }
 }
