@@ -373,6 +373,7 @@ struct AboutView: View {
                 }
             }
         }
+        .disablesVerticalToolbar()
 #if os(macOS)
         .frame(minWidth: 420, minHeight: 500)
 #endif
