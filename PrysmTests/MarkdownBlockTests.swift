@@ -146,4 +146,111 @@ struct MarkdownBlockTests {
         MarkdownRenderCache.storeBlocks([.text(oversized)], for: oversized)
         #expect(MarkdownRenderCache.blocks(for: oversized) == nil)
     }
+
+    @Test("parseTextSegments extracts GFM pipe tables with column alignments and escaped pipes")
+    func testTextSegmentTables() {
+        let content = """
+        Summary before table:
+
+        | Feature | Status | Score |
+        | :--- | :---: | ---: |
+        | **Streaming** | `Ready` | 100 |
+        | A \\| B | Done | 99 |
+
+        Summary after table.
+        """
+        let segments = MarkdownRenderer.parseTextSegments(from: content)
+        #expect(segments == [
+            .paragraph("Summary before table:"),
+            .table(MarkdownTable(
+                headers: ["Feature", "Status", "Score"],
+                alignments: [.leading, .center, .trailing],
+                rows: [
+                    ["**Streaming**", "`Ready`", "100"],
+                    ["A | B", "Done", "99"]
+                ]
+            )),
+            .paragraph("Summary after table.")
+        ])
+
+        let nonTable = "Run `a | b` in your shell"
+        #expect(MarkdownRenderer.parseTextSegments(from: nonTable) == [.paragraph(nonTable)])
+    }
+
+    @Test("parseTextSegments extracts plain blockquotes and GitHub-style callout alerts")
+    func testTextSegmentBlockquotesAndCallouts() {
+        let content = """
+        > Plain quoted note
+        > across two lines
+
+        Between quotes
+
+        > [!WARNING]
+        > All chats stay strictly on-device.
+        """
+        let segments = MarkdownRenderer.parseTextSegments(from: content)
+        #expect(segments == [
+            .blockquote(kind: nil, text: "Plain quoted note\nacross two lines"),
+            .paragraph("Between quotes"),
+            .blockquote(kind: .warning, text: "All chats stay strictly on-device.")
+        ])
+    }
+
+    @Test("repairStreamingInline closes active trailing emphasis, code, and links idempotently")
+    func testStreamingInlineRepair() {
+        #expect(MarkdownRenderer.repairStreamingInline("Hello **world") == "Hello **world**")
+        #expect(MarkdownRenderer.repairStreamingInline("Hello *world") == "Hello *world*")
+        #expect(MarkdownRenderer.repairStreamingInline("Hello ***world") == "Hello ***world***")
+        #expect(MarkdownRenderer.repairStreamingInline("Hello ~~world") == "Hello ~~world~~")
+        #expect(MarkdownRenderer.repairStreamingInline("Run `swift test") == "Run `swift test`")
+        #expect(MarkdownRenderer.repairStreamingInline("See [Prysm](https://example.com/a_(b") == "See [Prysm](https://example.com/a_(b))")
+
+        #expect(MarkdownRenderer.repairStreamingInline("Hello **") == "Hello **")
+        #expect(MarkdownRenderer.repairStreamingInline("keep_snake_case_name") == "keep_snake_case_name")
+
+        let streamingAttr = MarkdownRenderer.parseInlineAttributedString("Streaming **bold", repairStreaming: true)
+        #expect(String(streamingAttr.characters) == "Streaming bold")
+
+        let completedAttr = MarkdownRenderer.parseInlineAttributedString("Streaming **bold", repairStreaming: false)
+        #expect(String(completedAttr.characters) == "Streaming **bold")
+
+        let sample = "Line one **done**\nStreaming **bold with `code` and [docs](https://example.com/path_(1))"
+        for prefixLen in 0...sample.count {
+            let prefix = String(sample.prefix(prefixLen))
+            let once = MarkdownRenderer.repairStreamingInline(prefix)
+            let twice = MarkdownRenderer.repairStreamingInline(once)
+            #expect(once == twice, "Repair must be idempotent at prefix length \(prefixLen)")
+        }
+    }
+
+    @Test("MarkdownRenderer caches remain thread-safe across concurrent background tasks")
+    func testConcurrentMarkdownParsing() async {
+        let sample = """
+        # Concurrent Heading
+        - First item
+          - Nested item
+
+        | Key | Value |
+        | --- | ---: |
+        | Latency | 1ms |
+
+        ```swift
+        let answer = 42
+        ```
+        """
+        let expectedBlocks = MarkdownRenderer.parseBlocks(from: sample)
+        await withTaskGroup(of: Bool.self) { group in
+            for _ in 0..<16 {
+                group.addTask {
+                    let blocksMatch = MarkdownRenderer.parseBlocks(from: sample) == expectedBlocks
+                    let segments = MarkdownRenderer.parseTextSegments(from: "| A | B |\n| --- | --- |\n| 1 | 2 |")
+                    let attr = MarkdownRenderer.parseInlineAttributedString("Hello **Prysm", repairStreaming: true)
+                    return blocksMatch && segments.count == 1 && String(attr.characters) == "Hello Prysm"
+                }
+            }
+            for await ok in group {
+                #expect(ok)
+            }
+        }
+    }
 }
