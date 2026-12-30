@@ -184,4 +184,27 @@ struct InstructionsChangeTests {
         #expect(defaults.string(forKey: InstructionsDraft.customInstructionsKey) == "Be concise")
         #expect(InstructionsDraft.load(from: defaults) == InstructionsDraft(useCustomInstructions: true, instructions: "Be concise"))
     }
+
+    @Test("InstructionsDraft estimates tokens and flags instructions exceeding the context budget")
+    func testInstructionsDraftTokenBudget() {
+        let empty = InstructionsDraft(useCustomInstructions: true, instructions: "   \n ")
+        #expect(empty.trimmedInstructions.isEmpty)
+        #expect(empty.estimatedTokens == 0)
+        #expect(empty.contextShare(in: 4096) == 0)
+        #expect(!empty.exceedsRecommendedBudget(in: 4096))
+
+        let concise = InstructionsDraft(useCustomInstructions: true, instructions: "  Answer concisely in bullet points.  ")
+        #expect(concise.estimatedTokens > 0)
+        #expect(!concise.exceedsRecommendedBudget(in: 4096))
+
+        // ~1,800 characters (~400 tokens) exceeds 35% of a 1,024-token window (~358 tokens),
+        // but only warns when custom instructions are enabled.
+        let oversizedText = String(repeating: "Detailed rule. ", count: 120)
+        var oversized = InstructionsDraft(useCustomInstructions: true, instructions: oversizedText)
+        #expect(oversized.exceedsRecommendedBudget(in: 1024))
+        #expect(!oversized.exceedsRecommendedBudget(in: 8192))
+
+        oversized.useCustomInstructions = false
+        #expect(!oversized.exceedsRecommendedBudget(in: 1024))
+    }
 }

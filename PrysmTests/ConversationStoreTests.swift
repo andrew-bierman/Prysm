@@ -403,4 +403,38 @@ struct ConversationStoreTests {
         #expect(Set(loaded.map(\.id)) == Set(expected.map(\.id)))
         #expect(loaded.count == expected.count)
     }
+
+    @Test("Single-pass StoredChat decoding defaults omitted hasCustomTitle and re-creates deleted directories")
+    func testSinglePassDecodeAndDirectoryRecreation() throws {
+        let store = makeStore()
+        defer { remove(store) }
+
+        let initial = makeChat("p1", "r1")
+        #expect(store.save(initial))
+
+        // Remove the directory after first preparation; next save must recreate it cleanly.
+        try FileManager.default.removeItem(at: store.directory)
+        let recreated = makeChat("p2", "r2")
+        #expect(store.save(recreated))
+        #expect(store.loadChat(recreated.id) == recreated)
+
+        // JSON payload omitting optional `hasCustomTitle` should decode with `hasCustomTitle == false`.
+        let customID = UUID()
+        let rawJSON = """
+        {
+          "version": 2,
+          "id": "\(customID.uuidString)",
+          "title": "Minimal Payload",
+          "created": 1700000000,
+          "updated": 1700000000,
+          "messages": [{"id": "m1", "role": "user", "text": "Hello"}]
+        }
+        """
+        try write(Data(rawJSON.utf8), to: store.fileURL(for: customID))
+        let decoded = try #require(store.loadChat(customID))
+        #expect(decoded.id == customID)
+        #expect(decoded.title == "Minimal Payload")
+        #expect(decoded.hasCustomTitle == false)
+        #expect(decoded.messages.count == 1)
+    }
 }
