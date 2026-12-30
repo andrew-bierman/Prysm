@@ -8,7 +8,7 @@
 import Foundation
 
 /// Consistent spacing values following Apple's design system
-enum Spacing {
+nonisolated enum Spacing {
     static let xSmall: CGFloat = 4
     static let small: CGFloat = 8
     static let medium: CGFloat = 12
@@ -18,7 +18,7 @@ enum Spacing {
 }
 
 /// Consistent corner radius values
-enum CornerRadius {
+nonisolated enum CornerRadius {
     static let small: CGFloat = 8
     static let medium: CGFloat = 12
     static let large: CGFloat = 16

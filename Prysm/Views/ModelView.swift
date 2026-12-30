@@ -38,6 +38,7 @@ struct ModelView: View {
             }
             .horizontalBarOnly()
         }
+        .sensoryFeedback(.selection, trigger: selectedTab)
     }
 }
 
