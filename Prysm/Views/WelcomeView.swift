@@ -37,6 +37,7 @@ struct WelcomeView: View {
                 }
         }
         .disablesVerticalToolbar()
+        .sensoryFeedback(.selection, trigger: currentPage)
 #if os(macOS)
         .frame(minWidth: 520, minHeight: 560)
 #endif
@@ -135,6 +136,7 @@ struct WelcomeView: View {
             description: "Experience the power of on-device AI with privacy and performance at its core.",
             gradient: [.blue, .purple]
         )
+        .equatable()
     }
 
     private var page1: some View {
@@ -145,6 +147,7 @@ struct WelcomeView: View {
             description: "Have meaningful conversations, ask questions, and get intelligent responses instantly.",
             gradient: [.purple, .pink]
         )
+        .equatable()
     }
 
     private var page2: some View {
@@ -155,6 +158,7 @@ struct WelcomeView: View {
             description: "Create recipes, stories, emails, and more with our specialized generation tools.",
             gradient: [.pink, .orange]
         )
+        .equatable()
     }
 
     private var page3: some View {
@@ -165,10 +169,11 @@ struct WelcomeView: View {
             description: "All processing happens locally. Your conversations never leave your device.",
             gradient: [.green, .blue]
         )
+        .equatable()
     }
 }
 
-struct WelcomePageView: View {
+struct WelcomePageView: View, Equatable {
     let title: String
     let subtitle: String
     let systemImage: String
@@ -176,8 +181,15 @@ struct WelcomePageView: View {
     let gradient: [Color]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var animate = false
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title
+            && lhs.subtitle == rhs.subtitle
+            && lhs.systemImage == rhs.systemImage
+            && lhs.description == rhs.description
+            && lhs.gradient == rhs.gradient
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -257,11 +269,7 @@ struct WelcomePageView: View {
             .frame(width: 144, height: 144)
             .scaleEffect(animate ? 1.0 : 0.96)
 
-        if #available(iOS 26.0, macOS 26.0, *), !reduceTransparency {
-            icon.glassEffect(.regular, in: .circle)
-        } else {
-            icon.background(.regularMaterial, in: Circle())
-        }
+        icon.prysmGlassSurface(in: Circle())
     }
 
     private func syncPulseAnimation() {

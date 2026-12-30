@@ -75,11 +75,11 @@ nonisolated extension MarkdownRenderer {
         }
         // Links have the color of the text around them, so the line is what marks them
         var linkRanges: [Range<AttributedString.Index>] = []
-        for run in attributed.runs where run.link != nil {
+        for run in attributed.runs where run[AttributeScopes.FoundationAttributes.LinkAttribute.self] != nil {
             linkRanges.append(run.range)
         }
         for range in linkRanges {
-            attributed[range].swiftUI.underlineStyle = .single
+            attributed[range][AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = .single
         }
         MarkdownRenderCache.storeInline(attributed, for: text, repairStreaming: repairStreaming)
         return attributed
@@ -352,6 +352,7 @@ private struct MarkdownCodeBlockView: View, Equatable {
                     .messageActionTarget()
                 }
                 .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: wrapsLines)
                 .accessibilityHint("Toggles line wrapping for the code block")
                 .help(wrapsLines ? "Scroll horizontally" : "Wrap lines")
 
@@ -380,6 +381,7 @@ private struct MarkdownCodeBlockView: View, Equatable {
                     .messageActionTarget()
                 }
                 .buttonStyle(.plain)
+                .sensoryFeedback(.success, trigger: copied)
                 .accessibilityHint("Copies the code block to the clipboard")
                 .help(copied ? "Copied" : "Copy code")
             }

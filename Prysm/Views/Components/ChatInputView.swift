@@ -14,6 +14,7 @@ struct ChatInputView: View {
     @FocusState.Binding var isTextFieldFocused: Bool
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @State private var isSubmitting = false
+    @State private var actionFeedbackTrigger = 0
 
     private var hasSendableText: Bool {
         messageText.contains { !$0.isWhitespace && !$0.isNewline }
@@ -53,7 +54,10 @@ struct ChatInputView: View {
 #endif
 
                     if chatViewModel.isGenerating {
-                        Button(action: chatViewModel.stopGenerating) {
+                        Button {
+                            actionFeedbackTrigger += 1
+                            chatViewModel.stopGenerating()
+                        } label: {
                             Image(systemName: "stop.circle.fill")
                                 .font(.title2)
                                 .symbolRenderingMode(.hierarchical)
@@ -83,6 +87,7 @@ struct ChatInputView: View {
                 }
                 .padding(Spacing.small)
                 .prysmGlassSurface(cornerRadius: CornerRadius.pill, interactive: true)
+                .sensoryFeedback(.impact(flexibility: .soft), trigger: actionFeedbackTrigger)
                 .padding()
             }
         }
@@ -93,6 +98,7 @@ struct ChatInputView: View {
         let message = messageText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return }
 
+        actionFeedbackTrigger += 1
         isSubmitting = true
         messageText = ""
         isTextFieldFocused = true
