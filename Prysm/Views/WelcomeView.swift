@@ -22,6 +22,13 @@ struct WelcomeView: View {
                     bottomBar
                 }
                 .toolbar {
+#if !os(iOS)
+                    if currentPage > 0 {
+                        ToolbarItem(placement: .navigation) {
+                            Button("Back", systemImage: "chevron.left", action: goBack)
+                        }
+                    }
+#endif
                     if currentPage < lastPage {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Skip", systemImage: "forward.end", action: finish)
@@ -79,11 +86,13 @@ struct WelcomeView: View {
                     Text("Continue")
                         .frame(maxWidth: AdaptiveLayout.controlWidth)
                 }
+                .keyboardShortcut(.defaultAction)
             } else {
                 Button(action: finish) {
                     Text("Get Started")
                         .frame(maxWidth: AdaptiveLayout.controlWidth)
                 }
+                .keyboardShortcut(.defaultAction)
             }
         }
         .buttonStyle(.borderedProminent)
@@ -95,7 +104,13 @@ struct WelcomeView: View {
 
     private func advance() {
         withAnimation(reduceMotion ? nil : .default) {
-            currentPage += 1
+            currentPage = min(lastPage, currentPage + 1)
+        }
+    }
+
+    private func goBack() {
+        withAnimation(reduceMotion ? nil : .default) {
+            currentPage = max(0, currentPage - 1)
         }
     }
 
@@ -161,6 +176,7 @@ struct WelcomePageView: View {
     let gradient: [Color]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var animate = false
 
     var body: some View {
@@ -174,32 +190,23 @@ struct WelcomePageView: View {
                             Circle()
                                 .fill(
                                     LinearGradient(
-                                        colors: gradient.map { $0.opacity(0.3) },
+                                        colors: gradient.map { $0.opacity(0.28) },
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .frame(width: 200, height: 200)
                                 .blur(radius: 20)
-                                .scaleEffect(animate ? 1.1 : 0.9)
+                                .scaleEffect(animate ? 1.08 : 0.92)
 
-                            Image(systemName: systemImage)
-                                .font(.system(size: 80))
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: gradient,
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .scaleEffect(animate ? 1.0 : 0.95)
+                            heroEmblem
                         }
                         .accessibilityHidden(true)
                         .onAppear {
-                            guard !reduceMotion else { return }
-                            withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
-                                animate = true
-                            }
+                            syncPulseAnimation()
+                        }
+                        .onChange(of: reduceMotion) { _, _ in
+                            syncPulseAnimation()
                         }
                         .reflowColumn(.leading)
 
@@ -233,6 +240,37 @@ struct WelcomePageView: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    @ViewBuilder
+    private var heroEmblem: some View {
+        let icon = Image(systemName: systemImage)
+            .font(.system(size: 72))
+            .foregroundStyle(
+                LinearGradient(
+                    colors: gradient,
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .frame(width: 144, height: 144)
+            .scaleEffect(animate ? 1.0 : 0.96)
+
+        if #available(iOS 26.0, macOS 26.0, *), !reduceTransparency {
+            icon.glassEffect(.regular, in: .circle)
+        } else {
+            icon.background(.regularMaterial, in: Circle())
+        }
+    }
+
+    private func syncPulseAnimation() {
+        if reduceMotion {
+            animate = false
+        } else {
+            withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
+                animate = true
+            }
         }
     }
 }

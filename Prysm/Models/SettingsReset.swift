@@ -11,6 +11,16 @@ import Foundation
 ///
 /// `hasSeenWelcome` is intentionally excluded: onboarding is not a setting.
 enum SettingsReset {
+    /// Default values for the Generation Options screen, shared between Reset All Settings
+    /// and GenerationOptionsView's local reset action.
+    static let generationOptionDefaults: [String: Any] = [
+        "temperature": 0.7,
+        "maxTokens": 2048,
+        "streamResponses": true,
+        "autoSummarize": true,
+        "contextWindowSize": 4096
+    ]
+
     /// Every setting key that "Reset All Settings" resets, mapped to its default value.
     static let defaults: [String: Any] = [
         "appearanceMode": "system",
@@ -26,6 +36,14 @@ enum SettingsReset {
         "contextWindowSize": 4096,
         "selectedLanguageModel": "default"
     ]
+
+    static func resetGenerationOptions(in defaults: UserDefaults = .standard) {
+        for (key, value) in generationOptionDefaults {
+            defaults.set(value, forKey: key)
+        }
+        // Clean up legacy topP key.
+        defaults.removeObject(forKey: "topP")
+    }
 
     static func resetAll(in defaults: UserDefaults = .standard) {
         for (key, value) in Self.defaults {

@@ -37,15 +37,25 @@ struct GenerationOptionsView: View {
     private var showsSliderEnds: Bool { !dynamicTypeSize.isAccessibilitySize }
 
     private var temperatureSection: some View {
-        Section {
+        let clampedTemperature = limits.temperature(temperature)
+        return Section {
             LabeledContent("Temperature") {
-                Text(limits.temperature(temperature), format: .number.precision(.fractionLength(1)))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondaryText)
+                HStack(spacing: Spacing.xSmall) {
+                    Text(GenerationOptionsFormatting.creativityLabel(for: clampedTemperature))
+                        .font(.caption)
+                        .foregroundStyle(.secondaryText)
+                    Text("·")
+                        .font(.caption)
+                        .foregroundStyle(.secondaryText)
+                        .accessibilityHidden(true)
+                    Text(clampedTemperature, format: .number.precision(.fractionLength(1)))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondaryText)
+                }
             }
 
             Slider(value: Binding(
-                get: { limits.temperature(temperature) },
+                get: { clampedTemperature },
                 set: { temperature = $0 }
             ), in: limits.temperatures, step: 0.1) {
                 Text("Creativity")
@@ -56,6 +66,7 @@ struct GenerationOptionsView: View {
             }
             .labelsHidden()
             .accessibilityLabel("Creativity")
+            .accessibilityValue(GenerationOptionsFormatting.temperatureAccessibilityValue(clampedTemperature))
         } header: {
             Text("Creativity")
                 .textCase(nil)
@@ -67,15 +78,16 @@ struct GenerationOptionsView: View {
     }
 
     private var tokensSection: some View {
-        Section {
+        let clampedTokens = limits.responseLength(maxTokens)
+        return Section {
             LabeledContent("Maximum Tokens") {
-                Text("\(limits.responseLength(maxTokens))")
+                Text("\(clampedTokens)")
                     .monospacedDigit()
                     .foregroundStyle(.secondaryText)
             }
 
             Slider(value: Binding(
-                get: { Double(limits.responseLength(maxTokens)) },
+                get: { Double(clampedTokens) },
                 set: { maxTokens = Int($0) }
             ), in: Double(limits.responseLengths.lowerBound)...Double(limits.responseLengths.upperBound), step: 256) {
                 Text("Response Length")
@@ -86,6 +98,7 @@ struct GenerationOptionsView: View {
             }
             .labelsHidden()
             .accessibilityLabel("Response Length")
+            .accessibilityValue("\(clampedTokens) tokens")
         } header: {
             Text("Response Length")
                 .textCase(nil)
@@ -147,13 +160,20 @@ struct GenerationOptionsView: View {
     }
 
     private func resetToDefaults() {
-        temperature = 0.7
-        maxTokens = 2048
-        streamResponses = true
-        autoSummarize = true
-        contextWindowSize = 4096
-        // Clean up legacy topP key
-        UserDefaults.standard.removeObject(forKey: "topP")
+        SettingsReset.resetGenerationOptions()
+    }
+}
+
+enum GenerationOptionsFormatting {
+    static func creativityLabel(for temperature: Double) -> String {
+        if temperature <= 0.35 { return "Focused" }
+        if temperature <= 0.85 { return "Balanced" }
+        return "Creative"
+    }
+
+    static func temperatureAccessibilityValue(_ temperature: Double) -> String {
+        let formatted = temperature.formatted(.number.precision(.fractionLength(1)))
+        return "\(formatted), \(creativityLabel(for: temperature))"
     }
 }
 
