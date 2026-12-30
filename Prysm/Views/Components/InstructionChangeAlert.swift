@@ -9,7 +9,7 @@ import Foundation
 import SwiftUI
 
 /// Snapshot of the persisted instruction settings used to detect changes.
-struct InstructionsSnapshot: Equatable {
+nonisolated struct InstructionsSnapshot: Equatable, Sendable {
     var useBase: Bool
     var useCustom: Bool
     var text: String
@@ -31,14 +31,14 @@ struct InstructionsSnapshot: Equatable {
 }
 
 /// What happened when instruction settings changed.
-enum InstructionChangeOutcome: Equatable {
+nonisolated enum InstructionChangeOutcome: Equatable, Sendable {
     case unchanged
     case applied
     case needsConfirmation
 }
 
 /// The user's response to the "Apply New Instructions?" alert.
-enum InstructionChangeDecision {
+nonisolated enum InstructionChangeDecision: Equatable, Sendable {
     case keepCurrentChat
     case startNewChat
 }

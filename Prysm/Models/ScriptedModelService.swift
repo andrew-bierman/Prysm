@@ -137,6 +137,65 @@ final class ScriptedModelService: ModelService {
                 ingredients: ["200 g pasta"],
                 instructions: ["Boil the pasta."]
             )
+        } else if type == BookRecommendation.self {
+            content = BookRecommendation(
+                title: "Scripted \(prompt)",
+                author: "Ada Lovelace",
+                description: "A concise scripted recommendation tailored to \(prompt).",
+                genre: .sciFi,
+                recommendation: "Combines thoughtful craft with fast pacing."
+            )
+        } else if type == TravelItinerary.self {
+            content = TravelItinerary(
+                destination: prompt,
+                duration: 2,
+                budget: .moderate,
+                activities: [
+                    DayPlan(
+                        day: 1,
+                        morning: "Explore the historic district",
+                        afternoon: "Visit local cafes and markets",
+                        evening: "Enjoy a neighborhood dinner"
+                    )
+                ],
+                accommodations: ["Central Boutique Hotel"]
+            )
+        } else if type == StoryOutline.self {
+            content = StoryOutline(
+                title: "Scripted \(prompt)",
+                protagonist: "A curious inventor",
+                conflict: "A mysterious signal interrupts the town clock",
+                setting: "A misty coastal observatory",
+                genre: .mystery,
+                themes: ["curiosity", "resilience"]
+            )
+        } else if type == BusinessIdea.self {
+            content = BusinessIdea(
+                name: "Scripted \(prompt)",
+                description: "A privacy-first local utility focused on \(prompt).",
+                targetMarket: "Independent builders and small teams",
+                revenueModel: "One-time purchase with optional pro pack",
+                advantages: ["Runs locally", "Zero subscription fatigue"],
+                estimatedStartupCost: "$2,500",
+                timeline: "3 months to MVP"
+            )
+        } else if type == EmailDraft.self {
+            content = EmailDraft(
+                subject: "Re: \(prompt)",
+                greeting: "Hi there,",
+                body: "Thank you for the update regarding \(prompt). Everything is on track.",
+                closing: "Best regards,",
+                tone: .professional
+            )
+        } else if type == ProductReview.self {
+            content = ProductReview(
+                productName: prompt,
+                rating: 4,
+                reviewText: "Well-built and reliable for everyday use with thoughtful ergonomics.",
+                wouldRecommend: true,
+                pros: ["Solid build", "Clean design"],
+                cons: ["Premium price"]
+            )
         } else {
             // No script for this type yet.
             throw ModelError.unsupportedGuide
