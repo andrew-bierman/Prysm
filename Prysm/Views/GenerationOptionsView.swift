@@ -58,6 +58,35 @@ struct GenerationOptionsView: View {
             .labelsHidden()
             .accessibilityLabel("Creativity")
             .accessibilityValue(GenerationOptionsFormatting.temperatureAccessibilityValue(clampedTemperature))
+
+            PrysmGlassContainer(spacing: Spacing.small) {
+                HStack(spacing: Spacing.small) {
+                    let activeBand = GenerationOptionsFormatting.creativityLabel(for: clampedTemperature)
+                    ForEach(GenerationOptionsFormatting.creativityPresets) { preset in
+                        let isSelected = activeBand == preset.label
+                        let targetTemperature = limits.temperature(preset.temperature)
+                        Button {
+                            temperature = targetTemperature
+                        } label: {
+                            Text(preset.label)
+                                .font(.caption.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, Spacing.small)
+                                .contentShape(Capsule())
+                                .prysmGlassSurface(
+                                    cornerRadius: CornerRadius.pill,
+                                    interactive: true,
+                                    tint: isSelected ? .accentColor : nil
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityHint("Sets temperature to \(targetTemperature.formatted(.number.precision(.fractionLength(1))))")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
         } header: {
             Text("Creativity")
                 .textCase(nil)
@@ -156,6 +185,18 @@ struct GenerationOptionsView: View {
 }
 
 enum GenerationOptionsFormatting {
+    nonisolated struct CreativityPreset: Identifiable, Equatable, Sendable {
+        let label: String
+        let temperature: Double
+        var id: String { label }
+    }
+
+    static let creativityPresets: [CreativityPreset] = [
+        CreativityPreset(label: "Focused", temperature: 0.2),
+        CreativityPreset(label: "Balanced", temperature: 0.7),
+        CreativityPreset(label: "Creative", temperature: 1.0)
+    ]
+
     static func creativityLabel(for temperature: Double) -> String {
         if temperature <= 0.35 { return "Focused" }
         if temperature <= 0.85 { return "Balanced" }
@@ -170,6 +211,12 @@ enum GenerationOptionsFormatting {
     static func temperatureAccessibilityValue(_ temperature: Double) -> String {
         let formatted = temperature.formatted(.number.precision(.fractionLength(1)))
         return "\(formatted), \(creativityLabel(for: temperature))"
+    }
+
+    static func summary(temperature: Double, maxTokens: Int, limits: GenerationLimits) -> String {
+        let clampedTemperature = limits.temperature(temperature)
+        let clampedTokens = limits.responseLength(maxTokens)
+        return "\(creativityLabel(for: clampedTemperature)) · \(clampedTokens) max"
     }
 }
 
