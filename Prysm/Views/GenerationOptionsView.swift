@@ -40,18 +40,9 @@ struct GenerationOptionsView: View {
         let clampedTemperature = limits.temperature(temperature)
         return Section {
             LabeledContent("Temperature") {
-                HStack(spacing: Spacing.xSmall) {
-                    Text(GenerationOptionsFormatting.creativityLabel(for: clampedTemperature))
-                        .font(.caption)
-                        .foregroundStyle(.secondaryText)
-                    Text("·")
-                        .font(.caption)
-                        .foregroundStyle(.secondaryText)
-                        .accessibilityHidden(true)
-                    Text(clampedTemperature, format: .number.precision(.fractionLength(1)))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondaryText)
-                }
+                Text(GenerationOptionsFormatting.temperatureDisplayValue(clampedTemperature))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
             }
 
             Slider(value: Binding(
@@ -169,6 +160,11 @@ enum GenerationOptionsFormatting {
         if temperature <= 0.35 { return "Focused" }
         if temperature <= 0.85 { return "Balanced" }
         return "Creative"
+    }
+
+    static func temperatureDisplayValue(_ temperature: Double) -> String {
+        let formatted = temperature.formatted(.number.precision(.fractionLength(1)))
+        return "\(creativityLabel(for: temperature)) · \(formatted)"
     }
 
     static func temperatureAccessibilityValue(_ temperature: Double) -> String {
