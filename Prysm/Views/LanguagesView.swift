@@ -42,7 +42,7 @@ struct LanguagesView: View {
                 modelsList(models)
             }
         case .unavailable(let reason):
-            ModelUnavailableContent(reason: reason)
+            ModelUnavailableContent(reason: reason, onRefresh: refreshAvailability)
         case nil:
             ProgressView {
                 Text("Checking available models...")
@@ -88,6 +88,9 @@ struct LanguagesView: View {
             }
         }
         .readableFormWidth()
+        .refreshable {
+            refreshAvailability()
+        }
     }
 
     private func refreshAvailability() {
