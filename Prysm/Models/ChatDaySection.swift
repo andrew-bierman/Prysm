@@ -15,14 +15,47 @@ struct ChatDaySection: Equatable, Identifiable {
 
     /// Keeps the order of `chats`, which are newest first.
     static func sections(for chats: [StoredChat], calendar: Calendar = .current) -> [ChatDaySection] {
-        var days: [Date] = []
-        var chatsByDay: [Date: [StoredChat]] = [:]
+        guard !chats.isEmpty else { return [] }
+        var groups: [(day: Date, chats: [StoredChat])] = []
+        var indexByDay: [Date: Int] = [:]
+        var isMonotonicDescending = true
+        var lastDay: Date?
+        var lastIndex = -1
+
         for chat in chats {
             let day = calendar.startOfDay(for: chat.updated)
-            if chatsByDay[day] == nil { days.append(day) }
-            chatsByDay[day, default: []].append(chat)
+            if day == lastDay {
+                groups[lastIndex].chats.append(chat)
+                continue
+            }
+            if isMonotonicDescending {
+                if let previous = lastDay, day > previous {
+                    isMonotonicDescending = false
+                    indexByDay.reserveCapacity(groups.count + 1)
+                    for (index, group) in groups.enumerated() {
+                        indexByDay[group.day] = index
+                    }
+                } else {
+                    let newIndex = groups.count
+                    groups.append((day: day, chats: [chat]))
+                    lastDay = day
+                    lastIndex = newIndex
+                    continue
+                }
+            }
+            if let existing = indexByDay[day] {
+                groups[existing].chats.append(chat)
+                lastDay = day
+                lastIndex = existing
+            } else {
+                let newIndex = groups.count
+                groups.append((day: day, chats: [chat]))
+                indexByDay[day] = newIndex
+                lastDay = day
+                lastIndex = newIndex
+            }
         }
-        return days.map { ChatDaySection(day: $0, chats: chatsByDay[$0] ?? []) }
+        return groups.map { ChatDaySection(day: $0.day, chats: $0.chats) }
     }
 
     private static var cachedFormatter: (locale: Locale, timeZone: TimeZone, formatter: DateFormatter)?
