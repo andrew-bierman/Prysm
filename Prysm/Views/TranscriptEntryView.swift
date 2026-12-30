@@ -32,13 +32,24 @@ struct TranscriptEntryView: View {
     }
 
     private func extractText(from segments: [Transcript.Segment]) -> String? {
-        let text = segments.compactMap { segment in
-            if case .text(let textSegment) = segment {
-                return textSegment.content
+        var single: String?
+        var combined: String?
+        for segment in segments {
+            guard case .text(let textSegment) = segment else { continue }
+            if combined != nil {
+                combined?.append(" ")
+                combined?.append(textSegment.content)
+            } else if let first = single {
+                var joined = first
+                joined.reserveCapacity(first.utf8.count + 1 + textSegment.content.utf8.count)
+                joined.append(" ")
+                joined.append(textSegment.content)
+                combined = joined
+            } else {
+                single = textSegment.content
             }
-            return nil
-        }.joined(separator: " ")
-
+        }
+        let text = combined ?? single ?? ""
         return text.isEmpty ? nil : text
     }
 }
@@ -47,6 +58,11 @@ nonisolated extension MarkdownRenderer {
     static func parseInlineAttributedString(_ text: String, repairStreaming: Bool = false) -> AttributedString {
         if let cached = MarkdownRenderCache.inline(for: text, repairStreaming: repairStreaming) {
             return cached
+        }
+        if !mayContainInlineMarkdown(text) {
+            let plain = AttributedString(text)
+            MarkdownRenderCache.storeInline(plain, for: text, repairStreaming: repairStreaming)
+            return plain
         }
         let source = repairStreaming ? repairStreamingInline(text) : text
         let options = AttributedString.MarkdownParsingOptions(
@@ -58,12 +74,38 @@ nonisolated extension MarkdownRenderer {
             return fallback
         }
         // Links have the color of the text around them, so the line is what marks them
-        let links = attributed.runs.filter { $0.link != nil }.map(\.range)
-        for range in links {
+        var linkRanges: [Range<AttributedString.Index>] = []
+        for run in attributed.runs where run.link != nil {
+            linkRanges.append(run.range)
+        }
+        for range in linkRanges {
             attributed[range].swiftUI.underlineStyle = .single
         }
         MarkdownRenderCache.storeInline(attributed, for: text, repairStreaming: repairStreaming)
         return attributed
+    }
+
+    /// Sound UTF-8 prefilter that skips cmark inline parsing when a line has no inline syntax,
+    /// escapes, entities, autolinks, or CRLF line endings to normalize.
+    static func mayContainInlineMarkdown(_ text: String) -> Bool {
+        var wRun = 0
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "*"), UInt8(ascii: "_"), UInt8(ascii: "`"),
+                 UInt8(ascii: "["), UInt8(ascii: "]"), UInt8(ascii: "~"),
+                 UInt8(ascii: "\\"), UInt8(ascii: "<"), UInt8(ascii: "&"),
+                 UInt8(ascii: ":"), UInt8(ascii: "@"), UInt8(ascii: "\r"):
+                return true
+            case UInt8(ascii: "w"), UInt8(ascii: "W"):
+                wRun += 1
+            case UInt8(ascii: "."):
+                if wRun >= 3 { return true }
+                wRun = 0
+            default:
+                wRun = 0
+            }
+        }
+        return false
     }
 }
 
@@ -234,6 +276,7 @@ private struct MarkdownCodeBlockView: View {
     let code: String
 
     @State private var copied = false
+    @State private var wrapsLines = false
     @State private var resetTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -247,7 +290,10 @@ private struct MarkdownCodeBlockView: View {
             HStack(spacing: Spacing.small) {
                 if let language {
                     Text(language)
-                        .font(.caption.monospaced().weight(.medium))
+                        .font(.caption.monospaced().weight(.semibold))
+                        .padding(.horizontal, Spacing.small)
+                        .padding(.vertical, 2)
+                        .background(.quaternary.opacity(0.6), in: Capsule())
                 }
                 if lineCount > 1 {
                     Text("\(lineCount) lines")
@@ -256,6 +302,23 @@ private struct MarkdownCodeBlockView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+                        wrapsLines.toggle()
+                    }
+                } label: {
+                    Label(
+                        wrapsLines ? "Scroll Lines" : "Wrap Lines",
+                        systemImage: wrapsLines ? "arrow.left.and.right" : "text.alignleft"
+                    )
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(wrapsLines ? Color.accentColor : Color.secondary)
+                    .messageActionTarget()
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Toggles line wrapping for the code block")
+                .help(wrapsLines ? "Scroll horizontally" : "Wrap lines")
+
                 Button {
                     Pasteboard.copy(code)
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
@@ -276,6 +339,7 @@ private struct MarkdownCodeBlockView: View {
                         systemImage: copied ? "checkmark" : "doc.on.doc"
                     )
                     .labelStyle(.iconOnly)
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .foregroundStyle(copied ? Color.accentColor : Color.primary)
                     .messageActionTarget()
                 }
@@ -283,10 +347,18 @@ private struct MarkdownCodeBlockView: View {
                 .accessibilityHint("Copies the code block to the clipboard")
                 .help(copied ? "Copied" : "Copy code")
             }
-            ScrollView(.horizontal, showsIndicators: false) {
+            if wrapsLines {
                 Text(code)
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(code)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                }
             }
         }
         .padding(Spacing.small)
