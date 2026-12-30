@@ -8,30 +8,55 @@
 import SwiftUI
 import FoundationModels
 
-struct TranscriptEntryView: View {
-    let entry: Transcript.Entry
+struct TranscriptEntryView: View, Equatable {
+    nonisolated struct ExtractedTurn: Equatable, Sendable {
+        let entryID: Transcript.Entry.ID
+        let text: String
+        let isFromUser: Bool
+    }
+
+    private let turn: ExtractedTurn?
+
+    init(entry: Transcript.Entry) {
+        self.turn = Self.extractTurn(from: entry)
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.turn == rhs.turn
+    }
 
     var body: some View {
-        switch entry {
-        case .prompt(let prompt):
-            if let text = extractText(from: prompt.segments), !text.isEmpty {
-                MessageBubbleView(message: ChatMessage(content: text, isFromUser: true, timestamp: nil))
-            }
-
-        case .response(let response):
-            if let text = extractText(from: response.segments), !text.isEmpty {
-                MessageBubbleView(message: ChatMessage(entryID: entry.id, content: text, isFromUser: false, timestamp: nil))
-            }
-
-        case .instructions:
-            EmptyView()
-
-        default:
-            EmptyView()
+        if let turn {
+            MessageBubbleView(
+                message: ChatMessage(
+                    entryID: turn.isFromUser ? nil : turn.entryID,
+                    content: turn.text,
+                    isFromUser: turn.isFromUser,
+                    timestamp: nil
+                )
+            )
         }
     }
 
-    private func extractText(from segments: [Transcript.Segment]) -> String? {
+    nonisolated static func extractTurn(from entry: Transcript.Entry) -> ExtractedTurn? {
+        switch entry {
+        case .prompt(let prompt):
+            guard let text = extractText(from: prompt.segments) else { return nil }
+            return ExtractedTurn(entryID: entry.id, text: text, isFromUser: true)
+
+        case .response(let response):
+            guard let text = extractText(from: response.segments) else { return nil }
+            return ExtractedTurn(entryID: entry.id, text: text, isFromUser: false)
+
+        case .instructions:
+            return nil
+
+        default:
+            return nil
+        }
+    }
+
+    nonisolated static func extractText(from segments: [Transcript.Segment]) -> String? {
         var single: String?
         var combined: String?
         for segment in segments {
@@ -313,7 +338,8 @@ private struct MarkdownCodeBlockView: View, Equatable {
     @Environment(\.colorScheme) private var colorScheme
 
     init(language: String?, code: String) {
-        self.language = language
+        let trimmed = language?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.language = (trimmed?.isEmpty == false) ? trimmed : nil
         self.code = code
         self.lineCount = MarkdownRenderer.codeLineCount(in: code)
     }

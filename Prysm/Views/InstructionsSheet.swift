@@ -14,6 +14,8 @@ struct InstructionsSheet: View {
     @Environment(SheetDrafts.self) private var drafts
     @AppStorage("contextWindowSize") private var contextWindowSize = GenerationLimits.defaultContextWindow
     @FocusState private var isTextFieldFocused: Bool
+    @State private var templateSelectionFeedback = 0
+    @State private var clearFeedback = 0
 
     private var draft: InstructionsDraft { drafts.instructions }
 
@@ -48,10 +50,13 @@ struct InstructionsSheet: View {
                         saveInstructions()
                     }
                     .fontWeight(.semibold)
+                    .keyboardShortcut(.return, modifiers: .command)
                 }
             }
             .disablesVerticalToolbar()
         }
+        .sensoryFeedback(.selection, trigger: templateSelectionFeedback)
+        .sensoryFeedback(.impact(weight: .light), trigger: clearFeedback)
         .onAppear {
             drafts.beginInstructions()
             if draft.useCustomInstructions && draft.instructions.isEmpty {
@@ -76,7 +81,18 @@ struct InstructionsSheet: View {
     }
 
     private var editorSection: some View {
-        Section {
+        let trimmed = draft.trimmedInstructions
+        let charCount = fastCharacterCount(draft.instructions)
+        let tokens = trimmed.isEmpty ? 0 : estimateTokens(trimmed)
+        let share = effectiveContextWindow > 0 ? Double(tokens) / Double(effectiveContextWindow) : 0
+        let budgetFraction = trimmed.isEmpty
+            ? 0
+            : min(max(share / InstructionsDraft.recommendedMaxContextShare, 0), 1)
+        let exceedsBudget = draft.useCustomInstructions
+            && !trimmed.isEmpty
+            && share > InstructionsDraft.recommendedMaxContextShare
+
+        return Section {
             TextEditor(text: draftBinding.instructions)
                 .focused($isTextFieldFocused)
                 .frame(minHeight: 120)
@@ -85,6 +101,7 @@ struct InstructionsSheet: View {
             if !draft.instructions.isEmpty {
                 Button("Clear Instructions", systemImage: "xmark.circle") {
                     drafts.instructions.instructions = ""
+                    clearFeedback &+= 1
                 }
                 .foregroundStyle(.secondaryText)
             }
@@ -92,16 +109,14 @@ struct InstructionsSheet: View {
             Text("Your Instructions")
                 .textCase(nil)
         } footer: {
-            let exceedsBudget = draft.exceedsRecommendedBudget(in: effectiveContextWindow)
-            let budgetFraction = draft.budgetFillFraction(in: effectiveContextWindow)
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                Text("\(draft.instructions.count) characters · ~\(draft.estimatedTokens) tokens")
+                Text("\(charCount) characters · ~\(tokens) tokens")
                     .monospacedDigit()
-                if !draft.trimmedInstructions.isEmpty {
+                if !trimmed.isEmpty {
                     ProgressView(value: budgetFraction)
                         .tint(exceedsBudget ? .red : (budgetFraction >= 0.75 ? .orange : .accentColor))
                         .accessibilityLabel("Instruction context budget")
-                        .accessibilityValue("\(Int((draft.contextShare(in: effectiveContextWindow) * 100).rounded())) percent of context window")
+                        .accessibilityValue("\(Int((share * 100).rounded())) percent of context window")
                 }
                 if exceedsBudget {
                     Text("Long instructions reduce the context left for earlier messages.")
@@ -112,11 +127,15 @@ struct InstructionsSheet: View {
     }
 
     private var samplesSection: some View {
-        Section {
+        let trimmed = draft.trimmedInstructions
+        return Section {
             ForEach(InstructionTemplate.presets) { template in
-                let isSelected = draft.trimmedInstructions == template.instructions
+                let isSelected = trimmed == template.instructions
                 Button {
-                    drafts.instructions.instructions = template.instructions
+                    if drafts.instructions.instructions != template.instructions {
+                        drafts.instructions.instructions = template.instructions
+                        templateSelectionFeedback &+= 1
+                    }
                 } label: {
                     HStack(spacing: Spacing.medium) {
                         Label {
@@ -137,6 +156,7 @@ struct InstructionsSheet: View {
                                 .accessibilityHidden(true)
                         }
                     }
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .accessibilityLabel(template.name)
