@@ -290,7 +290,7 @@ nonisolated struct ConversationStore: Sendable {
 
     // MARK: - Files
 
-    private static func encodeJSON<Value: Encodable>(_ value: Value) throws -> Data {
+    private static func encodeJSON<Value: Encodable & Sendable>(_ value: Value) throws -> Data {
         try sharedEncoder.withLock { encoder in
             try encoder.encode(value)
         }
