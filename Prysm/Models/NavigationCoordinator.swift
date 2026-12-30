@@ -19,6 +19,11 @@ final class NavigationCoordinator {
         splitViewSelection ?? tabSelection
     }
 
+    /// True when the active window is currently showing the primary conversation view.
+    var isShowingChat: Bool {
+        visibleSection == .chat
+    }
+
     init() {
 #if DEBUG
         if let raw = UserDefaults.standard.string(forKey: "uiTestInitialTab"),

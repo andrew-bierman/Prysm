@@ -53,7 +53,7 @@ nonisolated enum CacheStorageCalculator {
 }
 
 /// Screens pushed from Settings. The path is owned by `AdaptiveNavigationView`.
-nonisolated enum SettingsRoute: Hashable {
+nonisolated enum SettingsRoute: Hashable, Sendable {
     case generationOptions
 }
 
@@ -75,6 +75,7 @@ struct SettingsView: View {
     @State private var showingDeleteAllFailedAlert = false
     @State private var showingAbout = false
     @State private var showInstructionsResetAlert = false
+    @State private var clearCacheFeedback = 0
 
     var body: some View {
         Form {
@@ -100,6 +101,9 @@ struct SettingsView: View {
             handleInstructionsChange()
         }
         .instructionChangeAlert(viewModel: chatViewModel, isPresented: $showInstructionsResetAlert)
+        .sensoryFeedback(.selection, trigger: appearanceMode)
+        .sensoryFeedback(.selection, trigger: accentColorName)
+        .sensoryFeedback(.success, trigger: clearCacheFeedback)
         .formStyle(.grouped)
         .readableFormWidth()
         .navigationTitle("Settings")
@@ -341,7 +345,10 @@ struct SettingsView: View {
         let bytes = await Task.detached(priority: .utility) {
             CacheStorageCalculator.currentCacheByteCount()
         }.value
-        cacheSizeText = CacheStorageCalculator.formattedByteCount(bytes)
+        let formatted = CacheStorageCalculator.formattedByteCount(bytes)
+        if cacheSizeText != formatted {
+            cacheSizeText = formatted
+        }
     }
 
     private func clearCache() {
@@ -362,6 +369,7 @@ struct SettingsView: View {
             URLCache.shared.memoryCapacity = 10 * 1024 * 1024 // Reset to 10MB
 
             await refreshCacheSize()
+            clearCacheFeedback &+= 1
         }
     }
 }
@@ -485,7 +493,7 @@ struct AboutView: View {
         }
     }
 
-    private struct AboutFeature: Identifiable {
+    nonisolated private struct AboutFeature: Identifiable, Equatable, Sendable {
         let title: String
         let description: String
         let icon: String
