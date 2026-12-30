@@ -131,8 +131,15 @@ final class LiveModelService: ModelService {
     /// Returns `instructions` when it contains non-whitespace characters, or `nil` when empty/blank.
     nonisolated static func normalizedInstructions(_ instructions: String?) -> String? {
         guard let instructions, !instructions.isEmpty else { return nil }
-        guard instructions.contains(where: { !$0.isWhitespace }) else { return nil }
-        return instructions
+        for byte in instructions.utf8 {
+            if byte >= 0x80 {
+                return instructions.contains(where: { !$0.isWhitespace }) ? instructions : nil
+            }
+            if byte != 0x20 && !(byte >= 0x09 && byte <= 0x0D) {
+                return instructions
+            }
+        }
+        return nil
     }
 
     func makeSession(instructions: String) -> any ModelSession {

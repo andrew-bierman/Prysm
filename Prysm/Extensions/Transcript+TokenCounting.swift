@@ -9,7 +9,7 @@ import Foundation
 import FoundationModels
 
 extension Transcript.Entry {
-    var estimatedTokenCount: Int {
+    nonisolated var estimatedTokenCount: Int {
         switch self {
         case .instructions(let instructions):
             return instructions.segments.reduce(0) { $0 + $1.estimatedTokenCount }
@@ -34,7 +34,7 @@ extension Transcript.Entry {
 }
 
 extension Transcript.Segment {
-    var estimatedTokenCount: Int {
+    nonisolated var estimatedTokenCount: Int {
         switch self {
         case .text(let textSegment):
             return estimateTokens(textSegment.content)
@@ -48,67 +48,74 @@ extension Transcript.Segment {
 }
 
 extension Transcript {
-    var estimatedTokenCount: Int {
-        return self.reduce(0) { $0 + $1.estimatedTokenCount }
+    nonisolated var estimatedTokenCount: Int {
+        self.reduce(0) { $0 + $1.estimatedTokenCount }
     }
 }
 
-private func fastCharacterCount(_ text: String) -> Int {
-    // Pure ASCII without CR guarantees 1 UTF-8 byte == 1 Character (avoiding CRLF grapheme merging).
+nonisolated func fastCharacterCount(_ text: String) -> Int {
+    // Under UAX #29, CRLF (0x0D followed by 0x0A) is the sole multi-byte extended grapheme cluster
+    // within pure ASCII (0x00...0x7F), so pure-ASCII character count is `byteCount - crlfPairs`.
     if let asciiCount = text.utf8.withContiguousStorageIfAvailable({ buffer -> Int? in
+        var crlfPairs = 0
+        var prevWasCR = false
         for byte in buffer {
-            if byte >= 0x80 || byte == 0x0D {
+            if byte >= 0x80 {
                 return nil
             }
+            if prevWasCR && byte == 0x0A {
+                crlfPairs += 1
+            }
+            prevWasCR = (byte == 0x0D)
         }
-        return buffer.count
+        return buffer.count - crlfPairs
     }) ?? nil {
         return asciiCount
     }
     return text.count
 }
 
-func estimateTokens(_ text: String) -> Int {
+nonisolated func estimateTokens(_ text: String) -> Int {
     guard !text.isEmpty else { return 0 }
     let characterCount = fastCharacterCount(text)
-    let tokensPerChar = 1.0 / 4.5
-    return max(1, Int(ceil(Double(characterCount) * tokensPerChar)))
+    return max(1, Int(ceil(Double(characterCount) / 4.5)))
 }
 
-func estimateTokensForStructured(_ content: GeneratedContent) -> Int {
+nonisolated func estimateTokensForStructured(_ content: GeneratedContent) -> Int {
     let jsonString = content.jsonString
+    guard !jsonString.isEmpty else { return 0 }
     let characterCount = fastCharacterCount(jsonString)
-    let tokensPerChar = 1.0 / 4.5
-    return max(1, Int(ceil(Double(characterCount) * tokensPerChar)))
+    return max(1, Int(ceil(Double(characterCount) / 4.5)))
 }
 
 extension Transcript {
-    var safeEstimatedTokenCount: Int {
+    nonisolated var safeEstimatedTokenCount: Int {
         let baseTokens = estimatedTokenCount
         let buffer = Int(Double(baseTokens) * 0.25)
         let systemOverhead = 100
         return baseTokens + buffer + systemOverhead
     }
 
-    func isApproachingLimit(threshold: Double = 0.70, maxTokens: Int = 4096) -> Bool {
+    nonisolated func isApproachingLimit(threshold: Double = 0.70, maxTokens: Int = 4096) -> Bool {
         let currentTokens = safeEstimatedTokenCount
         let limitThreshold = Int(Double(maxTokens) * threshold)
         return currentTokens > limitThreshold
     }
 
-    func entriesWithinTokenBudget(_ budget: Int) -> [Transcript.Entry] {
-        var result: [Transcript.Entry] = []
+    nonisolated func entriesWithinTokenBudget(_ budget: Int) -> [Transcript.Entry] {
+        var firstInstructions: Transcript.Entry?
         var tokenCount = 0
 
         if let instructions = self.first(where: {
             if case .instructions = $0 { return true }
             return false
         }) {
-            result.append(instructions)
+            firstInstructions = instructions
             tokenCount += instructions.estimatedTokenCount
         }
 
         var keptReversed: [Transcript.Entry] = []
+        keptReversed.reserveCapacity(self.count)
         for entry in self.reversed() {
             if case .instructions = entry { continue }
             let entryTokens = entry.estimatedTokenCount
@@ -118,7 +125,14 @@ extension Transcript {
             tokenCount += entryTokens
         }
 
-        result.append(contentsOf: keptReversed.reversed())
+        var result: [Transcript.Entry] = []
+        result.reserveCapacity(keptReversed.count + (firstInstructions == nil ? 0 : 1))
+        if let firstInstructions {
+            result.append(firstInstructions)
+        }
+        for idx in stride(from: keptReversed.count - 1, through: 0, by: -1) {
+            result.append(keptReversed[idx])
+        }
         return result
     }
 }

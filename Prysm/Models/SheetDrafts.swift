@@ -29,7 +29,9 @@ final class SheetDrafts {
     }
 
     func endInstructions() {
-        isEditingInstructions = false
+        if isEditingInstructions {
+            isEditingInstructions = false
+        }
     }
 
     func resetExamplePrompt() {
