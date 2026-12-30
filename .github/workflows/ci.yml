@@ -60,6 +60,7 @@ jobs:
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM="" \
@@ -94,6 +95,7 @@ jobs:
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             build
 
@@ -126,6 +128,7 @@ jobs:
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM="" \
@@ -137,6 +140,7 @@ jobs:
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM="" \
@@ -172,6 +176,7 @@ jobs:
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             build
 
@@ -206,6 +211,7 @@ jobs:
             -project Prysm.xcodeproj \
             -scheme Prysm \
             -destination "$DESTINATION" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -only-testing:PrysmTests \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -311,6 +317,7 @@ jobs:
               -project Prysm.xcodeproj \
               -scheme Prysm \
               -destination "$DESTINATION" \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData" \
               $TEST_SELECTION \
               -parallel-testing-enabled NO \
               -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
