@@ -14,11 +14,11 @@ enum SettingsReset {
     /// Default values for the Generation Options screen, shared between Reset All Settings
     /// and GenerationOptionsView's local reset action.
     static let generationOptionDefaults: [String: Any] = [
-        "temperature": 0.7,
-        "maxTokens": 2048,
-        "streamResponses": true,
-        "autoSummarize": true,
-        "contextWindowSize": 4096
+        "temperature": GenerationLimits.defaultTemperature,
+        "maxTokens": GenerationLimits.defaultResponseLength,
+        "streamResponses": GenerationLimits.defaultStreamResponses,
+        "autoSummarize": GenerationLimits.defaultAutoSummarize,
+        "contextWindowSize": GenerationLimits.defaultContextWindow
     ]
 
     /// Every setting key that "Reset All Settings" resets, mapped to its default value.
@@ -29,11 +29,11 @@ enum SettingsReset {
         "useBaseInstructions": true,
         "useCustomInstructions": false,
         "customInstructions": "",
-        "temperature": 0.7,
-        "maxTokens": 2048,
-        "streamResponses": true,
-        "autoSummarize": true,
-        "contextWindowSize": 4096,
+        "temperature": GenerationLimits.defaultTemperature,
+        "maxTokens": GenerationLimits.defaultResponseLength,
+        "streamResponses": GenerationLimits.defaultStreamResponses,
+        "autoSummarize": GenerationLimits.defaultAutoSummarize,
+        "contextWindowSize": GenerationLimits.defaultContextWindow,
         "selectedLanguageModel": "default"
     ]
 
