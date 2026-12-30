@@ -33,4 +33,26 @@ struct SheetDraftsTests {
 
         #expect(drafts.instructions.instructions == "Saved")
     }
+
+    @Test("Tracks unsaved instructions changes and resets example prompt cleanly")
+    func tracksDirtyStateAndExampleReset() {
+        let drafts = SheetDrafts()
+        #expect(!drafts.hasUnsavedInstructionsChanges)
+
+        drafts.beginInstructions { saved }
+        #expect(!drafts.hasUnsavedInstructionsChanges)
+
+        drafts.instructions.instructions = "Edited"
+        #expect(drafts.hasUnsavedInstructionsChanges)
+
+        drafts.instructions = saved
+        #expect(!drafts.hasUnsavedInstructionsChanges)
+
+        drafts.endInstructions()
+        #expect(!drafts.hasUnsavedInstructionsChanges)
+
+        drafts.examplePrompt = "Draft prompt"
+        drafts.resetExamplePrompt()
+        #expect(drafts.examplePrompt.isEmpty)
+    }
 }

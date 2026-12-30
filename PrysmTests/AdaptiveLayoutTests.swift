@@ -89,5 +89,9 @@ struct AdaptiveLayoutTests {
     func degenerateInput() {
         #expect(layout.frames(for: [], in: 220).isEmpty)
         #expect(layout.frames(for: [item(.leading, height: 10)], in: 0).map(\.width) == [0])
+        #expect(!AdaptiveLayout.fitsTwoColumns(in: .nan))
+        #expect(!AdaptiveLayout.fitsTwoColumns(in: -.infinity))
+        #expect(AdaptiveLayout.formMargin(in: .nan) == 0)
+        #expect(AdaptiveLayout.formMargin(in: -100) == 0)
     }
 }
