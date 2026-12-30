@@ -35,7 +35,7 @@ nonisolated enum FoundationModelsError: LocalizedError, Sendable {
 struct FoundationModelsErrorHandler: Sendable {
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "FoundationModels")
 
-    static let genericMessage = "Something went wrong while generating a response. Please try again."
+    nonisolated static let genericMessage = "Something went wrong while generating a response. Please try again."
     static let modelNotReadyMessage = ModelUnavailabilityReason.missingModelText
 
     static func userMessage(for error: Error) -> String {
@@ -55,27 +55,31 @@ struct FoundationModelsErrorHandler: Sendable {
         return genericMessage
     }
 
-    static let maxUnderlyingErrorDepth = 8
-    private static let assetDomainMarkers = [
+    nonisolated static let maxUnderlyingErrorDepth = 8
+    private nonisolated static let assetDomainMarkers = [
         "ModelManager",
         "SensitiveContentAnalysis",
         "UnifiedAssetFramework"
     ]
 
-    static func isModelAssetFailure(_ error: Error) -> Bool {
-        var visited: Set<ObjectIdentifier> = []
+    nonisolated static func isModelAssetFailure(_ error: Error) -> Bool {
+        let root = error as NSError
+        if assetDomainMarkers.contains(where: { root.domain.contains($0) }) { return true }
+        let rootChildren = root.underlyingErrors
+        guard !rootChildren.isEmpty else { return false }
+
+        var visited: Set<ObjectIdentifier> = [ObjectIdentifier(root)]
         func matches(_ ns: NSError, depth: Int) -> Bool {
-            let identifier = ObjectIdentifier(ns)
-            guard visited.insert(identifier).inserted else { return false }
+            guard visited.insert(ObjectIdentifier(ns)).inserted else { return false }
             if assetDomainMarkers.contains(where: { ns.domain.contains($0) }) { return true }
             guard depth < maxUnderlyingErrorDepth else { return false }
             return ns.underlyingErrors.contains(where: { matches($0 as NSError, depth: depth + 1) })
         }
-        return matches(error as NSError, depth: 0)
+        return rootChildren.contains(where: { matches($0 as NSError, depth: 1) })
     }
 
     /// Whether retrying the same prompt without changing input or device configuration can succeed.
-    static func isRetryable(_ error: Error) -> Bool {
+    nonisolated static func isRetryable(_ error: Error) -> Bool {
         if let modelError = ModelError.mapping(error) as? ModelError {
             switch modelError {
             case .rateLimited, .concurrentRequests, .decodingFailure, .assetsUnavailable:
@@ -121,7 +125,7 @@ struct FoundationModelsErrorHandler: Sendable {
         }
     }
 
-    static func handleToolCallError(_ error: LanguageModelSession.ToolCallError) -> String {
+    nonisolated static func handleToolCallError(_ error: LanguageModelSession.ToolCallError) -> String {
         return "The tool '\(error.tool.name)' couldn't complete. Please try again."
     }
 }

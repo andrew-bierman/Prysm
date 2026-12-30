@@ -8,7 +8,7 @@
 import SwiftUI
 import FoundationModels
 
-enum AppAppearanceSettings {
+nonisolated enum AppAppearanceSettings {
     static func colorScheme(for mode: String) -> ColorScheme? {
         switch mode {
         case "light":
@@ -77,7 +77,7 @@ enum AppAppearanceSettings {
 }
 
 /// The sheet presented over the main window.
-enum LaunchSheet: Identifiable, Equatable {
+nonisolated enum LaunchSheet: Identifiable, Equatable {
     case welcome
     case modelUnavailable(SystemLanguageModel.Availability.UnavailableReason)
 
@@ -170,7 +170,7 @@ struct PrysmApp: App {
         .commands {
             ChatCommands()
         }
-#if os(macOS)
+#if os(macOS) || os(visionOS)
         .defaultSize(width: 1200, height: 800)
 #endif
     }

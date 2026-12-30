@@ -15,10 +15,10 @@ extension Color {
 
     /// Secondary background color that adapts to the platform
     static var secondaryBackgroundColor: Color {
-        #if os(iOS)
-        Color(UIColor.secondarySystemBackground)
+        #if os(iOS) || os(visionOS)
+        Color(uiColor: .secondarySystemBackground)
         #elseif os(macOS)
-        Color(NSColor.controlBackgroundColor)
+        Color(nsColor: .controlBackgroundColor)
         #else
         Color.gray.opacity(0.1)
         #endif
@@ -26,10 +26,10 @@ extension Color {
 
     /// Tertiary background color
     static var tertiaryBackgroundColor: Color {
-        #if os(iOS)
-        Color(UIColor.tertiarySystemBackground)
+        #if os(iOS) || os(visionOS)
+        Color(uiColor: .tertiarySystemBackground)
         #elseif os(macOS)
-        Color(NSColor.windowBackgroundColor)
+        Color(nsColor: .windowBackgroundColor)
         #else
         Color.gray.opacity(0.05)
         #endif
