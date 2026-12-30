@@ -37,7 +37,10 @@ nonisolated extension ConversationExport {
 
     /// The title without characters that file systems reserve.
     var fileName: String {
-        let reserved = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
+        var controls = CharacterSet.controlCharacters
+        // Keep Zero Width Non-Joiner / Joiner intact so multi-scalar ZWJ emoji and scripts stay whole.
+        controls.remove(charactersIn: "\u{200C}\u{200D}")
+        let reserved = CharacterSet(charactersIn: "/\\:*?\"<>|").union(controls).union(.newlines)
         let trimChars = CharacterSet(charactersIn: ".-").union(.whitespaces)
         let cleaned = chat.title
             .components(separatedBy: reserved)
