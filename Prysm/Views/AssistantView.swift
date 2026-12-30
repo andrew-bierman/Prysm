@@ -5,6 +5,7 @@
 //  Configure assistant behavior and capabilities
 //
 
+import Foundation
 import SwiftUI
 
 struct AssistantView: View {
@@ -85,8 +86,9 @@ struct AssistantView: View {
             }
 
             if useCustomInstructions {
+                let trimmedCustom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
                 Section {
-                    if customInstructions.isEmpty {
+                    if trimmedCustom.isEmpty {
                         Text("No instructions set. Tap Edit to add your preferences.")
                             .foregroundStyle(.secondaryText)
                     } else {
@@ -100,6 +102,12 @@ struct AssistantView: View {
                     Text("Current Instructions")
                         .textCase(nil)
                         .foregroundStyle(.secondaryText)
+                } footer: {
+                    if !trimmedCustom.isEmpty {
+                        Text("~\(estimateTokens(trimmedCustom)) tokens included with each message")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondaryText)
+                    }
                 }
             }
 
@@ -118,26 +126,38 @@ struct AssistantView: View {
     }
 
     private func templateRow(_ template: InstructionTemplate) -> some View {
-        Button {
+        let isSelected = useCustomInstructions && customInstructions == template.instructions
+        return Button {
             customInstructions = template.instructions
             useCustomInstructions = true
             handleInstructionsChange()
         } label: {
-            Label {
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Text(template.name)
-                    Text(template.description)
-                        .font(.caption)
-                        .foregroundStyle(.secondaryText)
+            HStack(spacing: Spacing.medium) {
+                Label {
+                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                        Text(template.name)
+                        Text(template.description)
+                            .font(.caption)
+                            .foregroundStyle(.secondaryText)
+                    }
+                } icon: {
+                    Image(systemName: template.icon)
+                        .foregroundStyle(.tint)
                 }
-            } icon: {
-                Image(systemName: template.icon)
-                    .foregroundStyle(.tint)
+
+                Spacer(minLength: Spacing.small)
+
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

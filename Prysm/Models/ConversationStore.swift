@@ -67,10 +67,18 @@ nonisolated struct StoredConversation: Codable, Equatable, Sendable {
     var messages: [StoredMessage]
 }
 
+nonisolated private struct UnsupportedStoredChatVersionError: Error {
+    let version: Int
+}
+
 /// A saved chat in its on-disk form.
 nonisolated struct StoredChat: Codable, Equatable, Identifiable, Sendable {
     static let currentVersion = 2
     private static let maximumTitleLength = 80
+
+    private enum CodingKeys: String, CodingKey {
+        case version, id, title, hasCustomTitle, created, updated, messages
+    }
 
     private(set) var version = currentVersion
     let id: UUID
@@ -88,6 +96,21 @@ nonisolated struct StoredChat: Codable, Equatable, Identifiable, Sendable {
         self.created = created
         self.updated = created
         self.messages = messages
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedVersion = try container.decode(Int.self, forKey: .version)
+        guard decodedVersion == Self.currentVersion else {
+            throw UnsupportedStoredChatVersionError(version: decodedVersion)
+        }
+        version = decodedVersion
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        hasCustomTitle = try container.decodeIfPresent(Bool.self, forKey: .hasCustomTitle) ?? false
+        created = try container.decode(Date.self, forKey: .created)
+        updated = try container.decode(Date.self, forKey: .updated)
+        messages = try container.decode([StoredMessage].self, forKey: .messages)
     }
 
     /// The first message on one line, shortened if it is very long.
@@ -109,6 +132,8 @@ nonisolated struct ConversationStore: Sendable {
     static let importedChatID = UUID(uuidString: "5B1D2C64-6B0E-4C51-9C39-0D1E5A7F2C01")!
 
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "ConversationStore")
+    private static let sharedEncoder = OSAllocatedUnfairLock(initialState: JSONEncoder())
+    private static let preparedChatsPaths = OSAllocatedUnfairLock(initialState: Set<String>())
 
     /// Holds everything the store writes, and is kept out of backups.
     let directory: URL
@@ -141,14 +166,13 @@ nonisolated struct ConversationStore: Sendable {
     private func loadChat(_ id: UUID, using decoder: JSONDecoder) -> StoredChat? {
         guard let data = read(fileURL(for: id)) else { return nil }
         do {
-            guard try decoder.decode(FileVersion.self, from: data).version == StoredChat.currentVersion else {
-                return nil
-            }
             var chat = try decoder.decode(StoredChat.self, from: data)
             // A copied file would otherwise list the same chat twice
             guard chat.id == id else { return nil }
             chat.messages = Self.removingRepeatedIDs(chat.messages)
             return chat
+        } catch is UnsupportedStoredChatVersionError {
+            return nil
         } catch {
             log(error, during: "load")
             return nil
@@ -190,7 +214,8 @@ nonisolated struct ConversationStore: Sendable {
     /// Returns false if the chat could not be written; an earlier copy is then unchanged.
     func save(_ chat: StoredChat) -> Bool {
         do {
-            try write(JSONEncoder().encode(chat), to: fileURL(for: chat.id))
+            let encoded = try Self.encodeJSON(chat)
+            try write(encoded, to: fileURL(for: chat.id))
             return true
         } catch {
             log(error, during: "save")
@@ -216,7 +241,8 @@ nonisolated struct ConversationStore: Sendable {
             return
         }
         do {
-            try write(JSONEncoder().encode([id]), to: openChatURL)
+            let encoded = try Self.encodeJSON([id])
+            try write(encoded, to: openChatURL)
         } catch {
             log(error, during: "save open chat")
         }
@@ -264,8 +290,10 @@ nonisolated struct ConversationStore: Sendable {
 
     // MARK: - Files
 
-    private struct FileVersion: Decodable {
-        let version: Int
+    private static func encodeJSON<Value: Encodable & Sendable>(_ value: Value) throws -> Data {
+        try sharedEncoder.withLock { encoder in
+            try encoder.encode(value)
+        }
     }
 
     /// IDs identify messages in the UI, so a damaged file must not repeat one.
@@ -308,6 +336,15 @@ nonisolated struct ConversationStore: Sendable {
     /// The directory is marked rather than each file because an atomic write
     /// replaces the file and would lose the mark.
     private func prepareDirectory() throws {
+        let chatsPath = chatsDirectory.path
+        if Self.preparedChatsPaths.withLock({ $0.contains(chatsPath) }) {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: chatsPath, isDirectory: &isDirectory),
+               isDirectory.boolValue {
+                return
+            }
+        }
+
         var directory = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
@@ -316,6 +353,7 @@ nonisolated struct ConversationStore: Sendable {
         try directory.setResourceValues(values)
 
         try FileManager.default.createDirectory(at: chatsDirectory, withIntermediateDirectories: true)
+        _ = Self.preparedChatsPaths.withLock { $0.insert(chatsPath) }
     }
 
     /// Logs only the error's domain and code; a full description could quote

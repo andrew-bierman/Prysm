@@ -5,12 +5,14 @@
 //  Based on Foundation-Models-Framework-Example
 //
 
+import Foundation
 import SwiftUI
 import FoundationModels
 
 struct InstructionsSheet: View {
     @Binding var isPresented: Bool
     @Environment(SheetDrafts.self) private var drafts
+    @AppStorage("contextWindowSize") private var contextWindowSize = GenerationLimits.defaultContextWindow
     @FocusState private var isTextFieldFocused: Bool
 
     private let samplePrompts = [
@@ -57,6 +59,7 @@ struct InstructionsSheet: View {
                     .fontWeight(.semibold)
                 }
             }
+            .disablesVerticalToolbar()
         }
         .onAppear {
             drafts.beginInstructions()
@@ -77,26 +80,58 @@ struct InstructionsSheet: View {
         }
     }
 
+    private var effectiveContextWindow: Int {
+        max(1024, contextWindowSize)
+    }
+
     private var editorSection: some View {
         Section {
             TextEditor(text: draftBinding.instructions)
                 .focused($isTextFieldFocused)
                 .frame(minHeight: 120)
                 .accessibilityLabel("Your Instructions")
+
+            if !draft.instructions.isEmpty {
+                Button("Clear Instructions", systemImage: "xmark.circle") {
+                    drafts.instructions.instructions = ""
+                }
+                .foregroundStyle(.secondaryText)
+            }
         } header: {
             Text("Your Instructions")
                 .textCase(nil)
         } footer: {
-            Text("\(draft.instructions.count) characters")
+            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                Text("\(draft.instructions.count) characters · ~\(draft.estimatedTokens) tokens")
+                    .monospacedDigit()
+                if draft.exceedsRecommendedBudget(in: effectiveContextWindow) {
+                    Text("Long instructions reduce the context left for earlier messages.")
+                        .foregroundStyle(.destructiveText)
+                }
+            }
         }
     }
 
     private var samplesSection: some View {
         Section {
             ForEach(samplePrompts, id: \.0) { sample in
-                Button(sample.0) {
+                let isSelected = draft.trimmedInstructions == sample.1
+                Button {
                     drafts.instructions.instructions = sample.1
+                } label: {
+                    HStack {
+                        Text(sample.0)
+                        Spacer()
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .accessibilityLabel(sample.0)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         } header: {
             Text("Sample Instructions")

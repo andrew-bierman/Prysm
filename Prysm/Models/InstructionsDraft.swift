@@ -17,10 +17,32 @@ struct InstructionsDraft: Equatable {
 
     static let useCustomInstructionsKey = "useCustomInstructions"
     static let customInstructionsKey = "customInstructions"
+    /// Recommended ceiling relative to the context window so half-window history keeps room.
+    static let recommendedMaxContextShare = 0.35
 
     init(useCustomInstructions: Bool, instructions: String) {
         self.useCustomInstructions = useCustomInstructions
         self.instructions = instructions
+    }
+
+    var trimmedInstructions: String {
+        instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var estimatedTokens: Int {
+        estimateTokens(trimmedInstructions)
+    }
+
+    func contextShare(in contextWindow: Int) -> Double {
+        guard contextWindow > 0 else { return 0 }
+        return Double(estimatedTokens) / Double(contextWindow)
+    }
+
+    func exceedsRecommendedBudget(in contextWindow: Int) -> Bool {
+        guard useCustomInstructions, !trimmedInstructions.isEmpty, contextWindow > 0 else {
+            return false
+        }
+        return contextShare(in: contextWindow) > Self.recommendedMaxContextShare
     }
 
     static func load(from defaults: UserDefaults = .standard) -> InstructionsDraft {
@@ -32,9 +54,6 @@ struct InstructionsDraft: Equatable {
 
     func save(to defaults: UserDefaults = .standard) {
         defaults.set(useCustomInstructions, forKey: Self.useCustomInstructionsKey)
-        defaults.set(
-            instructions.trimmingCharacters(in: .whitespacesAndNewlines),
-            forKey: Self.customInstructionsKey
-        )
+        defaults.set(trimmedInstructions, forKey: Self.customInstructionsKey)
     }
 }
