@@ -11,6 +11,10 @@ import Foundation
 /// read as well as in the controls that change them.
 struct GenerationLimits: Equatable {
 
+    static let defaultTemperature = 0.7
+    static let defaultResponseLength = 2048
+    static let defaultStreamResponses = true
+    static let defaultAutoSummarize = true
     static let defaultContextWindow = 4096
 
     /// Tokens the model can hold, prompts and answers together.
@@ -33,6 +37,21 @@ struct GenerationLimits: Equatable {
 
     func contextWindow(_ value: Int) -> Int {
         value.clamped(to: contextWindows)
+    }
+
+    /// Whether the given options already match the clamped default values for this model's context size.
+    func isAtDefaults(
+        temperature: Double,
+        maxTokens: Int,
+        streamResponses: Bool,
+        autoSummarize: Bool,
+        contextWindowSize: Int
+    ) -> Bool {
+        abs(self.temperature(temperature) - self.temperature(Self.defaultTemperature)) < 0.0001
+            && responseLength(maxTokens) == responseLength(Self.defaultResponseLength)
+            && streamResponses == Self.defaultStreamResponses
+            && autoSummarize == Self.defaultAutoSummarize
+            && contextWindow(contextWindowSize) == contextWindow(Self.defaultContextWindow)
     }
 }
 

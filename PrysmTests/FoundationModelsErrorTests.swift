@@ -138,4 +138,19 @@ struct FoundationModelsErrorTests {
             #expect(FoundationModelsErrorHandler.userMessage(for: error) == FoundationModelsErrorHandler.genericMessage)
         }
     }
+
+    @Test("Detects UnifiedAssetFramework errors and classifies retryable vs non-retryable failures")
+    func testRetryabilityAndAssetDomains() {
+        let uaf = NSError(domain: "com.apple.UnifiedAssetFramework", code: 42)
+        #expect(FoundationModelsErrorHandler.isModelAssetFailure(uaf))
+
+        let context = LanguageModelSession.GenerationError.Context(debugDescription: "detail")
+        #expect(FoundationModelsErrorHandler.isRetryable(LanguageModelSession.GenerationError.rateLimited(context)))
+        #expect(FoundationModelsErrorHandler.isRetryable(LanguageModelSession.GenerationError.concurrentRequests(context)))
+        #expect(FoundationModelsErrorHandler.isRetryable(LanguageModelSession.GenerationError.decodingFailure(context)))
+        #expect(!FoundationModelsErrorHandler.isRetryable(LanguageModelSession.GenerationError.exceededContextWindowSize(context)))
+        #expect(!FoundationModelsErrorHandler.isRetryable(LanguageModelSession.GenerationError.unsupportedLanguageOrLocale(context)))
+        #expect(!FoundationModelsErrorHandler.isRetryable(FoundationModelsError.modelUnavailable("off")))
+        #expect(FoundationModelsErrorHandler.isRetryable(FoundationModelsError.streamingFailed("drop")))
+    }
 }

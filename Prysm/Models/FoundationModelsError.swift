@@ -56,15 +56,46 @@ struct FoundationModelsErrorHandler: Sendable {
     }
 
     static let maxUnderlyingErrorDepth = 8
+    private static let assetDomainMarkers = [
+        "ModelManager",
+        "SensitiveContentAnalysis",
+        "UnifiedAssetFramework"
+    ]
 
     static func isModelAssetFailure(_ error: Error) -> Bool {
-        let markers = ["ModelManager", "SensitiveContentAnalysis"]
+        var visited: Set<ObjectIdentifier> = []
         func matches(_ ns: NSError, depth: Int) -> Bool {
-            if markers.contains(where: { ns.domain.contains($0) }) { return true }
+            let identifier = ObjectIdentifier(ns)
+            guard visited.insert(identifier).inserted else { return false }
+            if assetDomainMarkers.contains(where: { ns.domain.contains($0) }) { return true }
             guard depth < maxUnderlyingErrorDepth else { return false }
             return ns.underlyingErrors.contains(where: { matches($0 as NSError, depth: depth + 1) })
         }
         return matches(error as NSError, depth: 0)
+    }
+
+    /// Whether retrying the same prompt without changing input or device configuration can succeed.
+    static func isRetryable(_ error: Error) -> Bool {
+        if let modelError = ModelError.mapping(error) as? ModelError {
+            switch modelError {
+            case .rateLimited, .concurrentRequests, .decodingFailure, .assetsUnavailable:
+                return true
+            case .contextWindowExceeded, .guardrailViolation, .unsupportedGuide, .unsupportedLanguage, .refusal:
+                return false
+            }
+        }
+        if error is LanguageModelSession.ToolCallError {
+            return true
+        }
+        if let customError = error as? FoundationModelsError {
+            switch customError {
+            case .responseGenerationFailed, .toolCallFailed, .streamingFailed, .sessionCreationFailed:
+                return true
+            case .modelUnavailable:
+                return false
+            }
+        }
+        return true
     }
 
     static func message(for error: ModelError) -> String {

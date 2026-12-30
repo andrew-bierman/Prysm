@@ -38,6 +38,12 @@ struct ChatCommands: Commands {
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
             .disabled(chatViewModel == nil)
+
+            Button("Stop Generating") {
+                chatViewModel?.stopGenerating()
+            }
+            .keyboardShortcut(".", modifiers: .command)
+            .disabled(chatViewModel?.isGenerating != true)
         }
 
         CommandMenu("Go") {
