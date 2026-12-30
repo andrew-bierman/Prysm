@@ -56,122 +56,77 @@ final class ContentViewModel {
     /// Formatted Markdown representation of the active structured or freeform result for copy/share.
     var formattedResultMarkdown: String? {
         if let recipe = generatedRecipe {
-            var lines = [
-                "# \(recipe.name)",
-                "",
-                "\(recipe.cuisine) · \(recipe.prepTimeMinutes) min · \(recipe.servings) servings · \(recipe.difficulty.rawValue.capitalized)",
-                "",
-                "## Ingredients"
-            ]
-            lines += recipe.ingredients.map { "- \($0)" }
-            lines += ["", "## Instructions"]
-            for (index, step) in recipe.instructions.enumerated() {
-                lines.append("\(index + 1). \(step)")
+            var out = "# \(recipe.name)\n\n"
+            out += "\(recipe.cuisine) · \(recipe.prepTimeMinutes) min · \(recipe.servings) servings · \(recipe.difficulty.rawValue.capitalized)\n\n"
+            out += "## Ingredients"
+            for item in recipe.ingredients {
+                out += "\n- \(item)"
             }
-            return lines.joined(separator: "\n")
+            out += "\n\n## Instructions"
+            for (index, step) in recipe.instructions.enumerated() {
+                out += "\n\(index + 1). \(step)"
+            }
+            return out
         }
         if let book = generatedBook {
-            return [
-                "# \(book.title)",
-                "by \(book.author) (\(book.genre.rawValue.capitalized))",
-                "",
-                book.description,
-                "",
-                "## Why this book?",
-                book.recommendation
-            ].joined(separator: "\n")
+            return "# \(book.title)\nby \(book.author) (\(book.genre.rawValue.capitalized))\n\n\(book.description)\n\n## Why this book?\n\(book.recommendation)"
         }
         if let itinerary = generatedItinerary {
-            var lines = [
-                "# \(itinerary.destination)",
-                "\(itinerary.duration) days · \(itinerary.budget.rawValue.capitalized)"
-            ]
+            var out = "# \(itinerary.destination)\n\(itinerary.duration) days · \(itinerary.budget.rawValue.capitalized)"
             for plan in itinerary.activities {
-                lines += [
-                    "",
-                    "## Day \(plan.day)",
-                    "- Morning: \(plan.morning)",
-                    "- Afternoon: \(plan.afternoon)",
-                    "- Evening: \(plan.evening)"
-                ]
+                out += "\n\n## Day \(plan.day)\n- Morning: \(plan.morning)\n- Afternoon: \(plan.afternoon)\n- Evening: \(plan.evening)"
             }
             if !itinerary.accommodations.isEmpty {
-                lines += ["", "## Recommended Accommodations"]
-                lines += itinerary.accommodations.map { "- \($0)" }
+                out += "\n\n## Recommended Accommodations"
+                for place in itinerary.accommodations {
+                    out += "\n- \(place)"
+                }
             }
-            return lines.joined(separator: "\n")
+            return out
         }
         if let story = generatedStory {
-            var lines = [
-                "# \(story.title)",
-                "Genre: \(story.genre.rawValue.capitalized)",
-                "",
-                "## Protagonist",
-                story.protagonist,
-                "",
-                "## Setting",
-                story.setting,
-                "",
-                "## Conflict",
-                story.conflict
-            ]
+            var out = "# \(story.title)\nGenre: \(story.genre.rawValue.capitalized)\n\n## Protagonist\n\(story.protagonist)\n\n## Setting\n\(story.setting)\n\n## Conflict\n\(story.conflict)"
             if !story.themes.isEmpty {
-                lines += ["", "## Themes"]
-                lines += story.themes.map { "- \($0)" }
+                out += "\n\n## Themes"
+                for theme in story.themes {
+                    out += "\n- \(theme)"
+                }
             }
-            return lines.joined(separator: "\n")
+            return out
         }
         if let business = generatedBusiness {
-            var lines = [
-                "# \(business.name)",
-                "",
-                business.description,
-                "",
-                "## Target Market",
-                business.targetMarket,
-                "",
-                "## Revenue Model",
-                business.revenueModel,
-                "",
-                "## Startup Cost",
-                business.estimatedStartupCost
-            ]
+            var out = "# \(business.name)\n\n\(business.description)\n\n## Target Market\n\(business.targetMarket)\n\n## Revenue Model\n\(business.revenueModel)\n\n## Startup Cost\n\(business.estimatedStartupCost)"
             if !business.advantages.isEmpty {
-                lines += ["", "## Key Advantages"]
-                lines += business.advantages.map { "- \($0)" }
+                out += "\n\n## Key Advantages"
+                for advantage in business.advantages {
+                    out += "\n- \(advantage)"
+                }
             }
             if let timeline = business.timeline {
-                lines += ["", "## Timeline", timeline]
+                out += "\n\n## Timeline\n\(timeline)"
             }
-            return lines.joined(separator: "\n")
+            return out
         }
         if let email = generatedEmail {
-            return [
-                "Subject: \(email.subject)",
-                "",
-                email.greeting,
-                "",
-                email.body,
-                "",
-                email.closing
-            ].joined(separator: "\n")
+            return "Subject: \(email.subject)\n\n\(email.greeting)\n\n\(email.body)\n\n\(email.closing)"
         }
         if let review = generatedReview {
-            var lines = [
-                "# \(review.productName) (\(review.rating)/5)",
-                "",
-                review.reviewText
-            ]
+            var out = "# \(review.productName) (\(review.rating)/5)\n\n\(review.reviewText)"
             if !review.pros.isEmpty {
-                lines += ["", "## Pros"]
-                lines += review.pros.map { "- \($0)" }
+                out += "\n\n## Pros"
+                for pro in review.pros {
+                    out += "\n- \(pro)"
+                }
             }
             if !review.cons.isEmpty {
-                lines += ["", "## Cons"]
-                lines += review.cons.map { "- \($0)" }
+                out += "\n\n## Cons"
+                for con in review.cons {
+                    out += "\n- \(con)"
+                }
             }
-            lines += ["", review.wouldRecommend ? "Verdict: Would Recommend" : "Verdict: Would Not Recommend"]
-            return lines.joined(separator: "\n")
+            out += "\n\n"
+            out += review.wouldRecommend ? "Verdict: Would Recommend" : "Verdict: Would Not Recommend"
+            return out
         }
         if let text = lastGeneratedContent as? String, !text.isEmpty {
             return text

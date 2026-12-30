@@ -28,9 +28,6 @@ final class ChatLibrary {
     /// O(1) lookup table mirroring `chats` by ID.
     @ObservationIgnored private var chatsByID: [UUID: StoredChat] = [:]
 
-    /// Cached case- and diacritic-folded searchable fields per chat ID and locale.
-    @ObservationIgnored private var foldedSearchFields: [UUID: (localeID: String, fields: [String])] = [:]
-
     /// Nil keeps chats in memory only.
     @ObservationIgnored private let store: ConversationStore?
 
@@ -103,26 +100,120 @@ final class ChatLibrary {
         guard !query.isEmpty else { return [] }
         let locale = Locale.current
         let localeID = locale.identifier
-        let foldedQuery = query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)
+        let standardASCII = Self.usesStandardASCIIFolding(localeID: localeID)
+        let foldedQuery = Self.foldForSearch(query, locale: locale, standardASCII: standardASCII)
         guard !foldedQuery.isEmpty else { return [] }
+        let queryIsASCII = Self.isPureASCII(foldedQuery)
         return chats.filter { chat in
-            let fields = searchFields(for: chat, locale: locale, localeID: localeID)
-            return fields.contains { $0.range(of: foldedQuery) != nil }
+            let fields = searchFields(
+                for: chat,
+                locale: locale,
+                localeID: localeID,
+                standardASCII: standardASCII
+            )
+            return fields.contains { field in
+                if queryIsASCII && field.isASCII {
+                    return Self.containsASCIISubstring(haystack: field.text, needle: foldedQuery)
+                }
+                return field.text.range(of: foldedQuery) != nil
+            }
         }
     }
 
-    private func searchFields(for chat: StoredChat, locale: Locale, localeID: String) -> [String] {
-        if let cached = foldedSearchFields[chat.id], cached.localeID == localeID {
+    private struct FoldedField {
+        let text: String
+        let isASCII: Bool
+    }
+
+    @ObservationIgnored private var foldedSearchFieldsCache: [UUID: (localeID: String, fields: [FoldedField])] = [:]
+
+    private func searchFields(
+        for chat: StoredChat,
+        locale: Locale,
+        localeID: String,
+        standardASCII: Bool
+    ) -> [FoldedField] {
+        if let cached = foldedSearchFieldsCache[chat.id], cached.localeID == localeID {
             return cached.fields
         }
-        var fields: [String] = []
+        var fields: [FoldedField] = []
         fields.reserveCapacity(chat.messages.count + 1)
-        fields.append(chat.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale))
+        let foldedTitle = Self.foldForSearch(chat.title, locale: locale, standardASCII: standardASCII)
+        fields.append(FoldedField(text: foldedTitle, isASCII: Self.isPureASCII(foldedTitle)))
         for message in chat.messages {
-            fields.append(message.text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale))
+            let foldedText = Self.foldForSearch(message.text, locale: locale, standardASCII: standardASCII)
+            fields.append(FoldedField(text: foldedText, isASCII: Self.isPureASCII(foldedText)))
         }
-        foldedSearchFields[chat.id] = (localeID, fields)
+        foldedSearchFieldsCache[chat.id] = (localeID, fields)
         return fields
+    }
+
+    /// True for locales where ASCII `A...Z` folds 1:1 to `a...z` (excluding Turkic/Lithuanian `I` rules).
+    static func usesStandardASCIIFolding(localeID: String) -> Bool {
+        let lower = localeID.prefix(3).lowercased()
+        for code in ["tr", "az", "lt"] {
+            if lower == code || lower.hasPrefix(code + "_") || lower.hasPrefix(code + "-") {
+                return false
+            }
+        }
+        return true
+    }
+
+    static func isPureASCII(_ text: String) -> Bool {
+        for byte in text.utf8 where byte >= 0x80 {
+            return false
+        }
+        return true
+    }
+
+    /// Folds pure-ASCII text in standard locales without ObjC/ICU bridging, falling back to `String.folding` for non-ASCII or special locales.
+    static func foldForSearch(_ text: String, locale: Locale, standardASCII: Bool) -> String {
+        guard standardASCII else {
+            return text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)
+        }
+        var hasUppercase = false
+        for byte in text.utf8 {
+            if byte >= 0x80 {
+                return text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)
+            }
+            if byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z") {
+                hasUppercase = true
+            }
+        }
+        guard hasUppercase else { return text }
+        var lowered = [UInt8]()
+        lowered.reserveCapacity(text.utf8.count)
+        for byte in text.utf8 {
+            lowered.append((byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")) ? (byte | 0x20) : byte)
+        }
+        return String(decoding: lowered, as: UTF8.self)
+    }
+
+    /// Pure-UTF8 substring match avoiding `String -> NSString` bridging when both strings are pure ASCII.
+    static func containsASCIISubstring(haystack: String, needle: String) -> Bool {
+        let nCount = needle.utf8.count
+        if nCount == 0 { return false }
+        let hCount = haystack.utf8.count
+        if nCount > hCount { return false }
+        if let matched = haystack.utf8.withContiguousStorageIfAvailable({ hBuf in
+            needle.utf8.withContiguousStorageIfAvailable { nBuf in
+                let first = nBuf[0]
+                let limit = hCount - nCount
+                var i = 0
+                while i <= limit {
+                    if hBuf[i] == first {
+                        if nCount == 1 || memcmp(hBuf.baseAddress! + i + 1, nBuf.baseAddress! + 1, nCount - 1) == 0 {
+                            return true
+                        }
+                    }
+                    i += 1
+                }
+                return false
+            }
+        }), let result = matched {
+            return result
+        }
+        return haystack.range(of: needle, options: .literal) != nil
     }
 
     // MARK: - Windows
@@ -135,7 +226,14 @@ final class ChatLibrary {
     }
 
     func releaseClaims(of owner: any ChatOwner) {
-        claims = claims.filter { $0.value.owner != nil && $0.value.owner !== owner }
+        var keysToRemove: [UUID] = []
+        for (id, claim) in claims where claim.owner == nil || claim.owner === owner {
+            keysToRemove.append(id)
+        }
+        guard !keysToRemove.isEmpty else { return }
+        for id in keysToRemove {
+            claims[id] = nil
+        }
     }
 
     func isOpenElsewhere(_ id: UUID, for owner: any ChatOwner) -> Bool {
@@ -184,7 +282,7 @@ final class ChatLibrary {
         deletedIDs.insert(id)
         unwrittenIDs.remove(id)
         chatsByID[id] = nil
-        foldedSearchFields[id] = nil
+        foldedSearchFieldsCache[id] = nil
         chats.removeAll { $0.id == id }
         claims[id] = nil
         return true
@@ -207,7 +305,7 @@ final class ChatLibrary {
         unwrittenIDs.formIntersection(remainingIDs)
         chats = remaining
         chatsByID = Dictionary(uniqueKeysWithValues: remaining.map { ($0.id, $0) })
-        foldedSearchFields = foldedSearchFields.filter { remainingIDs.contains($0.key) }
+        foldedSearchFieldsCache = foldedSearchFieldsCache.filter { remainingIDs.contains($0.key) }
 
         setOpenChat(nil)
         owners.forEach { $0.openChatWasDeleted() }
@@ -239,7 +337,7 @@ final class ChatLibrary {
 
     private func insert(_ chat: StoredChat) {
         chatsByID[chat.id] = chat
-        foldedSearchFields[chat.id] = nil
+        foldedSearchFieldsCache[chat.id] = nil
         if let existingIndex = chats.firstIndex(where: { $0.id == chat.id }) {
             chats.remove(at: existingIndex)
         }
