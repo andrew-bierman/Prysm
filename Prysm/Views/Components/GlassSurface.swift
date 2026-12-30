@@ -13,6 +13,12 @@ struct PrysmGlassSurfaceModifier: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
 
+    init(cornerRadius: CGFloat, isInteractive: Bool = false, tint: Color? = nil) {
+        self.cornerRadius = cornerRadius
+        self.isInteractive = isInteractive
+        self.tint = tint
+    }
+
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if #available(iOS 26.0, macOS 26.0, *), !reduceTransparency {
