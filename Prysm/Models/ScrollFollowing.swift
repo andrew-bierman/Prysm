@@ -8,9 +8,9 @@ import Foundation
 
 /// Whether the chat keeps scrolling to new text. It does until the person
 /// scrolls up to read something, and again once they return to the end.
-struct ScrollFollowing: Equatable {
+nonisolated struct ScrollFollowing: Equatable, Sendable {
 
-    struct Position: Equatable {
+    nonisolated struct Position: Equatable, Sendable {
         static let endThreshold: CGFloat = 60
         static let resizeTolerance: CGFloat = 0.5
 

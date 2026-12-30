@@ -7,7 +7,7 @@
 
 import Foundation
 
-enum TabSelection: String, CaseIterable, Hashable {
+nonisolated enum TabSelection: String, CaseIterable, Hashable, Sendable {
     case chat
     case assistant
     case model

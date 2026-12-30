@@ -8,7 +8,7 @@
 import Foundation
 import FoundationModels
 
-struct ChatMessage: Identifiable, Equatable {
+nonisolated struct ChatMessage: Identifiable, Equatable, Sendable {
     let id: UUID
     let entryID: Transcript.Entry.ID?
     let content: AttributedString
