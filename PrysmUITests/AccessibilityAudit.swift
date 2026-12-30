@@ -45,18 +45,13 @@ extension XCTestCase {
         return app
     }
 
-    /// Taps, and taps once more if nothing happened: loaded runners can swallow a tap.
+    /// Taps once and waits for what the tap opens. A loaded runner can take half a minute
+    /// to show it. A second tap could then land on it, for example on the Close button of a sheet.
     @MainActor
     func tap(_ element: XCUIElement, toShow target: XCUIElement) {
-        let slowRunnerTimeout: TimeInterval = 10
-        XCTAssertTrue(element.waitForExistence(timeout: slowRunnerTimeout), "\(element) should exist")
+        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) should exist")
         element.tap()
-        if target.waitForExistence(timeout: 3) { return }
-        if element.exists && element.isHittable {
-            XCTContext.runActivity(named: "The first tap on \(element) had no effect") { _ in }
-            element.tap()
-        }
-        XCTAssertTrue(target.waitForExistence(timeout: slowRunnerTimeout), "\(element) should show \(target)")
+        XCTAssertTrue(target.waitForExistence(timeout: 60), "\(element) should show \(target)")
     }
 
     // MARK: - Audit

@@ -348,3 +348,54 @@ jobs:
           name: PrysmUITests-xcresult-${{ matrix.part }}
           path: ${{ runner.temp }}/PrysmUITests.xcresult
           retention-days: 7
+
+  mac-e2e:
+    name: UI E2E Tests (Mac)
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          if [ -d "/Applications/Xcode_26.app/Contents/Developer" ]; then
+            sudo xcode-select -s "/Applications/Xcode_26.app/Contents/Developer"
+          else
+            LATEST_XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_XCODE" ]; then
+              sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+            fi
+          fi
+          sw_vers
+          xcodebuild -version
+
+      # MacUITests, and the tests of the other classes that do not depend on an iPhone's bars.
+      - name: Run PrysmUITests (Mac)
+        run: |
+          xcodebuild \
+            -project Prysm.xcodeproj \
+            -scheme Prysm \
+            -destination 'platform=macOS' \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM="" \
+            -only-testing:PrysmUITests/MacUITests \
+            -only-testing:PrysmUITests/MainFlowsUITests/testOnboardingFullWalkEndsOnChat \
+            -only-testing:PrysmUITests/MainFlowsUITests/testOnboardingSkipEndsOnChat \
+            -only-testing:PrysmUITests/MainFlowsUITests/testOnboardingFollowsUnavailableModelSheet \
+            -only-testing:PrysmUITests/GenerationUITests/testStopBeforeAnyTextReturnsMessageUnlessSomethingWasTyped \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/PrysmUITests.xcresult" \
+            test
+
+      # Also after a pass, like the jobs above.
+      - name: Upload UI test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrysmUITests-xcresult-Mac
+          path: ${{ runner.temp }}/PrysmUITests.xcresult
+          retention-days: 7

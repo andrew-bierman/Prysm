@@ -124,7 +124,7 @@ struct AdaptiveNavigationView: View {
         NavigationSplitView(
             columnVisibility: $columnVisibility
         ) {
-            SidebarView(selection: $navigationCoordinator.splitViewSelection)
+            SidebarView(selection: $navigationCoordinator.splitViewSelection, viewModel: chatViewModel)
         } detail: {
             detailView
         }

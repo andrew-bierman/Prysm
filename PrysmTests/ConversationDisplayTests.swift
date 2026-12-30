@@ -85,6 +85,64 @@ struct ConversationDisplayTests {
         #expect(displayed.map(\.id) == ["p1", "r1", "p2", "r2"])
     }
 
+    // MARK: - Removing entries
+
+    @Test("Removed entries leave the archive and the others keep their order")
+    func testRemoveEntries() {
+        var display = ConversationDisplay()
+        display.archive(from: [prompt("p1"), response("r1"), prompt("p2"), response("r2")])
+
+        display.remove(ids: ["p2", "r2", "unknown"])
+        #expect(display.archivedEntries.map(\.id) == ["p1", "r1"])
+
+        display.remove(ids: [])
+        #expect(display.archivedEntries.map(\.id) == ["p1", "r1"])
+    }
+
+    @Test("Removing entries does not hide them while they are in the live session")
+    func testRemoveKeepsLiveEntries() {
+        var display = ConversationDisplay()
+        let turn = [prompt("p1"), response("r1")]
+        display.archive(from: turn)
+
+        display.remove(ids: ["p1", "r1"])
+
+        #expect(display.displayedEntries(with: turn).map(\.id) == ["p1", "r1"])
+        #expect(display.displayedEntries(with: []).isEmpty)
+    }
+
+    // MARK: - Last turn
+
+    private func lastTurnIDs(_ display: ConversationDisplay, with live: [Transcript.Entry]) -> [String]? {
+        display.lastTurn(with: live).map { [$0.prompt.id, $0.response.id] }
+    }
+
+    @Test("The last turn comes from the live session, or else from the archive")
+    func testLastTurn() {
+        var display = ConversationDisplay()
+        #expect(lastTurnIDs(display, with: [instructions("inst")]) == nil)
+        #expect(lastTurnIDs(display, with: [prompt("p1"), response("r1")]) == ["p1", "r1"])
+
+        let archived = [prompt("p1"), response("r1"), prompt("p2"), response("r2")]
+        display.archive(from: archived)
+        #expect(lastTurnIDs(display, with: [instructions("inst")]) == ["p2", "r2"])
+        #expect(lastTurnIDs(display, with: [instructions("inst"), prompt("p3"), response("r3")]) == ["p3", "r3"])
+        // A restored chat has its recent turns in both places
+        #expect(lastTurnIDs(display, with: Array(archived.suffix(2))) == ["p2", "r2"])
+        #expect(lastTurnIDs(display, with: Array(archived.suffix(1))) == ["p2", "r2"])
+    }
+
+    @Test("There is no last turn when the conversation does not end with a prompt and its response")
+    func testNoLastTurn() {
+        var display = ConversationDisplay()
+        #expect(lastTurnIDs(display, with: [response("r1")]) == nil)
+        #expect(lastTurnIDs(display, with: [prompt("p1"), response("r1"), prompt("p2")]) == nil)
+        #expect(lastTurnIDs(display, with: [prompt("p1"), response("r1"), response("r2")]) == nil)
+
+        display.archive(from: [prompt("p1"), response("r1")])
+        #expect(lastTurnIDs(display, with: [prompt("p2")]) == nil)
+    }
+
     // MARK: - Answered entries
 
     @Test("Answered entries end at the last response")

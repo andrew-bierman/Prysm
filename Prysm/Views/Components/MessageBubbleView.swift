@@ -13,6 +13,7 @@ struct MessageBubbleView: View {
     var isStreaming: Bool = false
     @Environment(ChatViewModel.self) var viewModel
     @AppStorage("accentColor") private var accentColorName = "blue"
+    @State private var hasCopied = false
 
     var body: some View {
         HStack {
@@ -43,10 +44,9 @@ struct MessageBubbleView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: CornerRadius.large))
                 .contextMenu {
-                    Button {
-                        Pasteboard.copy(String(message.content.characters))
-                    } label: {
-                        Label("Copy", systemImage: "doc.on.doc")
+                    Button("Copy", systemImage: "doc.on.doc", action: copyText)
+                    if canRegenerate {
+                        Button("Regenerate", systemImage: "arrow.clockwise", action: regenerate)
                     }
                 }
 
@@ -58,6 +58,10 @@ struct MessageBubbleView: View {
 
             if !message.isFromUser, let entryID = message.entryID {
                 HStack(spacing: 0) {
+                    copyButton
+                    if canRegenerate {
+                        regenerateButton
+                    }
                     ratingButton(.positive, for: entryID)
                     ratingButton(.negative, for: entryID)
                 }
@@ -78,6 +82,51 @@ struct MessageBubbleView: View {
             text
                 .tint(Color.primary)
         }
+    }
+
+    private var canRegenerate: Bool {
+        guard let entryID = message.entryID else { return false }
+        return entryID == viewModel.regenerableResponseID
+    }
+
+    private func copyText() {
+        Pasteboard.copy(String(message.content.characters))
+    }
+
+    private func regenerate() {
+        Task { await viewModel.regenerateLastAnswer() }
+    }
+
+    private var copyButton: some View {
+        Button {
+            copyText()
+            hasCopied = true
+        } label: {
+            Image(systemName: hasCopied ? "checkmark" : "doc.on.doc")
+                .font(.footnote)
+                .messageActionTarget()
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(hasCopied ? "Copied" : "Copy")
+        .help(hasCopied ? "Copied" : "Copy")
+        .task(id: hasCopied) {
+            guard hasCopied else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            hasCopied = false
+        }
+    }
+
+    private var regenerateButton: some View {
+        Button(action: regenerate) {
+            Image(systemName: "arrow.clockwise")
+                .font(.footnote)
+                .messageActionTarget()
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel("Regenerate answer")
+        .help("Regenerate answer")
     }
 
     private func ratingButton(

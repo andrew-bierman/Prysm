@@ -100,6 +100,7 @@ Prysm/
 │   ├── ConversationUITests.swift
 │   ├── FoldUITests.swift
 │   ├── GenerationUITests.swift
+│   ├── MacUITests.swift            # The main flows on a Mac
 │   ├── MainFlowsUITests.swift
 │   ├── NativeLayoutUITests.swift
 │   ├── PrysmUITests.swift
@@ -189,6 +190,8 @@ Only inference is replaced. The scripts say nothing about answer quality, speed,
 ### UI tests in CI
 
 CI splits `PrysmUITests` into parallel jobs. "iPhone A" runs `MainFlowsUITests` and `ReadingPositionUITests`, "iPad" runs `RegularWidthUITests`, "iPhone C" runs `SavedChatsUITests` and `AccessibilityUITests`, "iPhone D" runs `SecondaryScreensAccessibilityUITests`, and "iPhone B" runs every class the others do not name, so a new class runs without changing the workflow. Put tests that need the split view in `RegularWidthUITests`; they fail on an iPhone.
+
+"Mac" runs `MacUITests` and the few tests of other classes that also work on a Mac. The rest look for tab bars and navigation bars, which a Mac does not have, and read plain text as a label where a Mac has a value.
 
 `FoldUITests` folds and unfolds iPhone Duo through `XCUIHinge`. CI builds with Xcode 26, which has no such API, so run it locally with a current Xcode 27 and an iPhone Duo simulator.
 
