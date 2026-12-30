@@ -5,6 +5,7 @@
 //  Based on Foundation-Models-Framework-Example
 //
 
+import Foundation
 import SwiftUI
 import FoundationModels
 
@@ -24,6 +25,7 @@ struct ExamplesView: View {
                         selectedExample = example
                     } label: {
                         ExampleRow(example: example)
+                            .equatable()
                     }
                     .buttonStyle(.plain)
                 }
@@ -43,7 +45,7 @@ struct ExamplesView: View {
     }
 }
 
-struct ExampleRow: View {
+struct ExampleRow: View, Equatable {
     let example: ExampleType
 
     var body: some View {
@@ -70,7 +72,13 @@ struct ExampleDetailView: View {
     let viewModel: ContentViewModel
     @Binding var prompt: String
     @State private var generationTask: Task<Void, Never>?
+    @State private var didCopyResult = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
+
+    private var hasPromptText: Bool {
+        prompt.contains { !$0.isWhitespace && !$0.isNewline }
+    }
 
     var body: some View {
         NavigationStack {
@@ -89,7 +97,7 @@ struct ExampleDetailView: View {
                     } label: {
                         Label("Generate", systemImage: "sparkles")
                     }
-                    .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isLoading || generationTask != nil)
+                    .disabled(!hasPromptText || viewModel.isLoading || generationTask != nil)
                 } header: {
                     Text("What would you like?")
                         .textCase(nil)
@@ -116,6 +124,17 @@ struct ExampleDetailView: View {
                 if viewModel.lastGeneratedContent != nil {
                     Section {
                         resultView
+
+                        if let markdown = viewModel.formattedResultMarkdown {
+                            Button {
+                                copyResult(markdown)
+                            } label: {
+                                Label(
+                                    didCopyResult ? "Copied" : "Copy Result",
+                                    systemImage: didCopyResult ? "checkmark" : "doc.on.doc"
+                                )
+                            }
+                        }
                     } header: {
                         Text("Result")
                             .textCase(nil)
@@ -144,6 +163,18 @@ struct ExampleDetailView: View {
         .onDisappear {
             // Covers interactive sheet dismissal as well as the Close button.
             generationTask?.cancel()
+            copyFeedbackTask?.cancel()
+        }
+    }
+
+    private func copyResult(_ markdown: String) {
+        Pasteboard.copy(markdown)
+        didCopyResult = true
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            didCopyResult = false
         }
     }
 

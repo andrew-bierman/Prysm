@@ -5,6 +5,7 @@
 //  Tests for Models tab availability state derived from FoundationModels.
 //
 
+import Foundation
 import Testing
 import FoundationModels
 @testable import Prysm
@@ -20,6 +21,8 @@ struct ModelsTabTests {
         #expect(state.unavailableReason == nil)
         #expect(state.models.map(\.id) == ["default"])
         #expect(state.models.first?.name == "On-Device Model")
+        #expect(state.models.first?.capabilitiesSummary == "Fast responses · Privacy-focused · Offline capable")
+        #expect(state.models == ModelsTabState(availability: .available).models)
     }
 
     @Test("deviceNotEligible shows unavailable guidance and no models")

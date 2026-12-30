@@ -5,6 +5,7 @@
 //  Based on Foundation-Models-Framework-Example
 //
 
+import Foundation
 import SwiftUI
 import FoundationModels
 
@@ -47,7 +48,7 @@ nonisolated enum CacheStorageCalculator {
     }
 
     static func formattedByteCount(_ byteCount: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: max(0, byteCount), countStyle: .file)
+        max(0, byteCount).formatted(.byteCount(style: .file))
     }
 }
 
@@ -66,6 +67,7 @@ struct SettingsView: View {
     @AppStorage("customInstructions") private var customInstructions = ""
     @State private var observedInstructions: InstructionsSnapshot?
     @State private var cacheSizeText = CacheStorageCalculator.formattedByteCount(0)
+    @State private var isClearingCache = false
     @State private var showingResetAlert = false
     @State private var showingDeleteAllAlert = false
     @State private var showingDeleteAllFailedAlert = false
@@ -238,6 +240,7 @@ struct SettingsView: View {
             Button("Clear Cache") {
                 clearCache()
             }
+            .disabled(isClearingCache)
 
             ShareChatLink(title: "Export Conversation", chat: chatViewModel.savedChat)
 
@@ -311,7 +314,10 @@ struct SettingsView: View {
     }
 
     private func clearCache() {
-        Task {
+        guard !isClearingCache else { return }
+        isClearingCache = true
+        Task { @MainActor in
+            defer { isClearingCache = false }
             URLCache.shared.removeAllCachedResponses()
 
             await Task.detached(priority: .utility) {

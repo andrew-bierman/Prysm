@@ -508,6 +508,79 @@ struct ContentViewModelTests {
         #expect(viewModel.errorMessage == nil)
         #expect(!viewModel.isLoading)
     }
+
+    @Test("generationParameters clamps persisted temperature and maxTokens against service contextSize")
+    func testGenerationOptionsClamping() async {
+        let suiteName = "PrysmContentViewModelTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let service = ScriptedModelService(availability: .available, contextSize: 2048)
+        let viewModel = ContentViewModel(service: service, defaults: defaults)
+
+        #expect(viewModel.generationParameters.temperature == 0.7)
+        #expect(viewModel.generationParameters.maximumResponseTokens == 1024)
+
+        defaults.set(1.8, forKey: "temperature")
+        defaults.set(64, forKey: "maxTokens")
+        #expect(viewModel.generationParameters.temperature == 1.0)
+        #expect(viewModel.generationParameters.maximumResponseTokens == 256)
+
+        let reply = await viewModel.generateQuickResponse(prompt: "Check options")
+        #expect(reply != nil)
+        #expect(service.requests.count == 1)
+    }
+
+    @Test("formattedResultMarkdown formats all structured and text example outputs")
+    func testFormattedResultMarkdown() {
+        let viewModel = ContentViewModel(service: ScriptedModelService(availability: .available))
+        #expect(viewModel.formattedResultMarkdown == nil)
+
+        let recipe = Recipe(
+            name: "Ramen",
+            cuisine: "Japanese",
+            difficulty: .medium,
+            prepTimeMinutes: 25,
+            servings: 2,
+            ingredients: ["Broth", "Noodles"],
+            instructions: ["Simmer broth", "Boil noodles"]
+        )
+        viewModel.generatedRecipe = recipe
+        viewModel.lastGeneratedContent = recipe
+        #expect(viewModel.formattedResultMarkdown?.contains("# Ramen") == true)
+        #expect(viewModel.formattedResultMarkdown?.contains("1. Simmer broth") == true)
+
+        viewModel.clearResults()
+        let email = EmailDraft(
+            subject: "Launch Ready",
+            greeting: "Hi Team,",
+            body: "All checks are green.",
+            closing: "Best,",
+            tone: .professional
+        )
+        viewModel.generatedEmail = email
+        viewModel.lastGeneratedContent = email
+        #expect(viewModel.formattedResultMarkdown?.contains("Subject: Launch Ready") == true)
+        #expect(viewModel.formattedResultMarkdown?.contains("All checks are green.") == true)
+
+        viewModel.clearResults()
+        let review = ProductReview(
+            productName: "Studio Display",
+            rating: 5,
+            reviewText: "Crisp panel.",
+            wouldRecommend: true,
+            pros: ["Brightness"],
+            cons: ["Stand options"]
+        )
+        viewModel.generatedReview = review
+        viewModel.lastGeneratedContent = review
+        #expect(viewModel.formattedResultMarkdown?.contains("# Studio Display (5/5)") == true)
+        #expect(viewModel.formattedResultMarkdown?.contains("Verdict: Would Recommend") == true)
+
+        viewModel.clearResults()
+        viewModel.lastGeneratedContent = "Quick answer text"
+        #expect(viewModel.formattedResultMarkdown == "Quick answer text")
+    }
 }
 
 // MARK: - Model Structure Tests
