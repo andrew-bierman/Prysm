@@ -310,6 +310,7 @@ private struct MarkdownCodeBlockView: View, Equatable {
     @State private var wrapsLines = false
     @State private var resetTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     init(language: String?, code: String) {
         self.language = language
@@ -385,15 +386,20 @@ private struct MarkdownCodeBlockView: View, Equatable {
                 .accessibilityHint("Copies the code block to the clipboard")
                 .help(copied ? "Copied" : "Copy code")
             }
+            let highlightedCode = CodeSyntaxHighlighter.highlight(
+                code,
+                fenceInfo: language,
+                colorScheme: colorScheme
+            )
             if wrapsLines {
-                Text(code)
+                Text(highlightedCode)
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    Text(code)
+                    Text(highlightedCode)
                         .font(.system(.callout, design: .monospaced))
                         .textSelection(.enabled)
                 }
