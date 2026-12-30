@@ -402,4 +402,32 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.visibleSection == .settings)
         #expect(fallbackChangeNotified.withLock { $0 })
     }
+
+    @Test("Redundant navigate(to:) suppresses @Observable notifications when already on the target tab")
+    func testRedundantNavigateSuppressesObservation() {
+        let coordinator = NavigationCoordinator()
+        coordinator.navigate(to: .model)
+
+        let noopNotified = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = coordinator.tabSelection
+            _ = coordinator.splitViewSelection
+        } onChange: {
+            noopNotified.withLock { $0 = true }
+        }
+        coordinator.navigate(to: .model)
+        #expect(!noopNotified.withLock { $0 })
+
+        // If splitViewSelection was cleared while tabSelection stayed .model, navigate(to: .model) restores it and notifies.
+        coordinator.splitViewSelection = nil
+        let splitRestoreNotified = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = coordinator.splitViewSelection
+        } onChange: {
+            splitRestoreNotified.withLock { $0 = true }
+        }
+        coordinator.navigate(to: .model)
+        #expect(coordinator.splitViewSelection == .model)
+        #expect(splitRestoreNotified.withLock { $0 })
+    }
 }

@@ -128,10 +128,18 @@ final class LiveModelService: ModelService {
         return model.contextSize
     }
 
+    /// Returns `instructions` when it contains non-whitespace characters, or `nil` when empty/blank.
+    nonisolated static func normalizedInstructions(_ instructions: String?) -> String? {
+        guard let instructions, !instructions.isEmpty else { return nil }
+        guard instructions.contains(where: { !$0.isWhitespace }) else { return nil }
+        return instructions
+    }
+
     func makeSession(instructions: String) -> any ModelSession {
-        LiveModelSession(instructions.isEmpty
-            ? LanguageModelSession()
-            : LanguageModelSession(instructions: Instructions(instructions)))
+        if let activeInstructions = Self.normalizedInstructions(instructions) {
+            return LiveModelSession(LanguageModelSession(instructions: Instructions(activeInstructions)))
+        }
+        return LiveModelSession(LanguageModelSession())
     }
 
     func makeSession(transcript: Transcript) -> any ModelSession {
@@ -143,7 +151,8 @@ final class LiveModelService: ModelService {
         from prompt: String,
         instructions: String?
     ) async throws -> Content {
-        let session = instructions.map { LanguageModelSession(instructions: Instructions($0)) } ?? LanguageModelSession()
+        let session = Self.normalizedInstructions(instructions)
+            .map { LanguageModelSession(instructions: Instructions($0)) } ?? LanguageModelSession()
         do {
             return try await session.respond(to: Prompt(prompt), generating: type).content
         } catch {
