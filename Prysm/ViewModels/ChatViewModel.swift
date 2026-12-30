@@ -105,6 +105,18 @@ final class ChatViewModel {
 
     @ObservationIgnored private var activeSend: ActiveSend?
 
+    /// The chat as it was before its last turn was taken out to be answered again.
+    private struct ReplacedTurn {
+        let display: ConversationDisplay
+        let session: any ModelSession
+        let sessionCount: Int
+        let responseID: Transcript.Entry.ID
+        let rating: LanguageModelFeedback.Sentiment?
+    }
+
+    /// Set only while an answer is being regenerated.
+    @ObservationIgnored private var replacedTurn: ReplacedTurn?
+
     // MARK: - Generation Options (read from UserDefaults / @AppStorage)
 
     /// Reads the current generation options from UserDefaults, matching keys set by GenerationOptionsView.
@@ -212,7 +224,12 @@ final class ChatViewModel {
         chatID = chat.id
         let savedEntries = chat.messages.map(\.entry)
         archiveConversationForDisplay(from: savedEntries)
+        session = makeSession(continuing: savedEntries)
+    }
 
+    /// A session with the current instructions and the recent turns of `entries` that fit its context.
+    @MainActor
+    private func makeSession(continuing entries: [Transcript.Entry]) -> any ModelSession {
         let currentInstructions = instructions
         var sessionEntries: [Transcript.Entry] = []
         if !currentInstructions.isEmpty {
@@ -222,8 +239,8 @@ final class ChatViewModel {
                 toolDefinitions: []
             )))
         }
-        sessionEntries += ConversationDisplay.recentTurns(in: savedEntries, tokenBudget: historyTokenBudget)
-        session = service.makeSession(transcript: Transcript(entries: sessionEntries))
+        sessionEntries += ConversationDisplay.recentTurns(in: entries, tokenBudget: historyTokenBudget)
+        return service.makeSession(transcript: Transcript(entries: sessionEntries))
     }
 
     /// Saves the chat up to its last response. An unanswered prompt alone is not
@@ -274,11 +291,12 @@ final class ChatViewModel {
 
     /// Ends any answer in progress and saves what has arrived in the chat it
     /// belongs to. The message never goes back to the composer, which by then
-    /// belongs to another chat.
+    /// belongs to another chat. An answer being regenerated comes back if
+    /// nothing has arrived to replace it.
     @MainActor
     private func leaveChat() {
-        if activeSend != nil {
-            _ = keepPartialAnswer()
+        if activeSend != nil, !keepPartialAnswer() {
+            restoreReplacedTurn()
         }
         abandonGeneration()
         persistConversation()
@@ -320,6 +338,12 @@ final class ChatViewModel {
             return false
         }
 
+        return await answer(content)
+    }
+
+    /// Does the work of `sendMessage`, once it is clear that the message can be sent.
+    @MainActor
+    private func answer(_ content: String) async -> Bool {
         let generation = activeSessionGeneration
         isLoading = true
         streamingResponseText = nil
@@ -330,6 +354,7 @@ final class ChatViewModel {
                 let isHandled = await generateResponse(to: content, generation: generation)
                 // Stopping, leaving or deleting the chat has finished this send already
                 guard activeSessionGeneration == generation else { return }
+                if !isHandled { restoreReplacedTurn() }
                 persistConversation()
                 finishSend(isHandled: isHandled)
                 announce(isHandled ? .finished : .failed)
@@ -343,6 +368,65 @@ final class ChatViewModel {
         }
     }
 
+    /// The last turn on screen, if it can be answered again right now.
+    private var regenerableTurn: (prompt: Transcript.Entry, text: String, responseID: Transcript.Entry.ID)? {
+        guard !isGenerating, case .available = availability,
+              let turn = conversationDisplay.lastTurn(with: session.transcript),
+              let text = StoredMessage(entry: turn.prompt)?.text,
+              text.contains(where: { !$0.isWhitespace }) else { return nil }
+        return (turn.prompt, text, turn.response.id)
+    }
+
+    /// The answer that `regenerateLastAnswer()` would replace. Nil while a
+    /// message is being answered, without a last answer, or without a model.
+    var regenerableResponseID: Transcript.Entry.ID? {
+        regenerableTurn?.responseID
+    }
+
+    /// Answers the last message again, in place of the answer it has. The model
+    /// does not see the old answer.
+    ///
+    /// Returns false when nothing could be regenerated, or when the attempt was
+    /// stopped or failed without a new answer. The old answer and its rating are
+    /// then back. As with `sendMessage`, leaving the chat returns true.
+    @MainActor
+    @discardableResult
+    func regenerateLastAnswer() async -> Bool {
+        guard let turn = regenerableTurn else { return false }
+        replacedTurn = ReplacedTurn(
+            display: conversationDisplay,
+            session: session,
+            sessionCount: sessionCount,
+            responseID: turn.responseID,
+            rating: feedbackState[turn.responseID]
+        )
+
+        feedbackState[turn.responseID] = nil
+        conversationDisplay.remove(ids: [turn.prompt.id, turn.responseID])
+        var entries = Array(session.transcript)
+        if let start = entries.firstIndex(where: { $0.id == turn.prompt.id }) {
+            entries.removeSubrange(start...)
+            session = service.makeSession(transcript: Transcript(entries: entries))
+        } else {
+            // Room was made after this turn, so the session's instructions can quote it
+            session = makeSession(continuing: conversationDisplay.archivedEntries)
+        }
+
+        return await answer(turn.text)
+    }
+
+    /// Brings back the turn being regenerated when nothing has replaced it.
+    /// Comes before saving, so that the saved chat never loses the turn.
+    @MainActor
+    private func restoreReplacedTurn() {
+        guard let replacedTurn else { return }
+        conversationDisplay = replacedTurn.display
+        session = replacedTurn.session
+        sessionCount = replacedTurn.sessionCount
+        feedbackState[replacedTurn.responseID] = replacedTurn.rating
+        self.replacedTurn = nil
+    }
+
     /// Ends the answer in progress. Text that has already arrived becomes the
     /// answer; without any, the message goes back to whoever sent it.
     @MainActor
@@ -350,6 +434,7 @@ final class ChatViewModel {
         guard activeSend != nil else { return }
         let isAnswered = keepPartialAnswer()
         invalidateGeneration()
+        if !isAnswered { restoreReplacedTurn() }
         persistConversation()
         finishSend(isHandled: isAnswered)
         announce(.stopped)
@@ -406,6 +491,7 @@ final class ChatViewModel {
         streamingResponseText = nil
         let continuation = activeSend?.continuation
         activeSend = nil
+        replacedTurn = nil
         continuation?.resume(returning: isHandled)
     }
 
@@ -460,8 +546,9 @@ final class ChatViewModel {
         startNewChat()
     }
 
+    /// Stays true while the only turn of a chat is taken out to be answered again.
     var hasConversationHistory: Bool {
-        !displayedEntries.isEmpty
+        replacedTurn != nil || !displayedEntries.isEmpty
     }
 
     @MainActor

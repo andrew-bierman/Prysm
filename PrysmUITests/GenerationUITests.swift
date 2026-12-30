@@ -154,6 +154,41 @@ final class GenerationUITests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testRegenerateReplacesTheLastAnswer() throws {
+        let app = launchApp(model: "reply", store: "memory")
+        let lastSeeded = try XCTUnwrap(Self.seededMessages.last)
+        XCTAssertTrue(bubble(lastSeeded, in: app).waitForExistence(timeout: Self.slowRunnerTimeout))
+        let elementsPerBubble = bubbles(lastSeeded, in: app).count
+
+        send("First question", in: app)
+        // Counts the earlier messages, so it only stays the same if the old answer is not one of them
+        let expectedAnswer = answer(to: "First question", earlierMessages: Self.seededMessages.count)
+        XCTAssertTrue(bubble(expectedAnswer, in: app).waitForExistence(timeout: Self.answerTimeout))
+        assertReadyToSend(in: app)
+
+        let regenerate = app.buttons.matching(identifier: "Regenerate answer")
+        XCTAssertTrue(
+            regenerate.firstMatch.waitForExistence(timeout: Self.slowRunnerTimeout),
+            "The last answer should offer Regenerate"
+        )
+        XCTAssertEqual(regenerate.count, 1, "Only the last answer should offer Regenerate")
+        regenerate.firstMatch.tap()
+        XCTAssertTrue(
+            app.buttons["Stop generating"].waitForExistence(timeout: Self.slowRunnerTimeout),
+            "Regenerating should be stoppable, like any answer"
+        )
+        XCTAssertEqual(regenerate.count, 0, "Regenerate should not be offered during an answer")
+
+        XCTAssertTrue(
+            bubble(expectedAnswer, in: app).waitForExistence(timeout: Self.answerTimeout),
+            "A new answer should arrive"
+        )
+        assertReadyToSend(in: app)
+        XCTAssertEqual(bubbles("First question", in: app).count, elementsPerBubble, "The message should be shown once")
+        XCTAssertEqual(bubbles(expectedAnswer, in: app).count, elementsPerBubble, "The answer should be shown once")
+    }
+
     // MARK: - Stop
 
     @MainActor
