@@ -8,7 +8,7 @@ import FoundationModels
 
 /// Reason the on-device model is unavailable, including a fallback for reasons introduced in future OS versions.
 /// Holds the only copy that explains it, so every screen says the same.
-enum ModelUnavailabilityReason: Equatable, Sendable {
+nonisolated enum ModelUnavailabilityReason: Equatable, Sendable {
     case deviceNotEligible
     case appleIntelligenceNotEnabled
     case modelNotReady

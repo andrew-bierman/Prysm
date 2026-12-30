@@ -23,3 +23,15 @@ struct ConversationSummary {
         description: "Any specific requests, preferences, or important information the user mentioned")
     let userPreferences: [String]
 }
+
+extension ConversationSummary: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.summary == rhs.summary
+            && lhs.keyTopics == rhs.keyTopics
+            && lhs.userPreferences == rhs.userPreferences
+    }
+
+    var hasStructuredHighlights: Bool {
+        !keyTopics.isEmpty || !userPreferences.isEmpty
+    }
+}
