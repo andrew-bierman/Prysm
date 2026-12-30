@@ -330,8 +330,57 @@ struct ChatView: View {
                     follow("windowing", with: proxy)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if following.showsJumpToBottom && (viewModel.hasConversationHistory || viewModel.isGenerating) {
+                    Button {
+                        following.jumpToBottom()
+                        if let target = latestScrollAnchorID {
+                            follow(target, with: proxy)
+                        }
+                    } label: {
+                        HStack(spacing: Spacing.xSmall) {
+                            if viewModel.isGenerating {
+                                Text("New")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            Image(systemName: "arrow.down")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(viewModel.isGenerating ? Color.accentColor : Color.primary)
+                        .padding(.horizontal, viewModel.isGenerating ? Spacing.medium : Spacing.small)
+                        .frame(minWidth: 40, minHeight: 40)
+                        .contentShape(Capsule())
+                        .prysmGlassSurface(
+                            cornerRadius: CornerRadius.pill,
+                            interactive: true,
+                            tint: viewModel.isGenerating ? .accentColor : nil
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(viewModel.isGenerating ? "Jump to latest message" : "Scroll to bottom")
+                    .accessibilityHint("Scrolls to the end of the conversation and resumes auto-scroll")
+                    .help(viewModel.isGenerating ? "Jump to latest message" : "Scroll to bottom")
+                    .padding(.trailing, Spacing.large)
+                    .padding(.bottom, Spacing.medium)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: following.showsJumpToBottom)
         }
         .defaultScrollAnchor(.bottom)
+    }
+
+    private var latestScrollAnchorID: String? {
+        if viewModel.isApplyingWindow { return "windowing" }
+        if viewModel.isSummarizing { return "summarizing" }
+        if viewModel.isLoading,
+           let streamingText = viewModel.streamingResponseText,
+           !streamingText.isEmpty,
+           !lastTranscriptEntryIsResponse {
+            return "streaming"
+        }
+        if viewModel.isLoading { return "loading" }
+        return viewModel.displayedEntries.last?.id
     }
 
     /// Scrolls to new content, unless the person is reading further up.
