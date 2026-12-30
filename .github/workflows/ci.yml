@@ -66,6 +66,37 @@ jobs:
             -only-testing:PrysmTests \
             test
 
+  ios-pr-build:
+    name: Build (iOS Simulator PR)
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          if [ -d "/Applications/Xcode_26.app/Contents/Developer" ]; then
+            sudo xcode-select -s "/Applications/Xcode_26.app/Contents/Developer"
+          else
+            LATEST_XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_XCODE" ]; then
+              sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+            fi
+          fi
+          sw_vers
+          xcodebuild -version
+
+      - name: Build Prysm (iOS Simulator)
+        run: |
+          xcodebuild \
+            -project Prysm.xcodeproj \
+            -scheme Prysm \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
   macos:
     name: Build & Test (macOS)
     if: github.event_name != 'pull_request'
