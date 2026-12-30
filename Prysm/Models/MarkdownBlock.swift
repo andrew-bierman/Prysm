@@ -64,6 +64,29 @@ nonisolated enum MarkdownTextSegment: Equatable, Sendable {
     case table(MarkdownTable)
 }
 
+private nonisolated func trimmingHorizontalWhitespace(_ slice: Substring) -> Substring {
+    var start = slice.startIndex
+    var end = slice.endIndex
+    while start < end {
+        let ch = slice[start]
+        if ch == " " || ch == "\t" || (ch.isWhitespace && !ch.isNewline) {
+            start = slice.index(after: start)
+        } else {
+            break
+        }
+    }
+    while end > start {
+        let prev = slice.index(before: end)
+        let ch = slice[prev]
+        if ch == " " || ch == "\t" || (ch.isWhitespace && !ch.isNewline) {
+            end = prev
+        } else {
+            break
+        }
+    }
+    return slice[start..<end]
+}
+
 /// The line that opens a code block.
 nonisolated struct CodeFence: Sendable {
     /// What the block's other lines start with. For a fence that follows a list
@@ -75,6 +98,11 @@ nonisolated struct CodeFence: Sendable {
 
     /// Nil when the line does not open a code block.
     init?(opening line: String) {
+        self.init(openingSlice: line[...])
+    }
+
+    /// Zero-copy slice initializer avoiding per-line String allocation during Markdown parsing.
+    init?(openingSlice line: Substring) {
         let leadingWS = line.prefix { $0 == " " || $0 == "\t" }
         var rest = line.dropFirst(leadingWS.count)
         var listPrefixCount = 0
@@ -110,27 +138,36 @@ nonisolated struct CodeFence: Sendable {
         }
         let tail = rest.dropFirst(fenceRun.count)
         // With more backticks on the line, it is code within a sentence
-        if char == "`", tail.contains("`") {
+        if char == "`", tail.utf8.contains(UInt8(ascii: "`")) {
             return nil
         }
 
         indentation = String(leadingWS) + String(repeating: " ", count: listPrefixCount)
         marker = fenceRun
         fenceChar = char
-        let info = tail.trimmingCharacters(in: .whitespaces)
-        language = info.isEmpty ? nil : info
+        let info = trimmingHorizontalWhitespace(tail)
+        language = info.isEmpty ? nil : String(info)
     }
 
     /// Code can hold shorter fences, and fences that name a language.
     func isClosed(by line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        isClosed(bySlice: line[...])
+    }
+
+    func isClosed(bySlice line: Substring) -> Bool {
+        let trimmed = trimmingHorizontalWhitespace(line)
         return trimmed.count >= marker.count && trimmed.allSatisfy { $0 == fenceChar }
     }
 
     /// The line without the indentation that it shares with the fence.
     func code(in line: String) -> String {
+        String(code(inSlice: line[...]))
+    }
+
+    func code(inSlice line: Substring) -> Substring {
+        guard !indentation.isEmpty else { return line }
         let shared = line.prefix(indentation.count).prefix { $0 == " " || $0 == "\t" }
-        return String(line.dropFirst(shared.count))
+        return line.dropFirst(shared.count)
     }
 }
 
@@ -213,33 +250,41 @@ nonisolated enum MarkdownRenderer {
         if let cached = MarkdownRenderCache.blocks(for: content) {
             return cached
         }
-        let lines = splitLines(content)
+        let lines = splitLineSlices(content)
 
         var blocks: [MarkdownBlock] = []
-        var textLines: [String] = []
-        var codeLines: [String] = []
+        var textLines: [Substring] = []
+        var codeLines: [Substring] = []
         var openFence: CodeFence?
         /// Indentation of each list that the current line may belong to.
         var listIndents: [Int] = []
 
         func endText() {
-            let isBlank = { (line: String) in line.allSatisfy(\.isWhitespace) }
+            guard !textLines.isEmpty else { return }
+            let isBlank: (Substring) -> Bool = { line in line.allSatisfy(\.isWhitespace) }
+            if textLines.count == 1 {
+                if !isBlank(textLines[0]) {
+                    blocks.append(.text(String(textLines[0])))
+                }
+                textLines.removeAll(keepingCapacity: true)
+                return
+            }
             // The layout puts space between blocks, so blank lines there would double it
             let text = textLines.drop(while: isBlank).reversed().drop(while: isBlank).reversed()
             if !text.isEmpty {
                 blocks.append(.text(text.joined(separator: "\n")))
             }
-            textLines = []
+            textLines.removeAll(keepingCapacity: true)
         }
 
         func endCode() {
             guard let fence = openFence else { return }
             blocks.append(.codeBlock(language: fence.language, code: codeLines.joined(separator: "\n")))
-            codeLines = []
+            codeLines.removeAll(keepingCapacity: true)
             openFence = nil
         }
 
-        func addListItem(marker: String, text: String, in line: String) {
+        func addListItem(marker: String, text: String, in line: Substring) {
             let indent = indentation(of: line)
             while let last = listIndents.last, last > indent {
                 listIndents.removeLast()
@@ -251,24 +296,42 @@ nonisolated enum MarkdownRenderer {
         }
 
         for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let fence = openFence {
-                if fence.isClosed(by: line) {
+                if fence.isClosed(bySlice: line) {
                     endCode()
                 } else {
-                    codeLines.append(fence.code(in: line))
+                    codeLines.append(fence.code(inSlice: line))
                 }
-            } else if let fence = CodeFence(opening: line) {
+                continue
+            }
+
+            let trimmed = trimmingHorizontalWhitespace(line)
+            let firstByte = trimmed.utf8.first
+            let mayStartFence = trimmed.utf8.count >= 3 && (
+                firstByte == UInt8(ascii: "`") ||
+                firstByte == UInt8(ascii: "~") ||
+                firstByte == UInt8(ascii: "-") ||
+                firstByte == UInt8(ascii: "*") ||
+                firstByte == UInt8(ascii: "+") ||
+                (firstByte.map { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") } ?? false)
+            ) && (trimmed.utf8.contains(UInt8(ascii: "`")) || trimmed.utf8.contains(UInt8(ascii: "~")))
+
+            if mayStartFence, let fence = CodeFence(openingSlice: line) {
                 endText()
                 if let (marker, _) = listItem(in: trimmed) {
                     addListItem(marker: marker, text: "", in: line)
                 }
                 openFence = fence
-            } else if let (level, text) = heading(in: trimmed) {
+            } else if firstByte == UInt8(ascii: "#"), let (level, text) = heading(in: trimmed) {
                 endText()
-                listIndents = []
+                listIndents.removeAll(keepingCapacity: true)
                 blocks.append(.heading(level: level, text: text))
-            } else if let (marker, text) = listItem(in: trimmed) {
+            } else if let firstByte,
+                      firstByte == UInt8(ascii: "-") ||
+                      firstByte == UInt8(ascii: "*") ||
+                      firstByte == UInt8(ascii: "+") ||
+                      (firstByte >= UInt8(ascii: "0") && firstByte <= UInt8(ascii: "9")),
+                      let (marker, text) = listItem(in: trimmed) {
                 endText()
                 addListItem(marker: marker, text: text, in: line)
             } else if !trimmed.isEmpty, indentation(of: line) >= 2, textLines.isEmpty,
@@ -277,7 +340,7 @@ nonisolated enum MarkdownRenderer {
                 blocks[blocks.count - 1] = .listItem(level: level, marker: marker, text: text + "\n" + trimmed)
             } else {
                 if !trimmed.isEmpty {
-                    listIndents = []
+                    listIndents.removeAll(keepingCapacity: true)
                 }
                 textLines.append(line)
             }
@@ -300,17 +363,18 @@ nonisolated enum MarkdownRenderer {
             return cached
         }
 
-        let lines = splitLines(text)
+        let lines = splitLineSlices(text)
         var segments: [MarkdownTextSegment] = []
-        var paragraphBuffer: [String] = []
+        var paragraphBuffer: [Substring] = []
 
         func flushParagraph() {
-            let isBlank = { (line: String) in line.allSatisfy(\.isWhitespace) }
+            guard !paragraphBuffer.isEmpty else { return }
+            let isBlank: (Substring) -> Bool = { line in line.allSatisfy(\.isWhitespace) }
             let trimmed = paragraphBuffer.drop(while: isBlank).reversed().drop(while: isBlank).reversed()
             if !trimmed.isEmpty {
                 segments.append(.paragraph(trimmed.joined(separator: "\n")))
             }
-            paragraphBuffer.removeAll()
+            paragraphBuffer.removeAll(keepingCapacity: true)
         }
 
         var index = 0
@@ -318,17 +382,17 @@ nonisolated enum MarkdownRenderer {
             let line = lines[index]
             let trimmedLeading = line.drop { $0 == " " || $0 == "\t" }
 
-            if hasQuote, trimmedLeading.first == ">" {
+            if hasQuote, trimmedLeading.utf8.first == UInt8(ascii: ">") {
                 flushParagraph()
-                var quoteLines: [String] = []
+                var quoteLines: [Substring] = []
                 while index < lines.count {
                     let candidate = lines[index].drop { $0 == " " || $0 == "\t" }
-                    guard candidate.first == ">" else { break }
+                    guard candidate.utf8.first == UInt8(ascii: ">") else { break }
                     var stripped = candidate.dropFirst()
-                    if stripped.first == " " {
+                    if stripped.utf8.first == UInt8(ascii: " ") {
                         stripped = stripped.dropFirst()
                     }
-                    quoteLines.append(String(stripped))
+                    quoteLines.append(stripped)
                     index += 1
                 }
                 if let first = quoteLines.first, let callout = parseCalloutHeader(first) {
@@ -343,6 +407,8 @@ nonisolated enum MarkdownRenderer {
 
             if hasPipe,
                index + 1 < lines.count,
+               line.utf8.contains(UInt8(ascii: "|")),
+               lines[index + 1].utf8.contains(UInt8(ascii: "-")),
                let headers = parsePipeRow(line),
                let alignments = parseTableDelimiterRow(lines[index + 1], expectedColumns: headers.count) {
                 flushParagraph()
@@ -350,7 +416,7 @@ nonisolated enum MarkdownRenderer {
                 var rows: [[String]] = []
                 while index < lines.count {
                     let candidateTrimmed = lines[index].drop { $0 == " " || $0 == "\t" }
-                    if candidateTrimmed.first == ">" { break }
+                    if candidateTrimmed.utf8.first == UInt8(ascii: ">") { break }
                     guard let rawCells = parsePipeRow(lines[index]) else { break }
                     var normalized = Array(rawCells.prefix(headers.count))
                     if normalized.count < headers.count {
@@ -382,10 +448,24 @@ nonisolated enum MarkdownRenderer {
         let lastLineStart = lastNewline.map { scalars.index(after: $0) } ?? text.startIndex
         let rawLastLine = text[lastLineStart...]
         let hasTrailingCR = rawLastLine.utf8.last == UInt8(ascii: "\r")
-        let lastLine = hasTrailingCR ? String(rawLastLine.dropLast()) : String(rawLastLine)
-        guard !lastLine.isEmpty else { return text }
+        let lastLineSlice = hasTrailingCR ? rawLastLine.dropLast() : rawLastLine
+        guard !lastLineSlice.isEmpty else { return text }
 
-        let chars = Array(lastLine)
+        // Fast path: plain streaming text without any inline opener byte cannot have an unclosed delimiter.
+        var hasDelimiterTrigger = false
+        for byte in lastLineSlice.utf8 {
+            if byte == UInt8(ascii: "`") ||
+               byte == UInt8(ascii: "*") ||
+               byte == UInt8(ascii: "_") ||
+               byte == UInt8(ascii: "~") ||
+               byte == UInt8(ascii: "[") {
+                hasDelimiterTrigger = true
+                break
+            }
+        }
+        guard hasDelimiterTrigger else { return text }
+
+        let chars = Array(lastLineSlice)
         var openCodeBackticks: Int?
         var stack: [(token: String, hasNonWhitespaceContent: Bool)] = []
         var openLinkParenDepth = 0
@@ -491,10 +571,10 @@ nonisolated enum MarkdownRenderer {
         return text + suffix
     }
 
-    /// Splits LF and CRLF lines in one pass without creating an intermediate normalized string copy.
-    private static func splitLines(_ content: String) -> [String] {
+    /// Splits LF and CRLF lines in one pass as zero-copy Substring slices without allocating per-line Strings.
+    private static func splitLineSlices(_ content: String) -> [Substring] {
         let scalars = content.unicodeScalars
-        var lines: [String] = []
+        var lines: [Substring] = []
         var lineStart = scalars.startIndex
         var cursor = lineStart
         while cursor < scalars.endIndex {
@@ -506,27 +586,27 @@ nonisolated enum MarkdownRenderer {
                         lineEnd = before
                     }
                 }
-                lines.append(String(content[lineStart..<lineEnd]))
+                lines.append(content[lineStart..<lineEnd])
                 lineStart = scalars.index(after: cursor)
             }
             cursor = scalars.index(after: cursor)
         }
-        lines.append(String(content[lineStart..<scalars.endIndex]))
+        lines.append(content[lineStart..<scalars.endIndex])
         return lines
     }
 
-    private static func parseCalloutHeader(_ firstLine: String) -> MarkdownCalloutKind? {
-        let trimmed = firstLine.trimmingCharacters(in: .whitespaces)
+    private static func parseCalloutHeader(_ firstLine: Substring) -> MarkdownCalloutKind? {
+        let trimmed = trimmingHorizontalWhitespace(firstLine)
         guard trimmed.hasPrefix("[!"), trimmed.hasSuffix("]") else { return nil }
         let raw = String(trimmed.dropFirst(2).dropLast()).uppercased()
         return MarkdownCalloutKind(rawValue: raw)
     }
 
-    private static func parsePipeRow(_ line: String) -> [String]? {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed.contains("|") else { return nil }
+    private static func parsePipeRow(_ line: Substring) -> [String]? {
+        let trimmed = trimmingHorizontalWhitespace(line)
+        guard !trimmed.isEmpty, trimmed.utf8.contains(UInt8(ascii: "|")) else { return nil }
 
-        var slice = trimmed[...]
+        var slice = trimmed
         if slice.first == "|" {
             slice = slice.dropFirst()
         }
@@ -548,14 +628,14 @@ nonisolated enum MarkdownRenderer {
                 continue
             }
             if ch == "|" {
-                cells.append(current.trimmingCharacters(in: .whitespaces))
+                cells.append(String(trimmingHorizontalWhitespace(current[...])))
                 current.removeAll(keepingCapacity: true)
             } else {
                 current.append(ch)
             }
             index = slice.index(after: index)
         }
-        cells.append(current.trimmingCharacters(in: .whitespaces))
+        cells.append(String(trimmingHorizontalWhitespace(current[...])))
         return cells.isEmpty ? nil : cells
     }
 
@@ -575,7 +655,7 @@ nonisolated enum MarkdownRenderer {
     }
 
     private static func parseTableDelimiterRow(
-        _ line: String,
+        _ line: Substring,
         expectedColumns: Int
     ) -> [MarkdownTable.ColumnAlignment]? {
         guard expectedColumns > 0, let cells = parsePipeRow(line), cells.count == expectedColumns else {
@@ -648,16 +728,16 @@ nonisolated enum MarkdownRenderer {
         return true
     }
 
-    private static func heading(in line: String) -> (level: Int, text: String)? {
+    private static func heading(in line: Substring) -> (level: Int, text: String)? {
         let level = line.prefix { $0 == "#" }.count
         guard (1...6).contains(level) else { return nil }
         let rest = line.dropFirst(level)
         guard rest.first?.isWhitespace == true else { return nil }
-        let text = rest.trimmingCharacters(in: .whitespaces)
-        return text.isEmpty ? nil : (level, text)
+        let text = trimmingHorizontalWhitespace(rest)
+        return text.isEmpty ? nil : (level, String(text))
     }
 
-    private static func listItem(in line: String) -> (marker: String, text: String)? {
+    private static func listItem(in line: Substring) -> (marker: String, text: String)? {
         let marker: String
         let rest: Substring
         if let first = line.first, "-*+".contains(first) {
@@ -671,13 +751,13 @@ nonisolated enum MarkdownRenderer {
             rest = afterDigits.dropFirst()
         }
         guard rest.first?.isWhitespace == true else { return nil }
-        let text = rest.trimmingCharacters(in: .whitespaces)
+        let text = trimmingHorizontalWhitespace(rest)
         // Lines such as "- - -" are dividers
         guard text.contains(where: { !"-*+ ".contains($0) }) else { return nil }
-        return (marker, text)
+        return (marker, String(text))
     }
 
-    private static func indentation(of line: String) -> Int {
+    private static func indentation(of line: Substring) -> Int {
         line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
     }
 }

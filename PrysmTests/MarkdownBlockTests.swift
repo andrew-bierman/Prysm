@@ -254,4 +254,34 @@ struct MarkdownBlockTests {
             }
         }
     }
+
+    @Test("repairStreamingInline plain-text fast path leaves delimiter-free lines unchanged")
+    func testStreamingInlinePlainFastPath() {
+        let samples = [
+            "Plain prose streaming token by token",
+            "Completed **bold** line\nPlain trailing line without delimiters",
+            "Trailing CRLF plain text\r",
+            "Unicode café 🚀 日本語 streaming text",
+            "Standalone ) ] \\ characters without openers"
+        ]
+        for sample in samples {
+            #expect(MarkdownRenderer.repairStreamingInline(sample) == sample)
+        }
+    }
+
+    @Test("parseBlocks preserves CRLF, indented code fences, dividers, and single-line prose")
+    func testZeroCopyParseBlocksParity() {
+        #expect(MarkdownRenderer.parseBlocks(from: "Just a single line of prose") == [.text("Just a single line of prose")])
+        #expect(MarkdownRenderer.parseBlocks(from: "   \n\t\n  ") == [])
+        #expect(MarkdownRenderer.parseBlocks(from: "- - -") == [.text("- - -")])
+
+        let crlfDoc = "# Title\r\n\r\n1. ```swift\r\n   let x = 1\r\n   ```\r\n\r\nDone"
+        let blocks = MarkdownRenderer.parseBlocks(from: crlfDoc)
+        #expect(blocks == [
+            .heading(level: 1, text: "Title"),
+            .listItem(level: 0, marker: "1.", text: ""),
+            .codeBlock(language: "swift", code: "let x = 1"),
+            .text("Done")
+        ])
+    }
 }
