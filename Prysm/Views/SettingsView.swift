@@ -65,6 +65,8 @@ struct SettingsView: View {
     @AppStorage("useBaseInstructions") private var useBaseInstructions = true
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
+    @AppStorage("temperature") private var temperature: Double = 0.7
+    @AppStorage("maxTokens") private var maxTokens: Int = 2048
     @State private var observedInstructions: InstructionsSnapshot?
     @State private var cacheSizeText = CacheStorageCalculator.formattedByteCount(0)
     @State private var isClearingCache = false
@@ -176,7 +178,20 @@ struct SettingsView: View {
             Toggle("Use Base System Instructions", isOn: $useBaseInstructions)
 
             NavigationLink(value: SettingsRoute.generationOptions) {
-                Label("Generation Options", systemImage: "slider.horizontal.3")
+                LabeledContent {
+                    Text(
+                        GenerationOptionsFormatting.summary(
+                            temperature: temperature,
+                            maxTokens: maxTokens,
+                            limits: chatViewModel.generationLimits
+                        )
+                    )
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
+                } label: {
+                    Label("Generation Options", systemImage: "slider.horizontal.3")
+                }
             }
         } header: {
             Text("Chat")
@@ -232,13 +247,29 @@ struct SettingsView: View {
 
     private var dataSection: some View {
         Section {
-            LabeledContent("Cache Size") {
-                Text(cacheSizeText)
+            LabeledContent("Saved Chats") {
+                Text("\(chatViewModel.library.chats.count)")
+                    .monospacedDigit()
                     .foregroundStyle(.secondaryText)
             }
 
-            Button("Clear Cache") {
+            LabeledContent("Cache Size") {
+                Text(cacheSizeText)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
+            }
+
+            Button {
                 clearCache()
+            } label: {
+                HStack {
+                    Text("Clear Cache")
+                    if isClearingCache {
+                        Spacer()
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                }
             }
             .disabled(isClearingCache)
 
@@ -350,7 +381,7 @@ struct AboutView: View {
                 }
 
                 Section {
-                    ForEach(features, id: \.title) { feature in
+                    ForEach(Self.features) { feature in
                         Label {
                             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                                 Text(feature.title)
@@ -403,22 +434,25 @@ struct AboutView: View {
 
     private var appHeader: some View {
         VStack(spacing: Spacing.medium) {
-            LinearGradient(
-                colors: [.accentColor, .purple, .pink],
-                startPoint: animateGradient ? .topLeading : .bottomTrailing,
-                endPoint: animateGradient ? .bottomTrailing : .topLeading
-            )
-            .mask(
-                Image(systemName: "sparkles")
-                    .font(.system(size: 80))
-            )
-            .frame(width: 100, height: 100)
+            ZStack {
+                LinearGradient(
+                    colors: [.accentColor, .purple, .pink],
+                    startPoint: animateGradient ? .topLeading : .bottomTrailing,
+                    endPoint: animateGradient ? .bottomTrailing : .topLeading
+                )
+                .mask(
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 56, weight: .semibold))
+                )
+            }
+            .frame(width: 96, height: 96)
+            .prysmGlassSurface(cornerRadius: CornerRadius.xLarge, tint: .accentColor)
             .accessibilityHidden(true)
             .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 3).repeatForever(autoreverses: true)) {
-                    animateGradient.toggle()
-                }
+                syncGradientAnimation()
+            }
+            .onChange(of: reduceMotion) { _, _ in
+                syncGradientAnimation()
             }
 
             Text(AppConfig.appName)
@@ -439,15 +473,32 @@ struct AboutView: View {
         }
     }
 
-    private var features: [(title: String, description: String, icon: String)] {
-        [
-            ("On-Device Processing", "Your conversations stay private with local AI processing", "lock.shield"),
-            ("Smart Examples", "Get inspired with curated prompts and templates", "lightbulb"),
-            ("Structured Generation", "Create recipes, stories, and more with intelligent formatting", "doc.richtext"),
-            ("Adaptive Interface", "Optimized for iPhone, iPad, and Mac", "devices.2"),
-            ("Customizable", "Tailor the experience to your preferences", "slider.horizontal.3")
-        ]
+    private func syncGradientAnimation() {
+        if reduceMotion {
+            withAnimation(nil) {
+                animateGradient = false
+            }
+        } else {
+            withAnimation(.easeInOut(duration: 3).repeatForever(autoreverses: true)) {
+                animateGradient = true
+            }
+        }
     }
+
+    private struct AboutFeature: Identifiable {
+        let title: String
+        let description: String
+        let icon: String
+        var id: String { title }
+    }
+
+    private static let features: [AboutFeature] = [
+        AboutFeature(title: "On-Device Processing", description: "Your conversations stay private with local AI processing", icon: "lock.shield"),
+        AboutFeature(title: "Smart Examples", description: "Get inspired with curated prompts and templates", icon: "lightbulb"),
+        AboutFeature(title: "Structured Generation", description: "Create recipes, stories, and more with intelligent formatting", icon: "doc.richtext"),
+        AboutFeature(title: "Adaptive Interface", description: "Optimized for iPhone, iPad, and Mac", icon: "devices.2"),
+        AboutFeature(title: "Customizable", description: "Tailor the experience to your preferences", icon: "slider.horizontal.3")
+    ]
 }
 
 #Preview {
