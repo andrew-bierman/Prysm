@@ -58,35 +58,6 @@ struct GenerationOptionsView: View {
             .labelsHidden()
             .accessibilityLabel("Creativity")
             .accessibilityValue(GenerationOptionsFormatting.temperatureAccessibilityValue(clampedTemperature))
-
-            PrysmGlassContainer(spacing: Spacing.small) {
-                HStack(spacing: Spacing.small) {
-                    let activeBand = GenerationOptionsFormatting.creativityLabel(for: clampedTemperature)
-                    ForEach(GenerationOptionsFormatting.creativityPresets) { preset in
-                        let isSelected = activeBand == preset.label
-                        let targetTemperature = limits.temperature(preset.temperature)
-                        Button {
-                            temperature = targetTemperature
-                        } label: {
-                            Text(preset.label)
-                                .font(.caption.weight(isSelected ? .semibold : .regular))
-                                .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, Spacing.small)
-                                .contentShape(Capsule())
-                                .prysmGlassSurface(
-                                    cornerRadius: CornerRadius.pill,
-                                    interactive: true,
-                                    tint: isSelected ? .accentColor : nil
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .accessibilityHint("Sets temperature to \(targetTemperature.formatted(.number.precision(.fractionLength(1))))")
-                    }
-                }
-                .padding(.vertical, 2)
-            }
         } header: {
             Text("Creativity")
                 .textCase(nil)
