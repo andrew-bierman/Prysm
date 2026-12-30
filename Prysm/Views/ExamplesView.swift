@@ -74,6 +74,7 @@ struct ExampleDetailView: View {
     @State private var generationTask: Task<Void, Never>?
     @State private var didCopyResult = false
     @State private var copyFeedbackTask: Task<Void, Never>?
+    @State private var promptSelectionTrigger = 0
     @Environment(\.dismiss) private var dismiss
 
     private var hasPromptText: Bool {
@@ -95,12 +96,14 @@ struct ExampleDetailView: View {
                                     ForEach(exampleType.samplePrompts, id: \.self) { suggestion in
                                         Button {
                                             prompt = suggestion
+                                            promptSelectionTrigger += 1
                                         } label: {
                                             Text(suggestion)
                                                 .font(.caption)
                                                 .lineLimit(1)
                                                 .padding(.horizontal, Spacing.medium)
                                                 .padding(.vertical, Spacing.small)
+                                                .frame(minHeight: 36)
                                                 .contentShape(Capsule())
                                                 .prysmGlassSurface(cornerRadius: CornerRadius.pill, interactive: true)
                                         }
@@ -112,6 +115,7 @@ struct ExampleDetailView: View {
                                 .padding(.vertical, 2)
                             }
                         }
+                        .sensoryFeedback(.selection, trigger: promptSelectionTrigger)
                         .accessibilityLabel("Suggested prompts")
                     }
 
@@ -124,6 +128,7 @@ struct ExampleDetailView: View {
                     } label: {
                         Label("Generate", systemImage: "sparkles")
                     }
+                    .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!hasPromptText || viewModel.isLoading || generationTask != nil)
                 } header: {
                     HStack {
@@ -177,6 +182,7 @@ struct ExampleDetailView: View {
                                     systemImage: didCopyResult ? "checkmark" : "doc.on.doc"
                                 )
                             }
+                            .sensoryFeedback(.success, trigger: didCopyResult)
 
                             ShareLink(item: markdown, subject: Text(exampleType.title)) {
                                 Label("Share Result", systemImage: "square.and.arrow.up")
@@ -234,19 +240,19 @@ struct ExampleDetailView: View {
     private var resultView: some View {
         Group {
             if let recipe = viewModel.generatedRecipe {
-                RecipeResultView(recipe: recipe)
+                RecipeResultView(recipe: recipe).equatable()
             } else if let book = viewModel.generatedBook {
-                BookResultView(book: book)
+                BookResultView(book: book).equatable()
             } else if let itinerary = viewModel.generatedItinerary {
-                TravelResultView(itinerary: itinerary)
+                TravelResultView(itinerary: itinerary).equatable()
             } else if let story = viewModel.generatedStory {
-                StoryResultView(story: story)
+                StoryResultView(story: story).equatable()
             } else if let business = viewModel.generatedBusiness {
-                BusinessResultView(business: business)
+                BusinessResultView(business: business).equatable()
             } else if let email = viewModel.generatedEmail {
-                EmailResultView(email: email)
+                EmailResultView(email: email).equatable()
             } else if let review = viewModel.generatedReview {
-                ReviewResultView(review: review)
+                ReviewResultView(review: review).equatable()
             } else if let text = viewModel.lastGeneratedContent as? String {
                 Text(text)
             }
@@ -278,8 +284,12 @@ struct ExampleDetailView: View {
 
 // MARK: - Result Views
 
-struct RecipeResultView: View {
+struct RecipeResultView: View, Equatable {
     let recipe: Recipe
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.recipe == rhs.recipe
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -317,8 +327,12 @@ struct RecipeResultView: View {
     }
 }
 
-struct BookResultView: View {
+struct BookResultView: View, Equatable {
     let book: BookRecommendation
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.book == rhs.book
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -345,8 +359,12 @@ struct BookResultView: View {
     }
 }
 
-struct TravelResultView: View {
+struct TravelResultView: View, Equatable {
     let itinerary: TravelItinerary
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.itinerary == rhs.itinerary
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -386,8 +404,12 @@ struct TravelResultView: View {
     }
 }
 
-struct StoryResultView: View {
+struct StoryResultView: View, Equatable {
     let story: StoryOutline
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.story == rhs.story
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -431,8 +453,12 @@ struct StoryResultView: View {
     }
 }
 
-struct BusinessResultView: View {
+struct BusinessResultView: View, Equatable {
     let business: BusinessIdea
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.business == rhs.business
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -483,8 +509,12 @@ struct BusinessResultView: View {
     }
 }
 
-struct EmailResultView: View {
+struct EmailResultView: View, Equatable {
     let email: EmailDraft
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.email == rhs.email
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
@@ -514,8 +544,12 @@ struct EmailResultView: View {
     }
 }
 
-struct ReviewResultView: View {
+struct ReviewResultView: View, Equatable {
     let review: ProductReview
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.review == rhs.review
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {

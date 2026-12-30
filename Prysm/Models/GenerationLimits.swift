@@ -9,7 +9,7 @@ import Foundation
 ///
 /// Stored settings can be older than these limits, so they are clamped when
 /// read as well as in the controls that change them.
-struct GenerationLimits: Equatable {
+nonisolated struct GenerationLimits: Equatable, Sendable {
 
     static let defaultTemperature = 0.7
     static let defaultResponseLength = 2048
@@ -28,7 +28,8 @@ struct GenerationLimits: Equatable {
     var contextWindows: ClosedRange<Int> { 1024...max(1024, contextSize) }
 
     func temperature(_ value: Double) -> Double {
-        value.clamped(to: temperatures)
+        guard value.isFinite else { return Self.defaultTemperature }
+        return value.clamped(to: temperatures)
     }
 
     func responseLength(_ value: Int) -> Int {
@@ -55,7 +56,7 @@ struct GenerationLimits: Equatable {
     }
 }
 
-private extension Comparable {
+private nonisolated extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)
     }

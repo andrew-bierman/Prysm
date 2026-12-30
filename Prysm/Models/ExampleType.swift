@@ -8,7 +8,7 @@
 import Foundation
 import SwiftUI
 
-enum ExampleType: String, CaseIterable, Identifiable {
+nonisolated enum ExampleType: String, CaseIterable, Identifiable, Sendable {
     case recipes = "recipes"
     case bookRecommendations = "book_recommendations"
     case travelPlanning = "travel_planning"

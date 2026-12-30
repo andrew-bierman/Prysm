@@ -226,3 +226,90 @@ enum EmailTone: String {
     case friendly
     case professional
 }
+
+// MARK: - Equatable Conformances
+
+extension BookRecommendation: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title
+            && lhs.author == rhs.author
+            && lhs.description == rhs.description
+            && lhs.genre == rhs.genre
+            && lhs.recommendation == rhs.recommendation
+    }
+}
+
+extension Recipe: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name
+            && lhs.cuisine == rhs.cuisine
+            && lhs.difficulty == rhs.difficulty
+            && lhs.prepTimeMinutes == rhs.prepTimeMinutes
+            && lhs.servings == rhs.servings
+            && lhs.ingredients == rhs.ingredients
+            && lhs.instructions == rhs.instructions
+    }
+}
+
+extension DayPlan: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.day == rhs.day
+            && lhs.morning == rhs.morning
+            && lhs.afternoon == rhs.afternoon
+            && lhs.evening == rhs.evening
+    }
+}
+
+extension TravelItinerary: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.destination == rhs.destination
+            && lhs.duration == rhs.duration
+            && lhs.budget == rhs.budget
+            && lhs.activities.elementsEqual(rhs.activities) { $0 == $1 }
+            && lhs.accommodations == rhs.accommodations
+    }
+}
+
+extension StoryOutline: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title
+            && lhs.protagonist == rhs.protagonist
+            && lhs.conflict == rhs.conflict
+            && lhs.setting == rhs.setting
+            && lhs.genre == rhs.genre
+            && lhs.themes == rhs.themes
+    }
+}
+
+extension BusinessIdea: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name
+            && lhs.description == rhs.description
+            && lhs.targetMarket == rhs.targetMarket
+            && lhs.revenueModel == rhs.revenueModel
+            && lhs.advantages == rhs.advantages
+            && lhs.estimatedStartupCost == rhs.estimatedStartupCost
+            && lhs.timeline == rhs.timeline
+    }
+}
+
+extension ProductReview: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.productName == rhs.productName
+            && lhs.rating == rhs.rating
+            && lhs.reviewText == rhs.reviewText
+            && lhs.wouldRecommend == rhs.wouldRecommend
+            && lhs.pros == rhs.pros
+            && lhs.cons == rhs.cons
+    }
+}
+
+extension EmailDraft: Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.subject == rhs.subject
+            && lhs.greeting == rhs.greeting
+            && lhs.body == rhs.body
+            && lhs.closing == rhs.closing
+            && lhs.tone == rhs.tone
+    }
+}
