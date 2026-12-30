@@ -18,6 +18,7 @@ struct AssistantView: View {
     @AppStorage("customInstructions") private var customInstructions = ""
     @State private var showInstructionsResetAlert = false
     @State private var observedInstructions: InstructionsSnapshot?
+    @State private var templateSelectionFeedback = 0
 
     var body: some View {
         Group {
@@ -56,6 +57,8 @@ struct AssistantView: View {
             handleInstructionsChange()
         }
         .instructionChangeAlert(viewModel: chatViewModel, isPresented: $showInstructionsResetAlert)
+        .sensoryFeedback(.selection, trigger: selectedTab)
+        .sensoryFeedback(.selection, trigger: templateSelectionFeedback)
     }
 
     private var currentInstructionsSnapshot: InstructionsSnapshot {
@@ -129,6 +132,9 @@ struct AssistantView: View {
         let trimmedCustom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         let isSelected = useCustomInstructions && trimmedCustom == template.instructions
         return Button {
+            if !isSelected {
+                templateSelectionFeedback &+= 1
+            }
             customInstructions = template.instructions
             useCustomInstructions = true
             handleInstructionsChange()
