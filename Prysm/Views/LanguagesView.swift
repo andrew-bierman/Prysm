@@ -5,6 +5,7 @@
 //  Based on Foundation-Models-Framework-Example
 //
 
+import Foundation
 import SwiftUI
 import FoundationModels
 
@@ -34,10 +35,11 @@ struct LanguagesView: View {
     private var content: some View {
         switch state {
         case .available:
-            if availableModels.isEmpty {
+            let models = availableModels
+            if models.isEmpty {
                 emptyStateView
             } else {
-                modelsList
+                modelsList(models)
             }
         case .unavailable(let reason):
             ModelUnavailableContent(reason: reason)
@@ -63,10 +65,11 @@ struct LanguagesView: View {
         )
     }
 
-    private var modelsList: some View {
-        List {
+    private func modelsList(_ models: [LanguageModelInfo]) -> some View {
+        let hasMultipleModels = models.count > 1
+        return List {
             Section {
-                ForEach(availableModels) { model in
+                ForEach(models) { model in
                     ModelRow(
                         model: model,
                         isSelected: selectedModel == model.id,
@@ -76,11 +79,11 @@ struct LanguagesView: View {
                     )
                 }
             } header: {
-                Text(availableModels.count > 1 ? "Choose Your AI Model" : "Your AI Model")
+                Text(hasMultipleModels ? "Choose Your AI Model" : "Your AI Model")
                     .textCase(nil)
                     .foregroundStyle(.secondaryText)
             } footer: {
-                Text(availableModels.count > 1 ? "Select the language model that best fits your needs" : "Prysm uses Apple's privacy-focused on-device language model")
+                Text(hasMultipleModels ? "Select the language model that best fits your needs" : "Prysm uses Apple's privacy-focused on-device language model")
                     .foregroundStyle(.secondaryText)
             }
         }
@@ -111,41 +114,37 @@ enum ModelsTabState: Equatable, Sendable {
         return reason
     }
 
+    private static let defaultModels: [LanguageModelInfo] = [
+        LanguageModelInfo(
+            id: "default",
+            name: "On-Device Model",
+            description: "Apple's privacy-focused language model",
+            capabilities: ["Fast responses", "Privacy-focused", "Offline capable"],
+            icon: "cpu",
+            accentColor: .blue
+        )
+    ]
+
+    private static let proModels: [LanguageModelInfo] = defaultModels + [
+        LanguageModelInfo(
+            id: "cloudPro",
+            name: "Cloud Pro Model",
+            description: "Advanced cloud-based model for complex tasks",
+            capabilities: ["Internet access", "Latest information", "Extended context"],
+            icon: "cloud.fill",
+            accentColor: .purple,
+            isPro: true
+        )
+    ]
+
     /// Models offered on this device. Empty when the system model is unavailable.
     var models: [LanguageModelInfo] {
         guard case .available = self else { return [] }
-
-        var models = [
-            LanguageModelInfo(
-                id: "default",
-                name: "On-Device Model",
-                description: "Apple's privacy-focused language model",
-                capabilities: ["Fast responses", "Privacy-focused", "Offline capable"],
-                icon: "cpu",
-                accentColor: .blue
-            )
-        ]
-
-        // Only show pro model if pro features are enabled
-        if AppConfig.showProFeatures {
-            models.append(
-                LanguageModelInfo(
-                    id: "cloudPro",
-                    name: "Cloud Pro Model",
-                    description: "Advanced cloud-based model for complex tasks",
-                    capabilities: ["Internet access", "Latest information", "Extended context"],
-                    icon: "cloud.fill",
-                    accentColor: .purple,
-                    isPro: true
-                )
-            )
-        }
-
-        return models
+        return AppConfig.showProFeatures ? Self.proModels : Self.defaultModels
     }
 }
 
-struct LanguageModelInfo: Identifiable {
+struct LanguageModelInfo: Identifiable, Equatable {
     let id: String
     let name: String
     let description: String
@@ -153,6 +152,48 @@ struct LanguageModelInfo: Identifiable {
     let icon: String
     let accentColor: Color
     var isPro: Bool = false
+
+    var capabilitiesSummary: String {
+        capabilities.joined(separator: " · ")
+    }
+}
+
+private struct ModelRowContent: View, Equatable {
+    let model: LanguageModelInfo
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: Spacing.medium) {
+            Label {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    Text(model.isPro ? "\(model.name) (Pro)" : model.name)
+                        .font(.headline)
+
+                    Text(model.description)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondaryText)
+
+                    if !model.capabilities.isEmpty {
+                        Text(model.capabilitiesSummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondaryText)
+                    }
+                }
+            } icon: {
+                Image(systemName: model.icon)
+                    .foregroundStyle(model.accentColor)
+            }
+
+            Spacer(minLength: Spacing.small)
+
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+    }
 }
 
 struct ModelRow: View {
@@ -162,36 +203,8 @@ struct ModelRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.medium) {
-                Label {
-                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                        Text(model.isPro ? "\(model.name) (Pro)" : model.name)
-                            .font(.headline)
-
-                        Text(model.description)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondaryText)
-
-                        if !model.capabilities.isEmpty {
-                            Text(model.capabilities.joined(separator: " · "))
-                                .font(.caption)
-                                .foregroundStyle(.secondaryText)
-                        }
-                    }
-                } icon: {
-                    Image(systemName: model.icon)
-                        .foregroundStyle(model.accentColor)
-                }
-
-                Spacer(minLength: Spacing.small)
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
-                        .accessibilityHidden(true)
-                }
-            }
-            .contentShape(Rectangle())
+            ModelRowContent(model: model, isSelected: isSelected)
+                .equatable()
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

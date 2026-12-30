@@ -369,6 +369,7 @@ extension SettingsTests {
         #expect(measured == 2048)
         #expect(!CacheStorageCalculator.formattedByteCount(measured).isEmpty)
         #expect(!CacheStorageCalculator.formattedByteCount(-10).isEmpty)
+        #expect(CacheStorageCalculator.formattedByteCount(-10) == CacheStorageCalculator.formattedByteCount(0))
 
         CacheStorageCalculator.clearTemporaryDirectory(tempRoot)
         let afterClear = CacheStorageCalculator.currentCacheByteCount(
