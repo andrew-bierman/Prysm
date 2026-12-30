@@ -88,6 +88,7 @@ struct LanguagesView: View {
             }
         }
         .readableFormWidth()
+        .sensoryFeedback(.selection, trigger: selectedModel)
         .refreshable {
             refreshAvailability()
         }
@@ -152,12 +153,28 @@ struct LanguageModelInfo: Identifiable, Equatable {
     let name: String
     let description: String
     let capabilities: [String]
+    let capabilitiesSummary: String
     let icon: String
     let accentColor: Color
-    var isPro: Bool = false
+    let isPro: Bool
 
-    var capabilitiesSummary: String {
-        capabilities.joined(separator: " · ")
+    init(
+        id: String,
+        name: String,
+        description: String,
+        capabilities: [String],
+        icon: String,
+        accentColor: Color,
+        isPro: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.capabilities = capabilities
+        self.capabilitiesSummary = capabilities.joined(separator: " · ")
+        self.icon = icon
+        self.accentColor = accentColor
+        self.isPro = isPro
     }
 }
 

@@ -30,6 +30,12 @@ struct ChatCommands: Commands {
     @FocusedValue(\.navigationCoordinator) private var navigationCoordinator
     @FocusedValue(\.chatViewModel) private var chatViewModel
 
+    /// Produces the shareable Markdown representation of a saved chat for menu-bar copy commands.
+    nonisolated static func copyableMarkdown(for savedChat: StoredChat?) -> String? {
+        guard let savedChat, !savedChat.messages.isEmpty else { return nil }
+        return ConversationExport(chat: savedChat).markdown
+    }
+
     var body: some Commands {
         CommandGroup(after: .newItem) {
             Button("New Chat") {
@@ -44,6 +50,16 @@ struct ChatCommands: Commands {
             }
             .keyboardShortcut(".", modifiers: .command)
             .disabled(chatViewModel?.isGenerating != true)
+
+            Divider()
+
+            Button("Copy Conversation as Markdown") {
+                if let markdown = Self.copyableMarkdown(for: chatViewModel?.savedChat) {
+                    Pasteboard.copy(markdown)
+                }
+            }
+            .keyboardShortcut("c", modifiers: [.command, .shift])
+            .disabled(Self.copyableMarkdown(for: chatViewModel?.savedChat) == nil)
         }
 
         CommandMenu("Go") {

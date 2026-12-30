@@ -13,6 +13,7 @@ struct ModelUnavailableContent: View {
     let reason: ModelUnavailabilityReason?
     var onContinue: (() -> Void)? = nil
     var onRefresh: (() -> Void)? = nil
+    @State private var refreshFeedback = 0
 
     var body: some View {
         ContentUnavailableView {
@@ -31,8 +32,11 @@ struct ModelUnavailableContent: View {
             }
 
             if let onRefresh, reason?.showsRetryCheck == true {
-                Button("Check Again", systemImage: "arrow.clockwise", action: onRefresh)
-                    .buttonStyle(.bordered)
+                Button("Check Again", systemImage: "arrow.clockwise") {
+                    refreshFeedback &+= 1
+                    onRefresh()
+                }
+                .buttonStyle(.bordered)
             }
 
             if let onContinue {
@@ -42,6 +46,7 @@ struct ModelUnavailableContent: View {
                     .tint(.primary)
             }
         }
+        .sensoryFeedback(.selection, trigger: refreshFeedback)
     }
 }
 
