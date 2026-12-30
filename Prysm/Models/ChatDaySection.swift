@@ -20,14 +20,24 @@ struct ChatDaySection: Equatable, Identifiable {
         var indexByDay: [Date: Int] = [:]
         var isMonotonicDescending = true
         var lastDay: Date?
+        var lastNextDay: Date?
         var lastIndex = -1
 
         for chat in chats {
-            let day = calendar.startOfDay(for: chat.updated)
+            let day: Date
+            if let cachedDay = lastDay,
+               let cachedNextDay = lastNextDay,
+               chat.updated >= cachedDay,
+               chat.updated < cachedNextDay {
+                day = cachedDay
+            } else {
+                day = calendar.startOfDay(for: chat.updated)
+            }
             if day == lastDay {
                 groups[lastIndex].chats.append(chat)
                 continue
             }
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: day)
             if isMonotonicDescending {
                 if let previous = lastDay, day > previous {
                     isMonotonicDescending = false
@@ -39,6 +49,7 @@ struct ChatDaySection: Equatable, Identifiable {
                     let newIndex = groups.count
                     groups.append((day: day, chats: [chat]))
                     lastDay = day
+                    lastNextDay = nextDay
                     lastIndex = newIndex
                     continue
                 }
@@ -46,12 +57,14 @@ struct ChatDaySection: Equatable, Identifiable {
             if let existing = indexByDay[day] {
                 groups[existing].chats.append(chat)
                 lastDay = day
+                lastNextDay = nextDay
                 lastIndex = existing
             } else {
                 let newIndex = groups.count
                 groups.append((day: day, chats: [chat]))
                 indexByDay[day] = newIndex
                 lastDay = day
+                lastNextDay = nextDay
                 lastIndex = newIndex
             }
         }

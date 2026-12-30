@@ -38,11 +38,24 @@ nonisolated struct StoredMessage: Codable, Equatable, Sendable {
             return nil
         }
 
-        let text = segments.compactMap { segment -> String? in
-            guard case .text(let textSegment) = segment, !textSegment.content.isEmpty else { return nil }
-            return textSegment.content
-        }.joined(separator: " ")
-        guard !text.isEmpty else { return nil }
+        var single: String?
+        var combined: String?
+        for segment in segments {
+            guard case .text(let textSegment) = segment, !textSegment.content.isEmpty else { continue }
+            if combined != nil {
+                combined?.append(" ")
+                combined?.append(textSegment.content)
+            } else if let first = single {
+                var joined = first
+                joined.reserveCapacity(first.utf8.count + 1 + textSegment.content.utf8.count)
+                joined.append(" ")
+                joined.append(textSegment.content)
+                combined = joined
+            } else {
+                single = textSegment.content
+            }
+        }
+        guard let text = combined ?? single else { return nil }
 
         self.init(id: entry.id, role: role, text: text)
     }
@@ -116,10 +129,43 @@ nonisolated struct StoredChat: Codable, Equatable, Identifiable, Sendable {
     /// The first message on one line, shortened if it is very long.
     static func title(for messages: [StoredMessage]) -> String {
         let text = (messages.first { $0.role == .user } ?? messages.first)?.text ?? ""
-        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard !words.isEmpty else { return "Untitled Chat" }
-        guard words.count > maximumTitleLength else { return words }
-        return words.prefix(maximumTitleLength).trimmingCharacters(in: .whitespaces) + "…"
+        var result = ""
+        result.reserveCapacity(maximumTitleLength + 1)
+        var count = 0
+        var pendingSpace = false
+        var exceeded = false
+
+        for character in text {
+            if character.isWhitespace {
+                if count > 0 {
+                    pendingSpace = true
+                }
+                continue
+            }
+            if pendingSpace {
+                if count == maximumTitleLength {
+                    exceeded = true
+                    break
+                }
+                result.append(" ")
+                count += 1
+                pendingSpace = false
+            }
+            if count == maximumTitleLength {
+                exceeded = true
+                break
+            }
+            result.append(character)
+            count += 1
+        }
+
+        guard count > 0 else { return "Untitled Chat" }
+        guard exceeded else { return result }
+        if result.last == " " {
+            result.removeLast()
+        }
+        result.append("…")
+        return result
     }
 }
 
@@ -133,6 +179,7 @@ nonisolated struct ConversationStore: Sendable {
 
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Prysm", category: "ConversationStore")
     private static let sharedEncoder = OSAllocatedUnfairLock(initialState: JSONEncoder())
+    private static let sharedDecoder = OSAllocatedUnfairLock(initialState: JSONDecoder())
     private static let preparedChatsPaths = OSAllocatedUnfairLock(initialState: Set<String>())
 
     /// Holds everything the store writes, and is kept out of backups.
@@ -160,13 +207,18 @@ nonisolated struct ConversationStore: Sendable {
 
     /// Nil if the file is missing, damaged, or from a later version.
     func loadChat(_ id: UUID) -> StoredChat? {
-        loadChat(id, using: JSONDecoder())
+        guard let data = read(fileURL(for: id)) else { return nil }
+        return decodeStoredChat(id, from: data) { try Self.decodeJSON(StoredChat.self, from: $0) }
     }
 
     private func loadChat(_ id: UUID, using decoder: JSONDecoder) -> StoredChat? {
         guard let data = read(fileURL(for: id)) else { return nil }
+        return decodeStoredChat(id, from: data) { try decoder.decode(StoredChat.self, from: $0) }
+    }
+
+    private func decodeStoredChat(_ id: UUID, from data: Data, decode: (Data) throws -> StoredChat) -> StoredChat? {
         do {
-            var chat = try decoder.decode(StoredChat.self, from: data)
+            var chat = try decode(data)
             // A copied file would otherwise list the same chat twice
             guard chat.id == id else { return nil }
             chat.messages = Self.removingRepeatedIDs(chat.messages)
@@ -189,7 +241,10 @@ nonisolated struct ConversationStore: Sendable {
             log(error, during: "list")
             return []
         }
-        let ids = files.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
+        let ids: [UUID] = files.compactMap { url in
+            guard url.pathExtension == "json" else { return nil }
+            return UUID(uuidString: url.deletingPathExtension().lastPathComponent)
+        }
         guard !ids.isEmpty else { return [] }
         if ids.count < 4 {
             let decoder = JSONDecoder()
@@ -231,7 +286,7 @@ nonisolated struct ConversationStore: Sendable {
     // MARK: - Open chat
 
     func loadOpenChatID() -> UUID? {
-        read(openChatURL).flatMap { try? JSONDecoder().decode([UUID].self, from: $0).first }
+        read(openChatURL).flatMap { try? Self.decodeJSON([UUID].self, from: $0).first }
     }
 
     /// Nil means an empty chat.
@@ -256,7 +311,7 @@ nonisolated struct ConversationStore: Sendable {
         guard let data = read(earlierChatURL) else { return nil }
         let conversation: StoredConversation
         do {
-            conversation = try JSONDecoder().decode(StoredConversation.self, from: data)
+            conversation = try Self.decodeJSON(StoredConversation.self, from: data)
         } catch {
             log(error, during: "import")
             return nil
@@ -296,9 +351,17 @@ nonisolated struct ConversationStore: Sendable {
         }
     }
 
+    private static func decodeJSON<Value: Decodable & Sendable>(_ type: Value.Type, from data: Data) throws -> Value {
+        try sharedDecoder.withLock { decoder in
+            try decoder.decode(type, from: data)
+        }
+    }
+
     /// IDs identify messages in the UI, so a damaged file must not repeat one.
     private static func removingRepeatedIDs(_ messages: [StoredMessage]) -> [StoredMessage] {
+        guard messages.count > 1 else { return messages }
         var seen = Set<String>()
+        seen.reserveCapacity(messages.count)
         return messages.filter { seen.insert($0.id).inserted }
     }
 
