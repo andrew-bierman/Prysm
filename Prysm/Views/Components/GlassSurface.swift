@@ -5,22 +5,22 @@
 
 import SwiftUI
 
-/// Applies native Liquid Glass on iOS 26 / macOS 26+ with Reduce Transparency and earlier-OS fallbacks.
-struct PrysmGlassSurfaceModifier: ViewModifier {
-    let cornerRadius: CGFloat
+/// Applies native Liquid Glass on iOS 26 / macOS 26+ with Reduce Transparency, visionOS, and earlier-OS fallbacks.
+struct PrysmShapedGlassSurfaceModifier<GlassShape: InsettableShape>: ViewModifier {
+    let shape: GlassShape
     let isInteractive: Bool
     let tint: Color?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
 
-    init(cornerRadius: CGFloat, isInteractive: Bool = false, tint: Color? = nil) {
-        self.cornerRadius = cornerRadius
+    init(shape: GlassShape, isInteractive: Bool = false, tint: Color? = nil) {
+        self.shape = shape
         self.isInteractive = isInteractive
         self.tint = tint
     }
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+#if !os(visionOS)
         if #available(iOS 26.0, macOS 26.0, *), !reduceTransparency {
             if let tint {
                 let tinted = tint.opacity(colorScheme == .dark ? 0.24 : 0.14)
@@ -32,12 +32,15 @@ struct PrysmGlassSurfaceModifier: ViewModifier {
                 content.glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
             }
         } else {
-            fallbackSurface(content, shape: shape)
+            fallbackSurface(content)
         }
+#else
+        fallbackSurface(content)
+#endif
     }
 
     @ViewBuilder
-    private func fallbackSurface(_ content: Content, shape: RoundedRectangle) -> some View {
+    private func fallbackSurface(_ content: Content) -> some View {
         let fillTint = tint.map { $0.opacity(colorScheme == .dark ? 0.20 : 0.12) }
         if reduceTransparency {
             content
@@ -60,9 +63,34 @@ struct PrysmGlassSurfaceModifier: ViewModifier {
     private var opaqueFallbackBackground: Color {
 #if os(macOS)
         Color(nsColor: .controlBackgroundColor)
+#elseif os(visionOS)
+        Color(uiColor: .secondarySystemBackground)
 #else
         Color(uiColor: .secondarySystemGroupedBackground)
 #endif
+    }
+}
+
+/// Applies native Liquid Glass to a continuous rounded rectangle on iOS 26 / macOS 26+.
+struct PrysmGlassSurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    let isInteractive: Bool
+    let tint: Color?
+
+    init(cornerRadius: CGFloat, isInteractive: Bool = false, tint: Color? = nil) {
+        self.cornerRadius = cornerRadius
+        self.isInteractive = isInteractive
+        self.tint = tint
+    }
+
+    func body(content: Content) -> some View {
+        content.modifier(
+            PrysmShapedGlassSurfaceModifier(
+                shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                isInteractive: isInteractive,
+                tint: tint
+            )
+        )
     }
 }
 
@@ -78,6 +106,7 @@ struct PrysmGlassContainer<Content: View>: View {
     }
 
     var body: some View {
+#if !os(visionOS)
         if #available(iOS 26.0, macOS 26.0, *), !reduceTransparency {
             GlassEffectContainer(spacing: spacing) {
                 content
@@ -85,11 +114,18 @@ struct PrysmGlassContainer<Content: View>: View {
         } else {
             content
         }
+#else
+        content
+#endif
     }
 }
 
 extension View {
     func prysmGlassSurface(cornerRadius: CGFloat, interactive: Bool = false, tint: Color? = nil) -> some View {
         modifier(PrysmGlassSurfaceModifier(cornerRadius: cornerRadius, isInteractive: interactive, tint: tint))
+    }
+
+    func prysmGlassSurface<S: InsettableShape>(in shape: S, interactive: Bool = false, tint: Color? = nil) -> some View {
+        modifier(PrysmShapedGlassSurfaceModifier(shape: shape, isInteractive: interactive, tint: tint))
     }
 }

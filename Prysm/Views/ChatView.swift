@@ -48,6 +48,8 @@ struct ChatView: View {
     @State private var showChats = false
     @State private var cachedTranscriptTokens = 0
     @State private var cachedTokenSignature: TranscriptTokenSignature?
+    @State private var isSendingStarter = false
+    @State private var jumpFeedbackTrigger = 0
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
     @FocusState private var isTextFieldFocused: Bool
@@ -333,6 +335,7 @@ struct ChatView: View {
             .overlay(alignment: .bottomTrailing) {
                 if following.showsJumpToBottom && (viewModel.hasConversationHistory || viewModel.isGenerating) {
                     Button {
+                        jumpFeedbackTrigger += 1
                         following.jumpToBottom()
                         if let target = latestScrollAnchorID {
                             follow(target, with: proxy)
@@ -348,7 +351,7 @@ struct ChatView: View {
                         }
                         .foregroundStyle(viewModel.isGenerating ? Color.accentColor : Color.primary)
                         .padding(.horizontal, viewModel.isGenerating ? Spacing.medium : Spacing.small)
-                        .frame(minWidth: 40, minHeight: 40)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Capsule())
                         .prysmGlassSurface(
                             cornerRadius: CornerRadius.pill,
@@ -357,6 +360,7 @@ struct ChatView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: jumpFeedbackTrigger)
                     .accessibilityLabel(viewModel.isGenerating ? "Jump to latest message" : "Scroll to bottom")
                     .accessibilityHint("Scrolls to the end of the conversation and resumes auto-scroll")
                     .help(viewModel.isGenerating ? "Jump to latest message" : "Scroll to bottom")
@@ -470,7 +474,10 @@ struct ChatView: View {
                 VStack(spacing: Spacing.small) {
                     ForEach(Self.starterPrompts, id: \.self) { prompt in
                         Button {
-                            Task {
+                            guard !isSendingStarter && !viewModel.isGenerating else { return }
+                            isSendingStarter = true
+                            Task { @MainActor in
+                                defer { isSendingStarter = false }
                                 let wasHandled = await viewModel.sendMessage(prompt)
                                 // Keep an unanswered prompt for retry, unless something has been typed meanwhile.
                                 if !wasHandled && messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -493,6 +500,7 @@ struct ChatView: View {
                             .prysmGlassSurface(cornerRadius: CornerRadius.medium, interactive: true)
                         }
                         .buttonStyle(.plain)
+                        .disabled(isSendingStarter || viewModel.isGenerating)
                         .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
                     }
                 }
