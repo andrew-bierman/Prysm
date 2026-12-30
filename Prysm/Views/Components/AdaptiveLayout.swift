@@ -20,12 +20,14 @@ nonisolated enum AdaptiveLayout {
     static let columnSpacing: CGFloat = 24
 
     static func fitsTwoColumns(in width: CGFloat) -> Bool {
-        width >= 2 * minimumColumnWidth + columnSpacing
+        guard width.isFinite else { return false }
+        return width >= 2 * minimumColumnWidth + columnSpacing
     }
 
     /// Side margin that centers a form of at most `formWidth`.
     static func formMargin(in width: CGFloat) -> CGFloat {
-        max(0, (width - formWidth) / 2)
+        guard width.isFinite else { return 0 }
+        return max(0, (width - formWidth) / 2)
     }
 }
 
@@ -67,7 +69,9 @@ struct TwoColumnReflow<Content: View>: View {
             .onGeometryChange(for: Bool.self) { proxy in
                 AdaptiveLayout.fitsTwoColumns(in: proxy.size.width)
             } action: { fits in
-                fitsTwoColumns = fits
+                if fitsTwoColumns != fits {
+                    fitsTwoColumns = fits
+                }
             }
     }
 }
@@ -77,19 +81,51 @@ nonisolated struct TwoColumnLayout: Layout {
     var rowSpacing: CGFloat
     var columnSpacing: CGFloat = AdaptiveLayout.columnSpacing
 
-    struct Item {
+    nonisolated struct Cache {
+        var measuredWidth: CGFloat = .nan
+        var subviewCount: Int = -1
+        var frames: [CGRect] = []
+        var height: CGFloat = 0
+    }
+
+    nonisolated struct Item {
         let column: ReflowColumn?
         let height: (_ width: CGFloat) -> CGFloat
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = resolvedWidth(for: proposal, subviews: subviews)
-        let height = frames(for: items(from: subviews), in: width).map(\.maxY).max() ?? 0
-        return CGSize(width: width, height: height)
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache()
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (subview, frame) in zip(subviews, frames(for: items(from: subviews), in: bounds.width)) {
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = Cache()
+    }
+
+    private func cachedFrames(in width: CGFloat, subviews: Subviews, cache: inout Cache) -> [CGRect] {
+        if cache.measuredWidth == width, cache.subviewCount == subviews.count {
+            return cache.frames
+        }
+        let computed = frames(for: items(from: subviews), in: width)
+        var maxY: CGFloat = 0
+        for frame in computed where frame.maxY > maxY {
+            maxY = frame.maxY
+        }
+        cache.measuredWidth = width
+        cache.subviewCount = subviews.count
+        cache.frames = computed
+        cache.height = maxY
+        return computed
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = resolvedWidth(for: proposal, subviews: subviews)
+        _ = cachedFrames(in: width, subviews: subviews, cache: &cache)
+        return CGSize(width: width, height: cache.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let resolvedFrames = cachedFrames(in: bounds.width, subviews: subviews, cache: &cache)
+        for (subview, frame) in zip(subviews, resolvedFrames) {
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.midX, y: bounds.minY + frame.minY),
                 anchor: .top,
@@ -102,6 +138,7 @@ nonisolated struct TwoColumnLayout: Layout {
     func frames(for items: [Item], in width: CGFloat) -> [CGRect] {
         let columnWidth = max(0, (width - columnSpacing) / 2)
         var frames: [CGRect] = []
+        frames.reserveCapacity(items.count)
         var top: CGFloat = 0
         var leading = Column()
         var trailing = Column()
@@ -109,14 +146,21 @@ nonisolated struct TwoColumnLayout: Layout {
         // Ends the current pair of columns; the next view starts below the taller one.
         func closeColumns() {
             let height = max(leading.height, trailing.height)
-            for column in [leading, trailing] {
-                for index in column.indices {
-                    frames[index].origin.y += (height - column.height) / 2
+            let leadingOffset = (height - leading.height) / 2
+            if leadingOffset != 0 {
+                for index in leading.indices {
+                    frames[index].origin.y += leadingOffset
+                }
+            }
+            let trailingOffset = (height - trailing.height) / 2
+            if trailingOffset != 0 {
+                for index in trailing.indices {
+                    frames[index].origin.y += trailingOffset
                 }
             }
             if height > 0 { top += height + rowSpacing }
-            leading = Column()
-            trailing = Column()
+            leading.reset()
+            trailing.reset()
         }
 
         for (index, item) in items.enumerated() {
@@ -140,7 +184,7 @@ nonisolated struct TwoColumnLayout: Layout {
         return frames
     }
 
-    private struct Column {
+    private nonisolated struct Column {
         var indices: [Int] = []
         var height: CGFloat = 0
 
@@ -150,6 +194,11 @@ nonisolated struct TwoColumnLayout: Layout {
             indices.append(index)
             height = offset + newHeight
             return offset
+        }
+
+        mutating func reset() {
+            indices.removeAll(keepingCapacity: true)
+            height = 0
         }
     }
 
@@ -180,7 +229,9 @@ private struct ReadableFormWidth: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 AdaptiveLayout.formMargin(in: proxy.size.width)
             } action: { newMargin in
-                margin = newMargin
+                if margin != newMargin {
+                    margin = newMargin
+                }
             }
     }
 }
