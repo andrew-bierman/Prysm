@@ -30,4 +30,30 @@ struct GenerationLimitsTests {
         #expect(limits.contextWindows == 1024...8192)
         #expect(limits.temperatures == 0...1)
     }
+
+    @Test("isAtDefaults detects default vs customized generation options under clamping")
+    func testIsAtDefaults() {
+        let limits = GenerationLimits(contextSize: 4096)
+        #expect(limits.isAtDefaults(
+            temperature: 0.7,
+            maxTokens: 2048,
+            streamResponses: true,
+            autoSummarize: true,
+            contextWindowSize: 4096
+        ))
+        #expect(!limits.isAtDefaults(
+            temperature: 0.9,
+            maxTokens: 2048,
+            streamResponses: true,
+            autoSummarize: true,
+            contextWindowSize: 4096
+        ))
+        #expect(!limits.isAtDefaults(
+            temperature: 0.7,
+            maxTokens: 1024,
+            streamResponses: true,
+            autoSummarize: true,
+            contextWindowSize: 4096
+        ))
+    }
 }
