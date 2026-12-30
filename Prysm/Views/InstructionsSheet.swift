@@ -15,15 +15,6 @@ struct InstructionsSheet: View {
     @AppStorage("contextWindowSize") private var contextWindowSize = GenerationLimits.defaultContextWindow
     @FocusState private var isTextFieldFocused: Bool
 
-    private let samplePrompts = [
-        ("Professional", "Please provide clear, professional responses with a formal tone."),
-        ("Creative", "Be creative and imaginative in your responses. Use metaphors and vivid descriptions."),
-        ("Concise", "Keep responses brief and to the point. Avoid unnecessary elaboration."),
-        ("Teacher", "Explain concepts clearly as if teaching. Break down complex ideas into simple parts."),
-        ("Friendly", "Be warm and conversational. Use a casual, friendly tone."),
-        ("Technical", "Provide detailed technical explanations with precision and accuracy.")
-    ]
-
     private var draft: InstructionsDraft { drafts.instructions }
 
     private var draftBinding: Binding<InstructionsDraft> {
@@ -101,10 +92,18 @@ struct InstructionsSheet: View {
             Text("Your Instructions")
                 .textCase(nil)
         } footer: {
+            let exceedsBudget = draft.exceedsRecommendedBudget(in: effectiveContextWindow)
+            let budgetFraction = draft.budgetFillFraction(in: effectiveContextWindow)
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 Text("\(draft.instructions.count) characters · ~\(draft.estimatedTokens) tokens")
                     .monospacedDigit()
-                if draft.exceedsRecommendedBudget(in: effectiveContextWindow) {
+                if !draft.trimmedInstructions.isEmpty {
+                    ProgressView(value: budgetFraction)
+                        .tint(exceedsBudget ? .red : (budgetFraction >= 0.75 ? .orange : .accentColor))
+                        .accessibilityLabel("Instruction context budget")
+                        .accessibilityValue("\(Int((draft.contextShare(in: effectiveContextWindow) * 100).rounded())) percent of context window")
+                }
+                if exceedsBudget {
                     Text("Long instructions reduce the context left for earlier messages.")
                         .foregroundStyle(.destructiveText)
                 }
@@ -114,14 +113,24 @@ struct InstructionsSheet: View {
 
     private var samplesSection: some View {
         Section {
-            ForEach(samplePrompts, id: \.0) { sample in
-                let isSelected = draft.trimmedInstructions == sample.1
+            ForEach(InstructionTemplate.presets) { template in
+                let isSelected = draft.trimmedInstructions == template.instructions
                 Button {
-                    drafts.instructions.instructions = sample.1
+                    drafts.instructions.instructions = template.instructions
                 } label: {
-                    HStack {
-                        Text(sample.0)
-                        Spacer()
+                    HStack(spacing: Spacing.medium) {
+                        Label {
+                            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                                Text(template.name)
+                                Text(template.description)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondaryText)
+                            }
+                        } icon: {
+                            Image(systemName: template.icon)
+                                .foregroundStyle(.tint)
+                        }
+                        Spacer(minLength: Spacing.small)
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .foregroundStyle(.tint)
@@ -130,7 +139,7 @@ struct InstructionsSheet: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .accessibilityLabel(sample.0)
+                .accessibilityLabel(template.name)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         } header: {
