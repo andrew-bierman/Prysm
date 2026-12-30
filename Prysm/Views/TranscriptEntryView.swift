@@ -107,14 +107,28 @@ nonisolated extension MarkdownRenderer {
         }
         return false
     }
+
+    /// Counts lines in a code block in a single UTF-8 pass without splitting into substrings.
+    static func codeLineCount(in code: String) -> Int {
+        guard !code.isEmpty else { return 0 }
+        var count = 1
+        for byte in code.utf8 where byte == UInt8(ascii: "\n") {
+            count += 1
+        }
+        return count
+    }
 }
 
-struct MarkdownTextView: View {
+struct MarkdownTextView: View, Equatable {
     let content: String
     var isStreaming: Bool = false
 
     /// How far each list level is moved in. Grows with the text.
     @ScaledMetric private var listIndent: CGFloat = 16
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.content == rhs.content && lhs.isStreaming == rhs.isStreaming
+    }
 
     var body: some View {
         let blocks = MarkdownRenderer.parseBlocks(from: content)
@@ -124,30 +138,45 @@ struct MarkdownTextView: View {
         } else {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                    view(for: block, isLastBlock: index == blocks.count - 1)
+                    MarkdownBlockRow(
+                        block: block,
+                        repairStreaming: isStreaming && index == blocks.count - 1,
+                        listIndent: listIndent
+                    )
+                    .equatable()
                 }
             }
         }
     }
+}
 
-    @ViewBuilder
-    private func view(for block: MarkdownBlock, isLastBlock: Bool) -> some View {
-        let repairInline = isStreaming && isLastBlock
+private struct MarkdownBlockRow: View, Equatable {
+    let block: MarkdownBlock
+    let repairStreaming: Bool
+    let listIndent: CGFloat
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.block == rhs.block
+            && lhs.repairStreaming == rhs.repairStreaming
+            && lhs.listIndent == rhs.listIndent
+    }
+
+    var body: some View {
         switch block {
         case .text(let text):
             let segments = MarkdownRenderer.parseTextSegments(from: text)
             if segments.count == 1, case .paragraph(let single) = segments[0] {
-                inlineText(single, repairStreaming: repairInline)
+                inlineText(single, repairStreaming: repairStreaming)
             } else {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     ForEach(Array(segments.enumerated()), id: \.offset) { segIndex, segment in
-                        segmentView(for: segment, repairStreaming: repairInline && segIndex == segments.count - 1)
+                        segmentView(for: segment, repairStreaming: repairStreaming && segIndex == segments.count - 1)
                     }
                 }
             }
 
         case .heading(let level, let text):
-            inlineText(text, repairStreaming: repairInline)
+            inlineText(text, repairStreaming: repairStreaming)
                 .font(headingFont(level))
                 .bold()
                 .accessibilityAddTraits(.isHeader)
@@ -156,7 +185,7 @@ struct MarkdownTextView: View {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
                 Text(marker)
                     .monospacedDigit()
-                inlineText(text, repairStreaming: repairInline)
+                inlineText(text, repairStreaming: repairStreaming)
             }
             // Deep lists would otherwise leave no room for text
             .padding(.leading, CGFloat(min(level, 4)) * listIndent)
@@ -164,6 +193,7 @@ struct MarkdownTextView: View {
 
         case .codeBlock(let language, let code):
             MarkdownCodeBlockView(language: language, code: code)
+                .equatable()
         }
     }
 
@@ -271,18 +301,24 @@ struct MarkdownTextView: View {
     }
 }
 
-private struct MarkdownCodeBlockView: View {
+private struct MarkdownCodeBlockView: View, Equatable {
     let language: String?
     let code: String
+    private let lineCount: Int
 
     @State private var copied = false
     @State private var wrapsLines = false
     @State private var resetTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var lineCount: Int {
-        guard !code.isEmpty else { return 0 }
-        return code.utf8.reduce(1) { $0 + ($1 == UInt8(ascii: "\n") ? 1 : 0) }
+    init(language: String?, code: String) {
+        self.language = language
+        self.code = code
+        self.lineCount = MarkdownRenderer.codeLineCount(in: code)
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.language == rhs.language && lhs.code == rhs.code
     }
 
     var body: some View {

@@ -47,6 +47,9 @@ struct ScrollFollowing: Equatable {
 
     var shouldScroll: Bool { isFollowing && !isBeingScrolled }
 
+    /// True while the person has scrolled away from the bottom of the transcript.
+    var showsJumpToBottom: Bool { !isFollowing }
+
     mutating func update(from old: Position, to new: Position) {
         if new.isAtEnd {
             isFollowing = true
@@ -60,5 +63,11 @@ struct ScrollFollowing: Equatable {
     /// For something the person just did, such as sending a message.
     mutating func resume() {
         isFollowing = true
+    }
+
+    /// Re-engages bottom following when the person taps the jump-to-bottom control.
+    mutating func jumpToBottom() {
+        isFollowing = true
+        isBeingScrolled = false
     }
 }
