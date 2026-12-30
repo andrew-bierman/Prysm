@@ -59,4 +59,23 @@ enum ModelUnavailabilityReason: Equatable, Sendable {
     var showsOpenSettings: Bool {
         self == .appleIntelligenceNotEnabled
     }
+
+    /// True when re-checking availability can resolve the issue without leaving the app.
+    var showsRetryCheck: Bool {
+        self == .modelNotReady || self == .unknown
+    }
+
+    /// Semantic SF Symbol matching the specific unavailability reason.
+    var statusSymbol: String {
+        switch self {
+        case .deviceNotEligible:
+            return "iphone.slash"
+        case .appleIntelligenceNotEnabled:
+            return "gear.badge.xmark"
+        case .modelNotReady:
+            return "arrow.down.circle"
+        case .unknown:
+            return "sparkles.slash"
+        }
+    }
 }

@@ -11,11 +11,12 @@ import FoundationModels
 /// Shared unavailability UI used by both the Models tab and the modal sheet.
 struct ModelUnavailableContent: View {
     let reason: ModelUnavailabilityReason?
-    var onContinue: (() -> Void)?
+    var onContinue: (() -> Void)? = nil
+    var onRefresh: (() -> Void)? = nil
 
     var body: some View {
         ContentUnavailableView {
-            Label("Apple Intelligence Not Available", systemImage: "sparkles.slash")
+            Label("Apple Intelligence Not Available", systemImage: reason?.statusSymbol ?? "sparkles.slash")
         } description: {
             Text(ModelUnavailabilityReason.descriptionText(for: reason))
                 .multilineTextAlignment(.center)
@@ -27,6 +28,11 @@ struct ModelUnavailableContent: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .modifier(ProminentButtonTint())
+            }
+
+            if let onRefresh, reason?.showsRetryCheck == true {
+                Button("Check Again", systemImage: "arrow.clockwise", action: onRefresh)
+                    .buttonStyle(.bordered)
             }
 
             if let onContinue {
