@@ -25,6 +25,12 @@ final class ChatLibrary {
     private(set) var chats: [StoredChat] = []
     private(set) var hasLoadedAll: Bool
 
+    /// O(1) lookup table mirroring `chats` by ID.
+    @ObservationIgnored private var chatsByID: [UUID: StoredChat] = [:]
+
+    /// Cached case- and diacritic-folded searchable fields per chat ID and locale.
+    @ObservationIgnored private var foldedSearchFields: [UUID: (localeID: String, fields: [String])] = [:]
+
     /// Nil keeps chats in memory only.
     @ObservationIgnored private let store: ConversationStore?
 
@@ -72,15 +78,20 @@ final class ChatLibrary {
         guard !hasLoadedAll, let store else { return }
         let loaded = await Task.detached { store.loadAllChats() }.value
         // Chats in memory can be newer than what was read
-        for chat in loaded where self.chat(chat.id) == nil && !deletedIDs.contains(chat.id) {
+        var inserted = false
+        for chat in loaded where chatsByID[chat.id] == nil && !deletedIDs.contains(chat.id) {
             chats.append(chat)
+            chatsByID[chat.id] = chat
+            inserted = true
         }
-        sortChats()
+        if inserted {
+            sortChats()
+        }
         hasLoadedAll = true
     }
 
     func chat(_ id: UUID) -> StoredChat? {
-        chats.first { $0.id == id }
+        chatsByID[id]
     }
 
     // MARK: - Search
@@ -90,12 +101,28 @@ final class ChatLibrary {
     func chats(matching text: String) -> [StoredChat] {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
-        func matches(_ candidate: String) -> Bool {
-            candidate.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) != nil
-        }
+        let locale = Locale.current
+        let localeID = locale.identifier
+        let foldedQuery = query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)
+        guard !foldedQuery.isEmpty else { return [] }
         return chats.filter { chat in
-            matches(chat.title) || chat.messages.contains { matches($0.text) }
+            let fields = searchFields(for: chat, locale: locale, localeID: localeID)
+            return fields.contains { $0.range(of: foldedQuery) != nil }
         }
+    }
+
+    private func searchFields(for chat: StoredChat, locale: Locale, localeID: String) -> [String] {
+        if let cached = foldedSearchFields[chat.id], cached.localeID == localeID {
+            return cached.fields
+        }
+        var fields: [String] = []
+        fields.reserveCapacity(chat.messages.count + 1)
+        fields.append(chat.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale))
+        for message in chat.messages {
+            fields.append(message.text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale))
+        }
+        foldedSearchFields[chat.id] = (localeID, fields)
+        return fields
     }
 
     // MARK: - Windows
@@ -156,6 +183,8 @@ final class ChatLibrary {
         guard !isOpenElsewhere(id, for: owner), removeFile(id) else { return false }
         deletedIDs.insert(id)
         unwrittenIDs.remove(id)
+        chatsByID[id] = nil
+        foldedSearchFields[id] = nil
         chats.removeAll { $0.id == id }
         claims[id] = nil
         return true
@@ -172,10 +201,13 @@ final class ChatLibrary {
         claims = [:]
 
         let remaining = chats.filter { !removeFile($0.id) }
+        let remainingIDs = Set(remaining.map(\.id))
         deletedIDs.formUnion(chats.map(\.id))
-        deletedIDs.subtract(remaining.map(\.id))
-        unwrittenIDs.formIntersection(remaining.map(\.id))
+        deletedIDs.subtract(remainingIDs)
+        unwrittenIDs.formIntersection(remainingIDs)
         chats = remaining
+        chatsByID = Dictionary(uniqueKeysWithValues: remaining.map { ($0.id, $0) })
+        foldedSearchFields = foldedSearchFields.filter { remainingIDs.contains($0.key) }
 
         setOpenChat(nil)
         owners.forEach { $0.openChatWasDeleted() }
@@ -206,9 +238,26 @@ final class ChatLibrary {
     }
 
     private func insert(_ chat: StoredChat) {
-        chats.removeAll { $0.id == chat.id }
-        chats.append(chat)
-        sortChats()
+        chatsByID[chat.id] = chat
+        foldedSearchFields[chat.id] = nil
+        if let existingIndex = chats.firstIndex(where: { $0.id == chat.id }) {
+            chats.remove(at: existingIndex)
+        }
+        if chats.isEmpty || chat.updated >= chats[0].updated {
+            chats.insert(chat, at: 0)
+            return
+        }
+        var low = 0
+        var high = chats.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if chats[mid].updated >= chat.updated {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        chats.insert(chat, at: low)
     }
 
     private func sortChats() {

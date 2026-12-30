@@ -348,6 +348,72 @@ struct ChatLibraryTests {
         #expect(library.chats(matching: " \n").isEmpty)
     }
 
+    @Test("Search index invalidates after rename, message update, and delete")
+    func testSearchIndexInvalidationAndLookupConsistency() {
+        let library = ChatLibrary()
+        let window = Window()
+        let id = UUID()
+        library.save(exchange(1, "Morning notes", "Brew some matcha"), as: id, for: window)
+
+        // Prime search cache
+        #expect(library.chats(matching: "matcha").map(\.id) == [id])
+        #expect(library.chats(matching: "espresso").isEmpty)
+        #expect(library.chat(id)?.title == "Morning notes")
+
+        // Rename updates both O(1) lookup and search cache
+        library.rename(id, to: "Café Itinerary", for: window)
+        #expect(library.chat(id)?.title == "Café Itinerary")
+        #expect(library.chats(matching: "cafe").map(\.id) == [id])
+        #expect(library.chats(matching: "morning").map(\.id) == [id]) // still in message text
+
+        // Saving new messages refreshes search cache
+        library.save(
+            exchange(1, "Morning notes", "Brew some matcha") + exchange(2, "Afternoon", "Try espresso tonic"),
+            as: id,
+            for: window
+        )
+        #expect(library.chats(matching: "espresso").map(\.id) == [id])
+        #expect(library.chat(id)?.messages.count == 4)
+
+        // Deleting removes from both O(1) lookup and search results
+        #expect(library.delete(id, for: window))
+        #expect(library.chat(id) == nil)
+        #expect(library.chats(matching: "espresso").isEmpty)
+        #expect(library.chats(matching: "cafe").isEmpty)
+    }
+
+    @Test("Ordered insert keeps chats sorted newest first across loadAll and out-of-order updates")
+    func testOrderedInsertAndIndexSync() async {
+        let store = makeStore()
+        defer { remove(store) }
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        let oldest = StoredChat(id: UUID(), created: base, messages: [StoredMessage(id: "m1", role: .user, text: "Oldest")])
+        let middle = StoredChat(id: UUID(), created: base.addingTimeInterval(100), messages: [StoredMessage(id: "m2", role: .user, text: "Middle")])
+        let newest = StoredChat(id: UUID(), created: base.addingTimeInterval(200), messages: [StoredMessage(id: "m3", role: .user, text: "Newest")])
+        #expect(store.save(oldest))
+        #expect(store.save(middle))
+        #expect(store.save(newest))
+
+        let library = ChatLibrary(store: store)
+        await library.loadAll()
+
+        #expect(library.chats.map(\.id) == [newest.id, middle.id, oldest.id])
+        #expect(library.chat(oldest.id)?.id == oldest.id)
+        #expect(library.chat(middle.id)?.id == middle.id)
+        #expect(library.chat(newest.id)?.id == newest.id)
+
+        // Renaming middle keeps its updated timestamp in the middle (not bumped to top)
+        let window = Window()
+        library.rename(middle.id, to: "Renamed Middle", for: window)
+        #expect(library.chats.map(\.id) == [newest.id, middle.id, oldest.id])
+        #expect(library.chat(middle.id)?.title == "Renamed Middle")
+
+        // Saving a new reply in oldest moves it to the front
+        library.save(exchange(10, "Fresh turn", "Latest reply"), as: oldest.id, for: window)
+        #expect(library.chats.first?.id == oldest.id)
+        #expect(library.chat(oldest.id)?.messages.count == 2)
+    }
+
     // MARK: - Day sections
 
     @Test("Chats are grouped by the day they last changed, in the given order")
