@@ -39,7 +39,11 @@ final class NavigationCoordinator {
 
     @MainActor
     public func navigate(to tab: TabSelection) {
-        tabSelection = tab
-        splitViewSelection = tab
+        if tabSelection != tab {
+            tabSelection = tab
+        }
+        if splitViewSelection != tab {
+            splitViewSelection = tab
+        }
     }
 }

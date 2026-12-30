@@ -5,8 +5,35 @@
 //  Based on Foundation-Models-Framework-Example
 //
 
+import Foundation
 import SwiftUI
 import FoundationModels
+
+/// Pure token-count helper combining committed transcript tokens with in-flight streaming text.
+nonisolated enum ChatTokenReadout {
+    /// Estimates tokens for an in-flight streaming response (~4 UTF-8 bytes per token).
+    static func estimatedStreamingTokens(for text: String?) -> Int {
+        guard let text, !text.isEmpty else { return 0 }
+        return max(1, (text.utf8.count + 3) / 4)
+    }
+
+    /// Returns the live token readout without double-counting once the response lands in `displayedEntries`.
+    static func displayedTokenCount(
+        transcriptTokens: Int,
+        streamingResponseText: String?,
+        lastEntryIsResponse: Bool
+    ) -> Int {
+        let base = max(0, transcriptTokens)
+        guard !lastEntryIsResponse else { return base }
+        return base + estimatedStreamingTokens(for: streamingResponseText)
+    }
+}
+
+private nonisolated struct TranscriptTokenSignature: Equatable {
+    let chatID: UUID
+    let entryCount: Int
+    let lastEntryID: String?
+}
 
 struct ChatView: View {
     @Binding var viewModel: ChatViewModel
@@ -19,11 +46,13 @@ struct ChatView: View {
     @State private var instructionsSnapshotOnOpen: (useCustom: Bool, text: String)?
     @State private var showDeleteChatAlert = false
     @State private var showChats = false
+    @State private var cachedTranscriptTokens = 0
+    @State private var cachedTokenSignature: TranscriptTokenSignature?
     @AppStorage("useCustomInstructions") private var useCustomInstructions = false
     @AppStorage("customInstructions") private var customInstructions = ""
     @FocusState private var isTextFieldFocused: Bool
 
-    private let starterPrompts = [
+    private static let starterPrompts = [
         "Explain quantum computing in simple terms",
         "Write a concise 3-step morning routine",
         "Help me brainstorm weekend project ideas"
@@ -54,7 +83,7 @@ struct ChatView: View {
             // Isolated from action items so a text-only readout never keeps them horizontal.
             if showTokenCount {
                 ToolbarItem(placement: .primaryAction) {
-                    TokenCountToolbarLabel(count: viewModel.session.transcript.estimatedTokenCount)
+                    TokenCountToolbarLabel(count: liveTokenCount)
                 }
                 .horizontalBarOnly()
             }
@@ -121,9 +150,18 @@ struct ChatView: View {
             if showInstructionsSheet && instructionsSnapshotOnOpen == nil {
                 instructionsSnapshotOnOpen = (useCustomInstructions, customInstructions)
             }
+            refreshTranscriptTokensIfNeeded()
 #if os(macOS)
             isTextFieldFocused = true
 #endif
+        }
+        .onChange(of: showTokenCount) { _, isEnabled in
+            if isEnabled {
+                refreshTranscriptTokensIfNeeded()
+            }
+        }
+        .onChange(of: currentTokenSignature) { _, _ in
+            refreshTranscriptTokensIfNeeded()
         }
     }
 
@@ -299,10 +337,43 @@ struct ChatView: View {
     /// Scrolls to new content, unless the person is reading further up.
     private func follow(_ id: String, with proxy: ScrollViewProxy, animated: Bool = true) {
         guard following.shouldScroll else { return }
-        following.isAnimating = animated && !reduceMotion
-        withAnimation(following.isAnimating ? .easeOut(duration: 0.3) : nil) {
+        let shouldAnimate = animated && !reduceMotion
+        following.isAnimating = shouldAnimate
+        if shouldAnimate {
+            withAnimation(.easeOut(duration: 0.3)) {
+                proxy.scrollTo(id, anchor: .bottom)
+            }
+        } else {
             proxy.scrollTo(id, anchor: .bottom)
         }
+    }
+
+    private var currentTokenSignature: TranscriptTokenSignature {
+        TranscriptTokenSignature(
+            chatID: viewModel.chatID,
+            entryCount: viewModel.displayedEntries.count,
+            lastEntryID: viewModel.displayedEntries.last?.id
+        )
+    }
+
+    private var liveTokenCount: Int {
+        let signature = currentTokenSignature
+        let baseTokens = cachedTokenSignature == signature
+            ? cachedTranscriptTokens
+            : viewModel.session.transcript.estimatedTokenCount
+        return ChatTokenReadout.displayedTokenCount(
+            transcriptTokens: baseTokens,
+            streamingResponseText: viewModel.isLoading ? viewModel.streamingResponseText : nil,
+            lastEntryIsResponse: lastTranscriptEntryIsResponse
+        )
+    }
+
+    private func refreshTranscriptTokensIfNeeded() {
+        guard showTokenCount else { return }
+        let signature = currentTokenSignature
+        guard cachedTokenSignature != signature else { return }
+        cachedTranscriptTokens = viewModel.session.transcript.estimatedTokenCount
+        cachedTokenSignature = signature
     }
 
     /// Sharing and deleting need a conversation that is not mid-generation.
@@ -348,7 +419,7 @@ struct ChatView: View {
 
             PrysmGlassContainer(spacing: Spacing.small) {
                 VStack(spacing: Spacing.small) {
-                    ForEach(starterPrompts, id: \.self) { prompt in
+                    ForEach(Self.starterPrompts, id: \.self) { prompt in
                         Button {
                             Task {
                                 let wasHandled = await viewModel.sendMessage(prompt)

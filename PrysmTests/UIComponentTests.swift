@@ -192,4 +192,49 @@ extension UIComponentTests {
         }
         #expect(container.spacing == Spacing.medium)
     }
+
+    @Test("ChatTokenReadout adds live UTF-8 streaming tokens without double-counting committed responses")
+    func testChatTokenReadoutStreamingAndCommitted() {
+        #expect(ChatTokenReadout.estimatedStreamingTokens(for: nil) == 0)
+        #expect(ChatTokenReadout.estimatedStreamingTokens(for: "") == 0)
+        #expect(ChatTokenReadout.estimatedStreamingTokens(for: "Hi") == 1)
+        #expect(ChatTokenReadout.estimatedStreamingTokens(for: "12345678") == 2)
+        #expect(ChatTokenReadout.estimatedStreamingTokens(for: "🚀") == 1) // 4 UTF-8 bytes
+
+        // Live streaming before response entry lands in transcript
+        #expect(
+            ChatTokenReadout.displayedTokenCount(
+                transcriptTokens: 42,
+                streamingResponseText: "123456789",
+                lastEntryIsResponse: false
+            ) == 45
+        )
+
+        // Once response entry lands in transcript, do not double-count streaming text
+        #expect(
+            ChatTokenReadout.displayedTokenCount(
+                transcriptTokens: 45,
+                streamingResponseText: "123456789",
+                lastEntryIsResponse: true
+            ) == 45
+        )
+
+        // Negative base counts clamp cleanly to 0
+        #expect(
+            ChatTokenReadout.displayedTokenCount(
+                transcriptTokens: -5,
+                streamingResponseText: nil,
+                lastEntryIsResponse: false
+            ) == 0
+        )
+    }
+
+    @Test("LiveModelService.normalizedInstructions drops nil, empty, and whitespace-only instructions")
+    func testNormalizedInstructions() {
+        #expect(LiveModelService.normalizedInstructions(nil) == nil)
+        #expect(LiveModelService.normalizedInstructions("") == nil)
+        #expect(LiveModelService.normalizedInstructions("   \n\t  ") == nil)
+        #expect(LiveModelService.normalizedInstructions("Answer concisely.") == "Answer concisely.")
+        #expect(LiveModelService.normalizedInstructions("  Keep leading spaces  ") == "  Keep leading spaces  ")
+    }
 }
