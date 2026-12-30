@@ -46,5 +46,11 @@ struct GenerationOptionsAndResetTests {
         #expect(GenerationOptionsFormatting.temperatureAccessibilityValue(0.7).contains("Balanced"))
         #expect(GenerationOptionsFormatting.temperatureAccessibilityValue(0.2).contains("Focused"))
         #expect(GenerationOptionsFormatting.temperatureAccessibilityValue(1.5).contains("Creative"))
+
+        let displayBalanced = GenerationOptionsFormatting.temperatureDisplayValue(0.7)
+        #expect(displayBalanced.hasPrefix("Balanced · "))
+        #expect(displayBalanced.contains(0.7.formatted(.number.precision(.fractionLength(1)))))
+        #expect(GenerationOptionsFormatting.temperatureDisplayValue(0.2).hasPrefix("Focused · "))
+        #expect(GenerationOptionsFormatting.temperatureDisplayValue(1.4).hasPrefix("Creative · "))
     }
 }
