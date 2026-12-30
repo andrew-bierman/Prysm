@@ -53,16 +53,31 @@ extension Transcript {
     }
 }
 
+private func fastCharacterCount(_ text: String) -> Int {
+    // Pure ASCII without CR guarantees 1 UTF-8 byte == 1 Character (avoiding CRLF grapheme merging).
+    if let asciiCount = text.utf8.withContiguousStorageIfAvailable({ buffer -> Int? in
+        for byte in buffer {
+            if byte >= 0x80 || byte == 0x0D {
+                return nil
+            }
+        }
+        return buffer.count
+    }) ?? nil {
+        return asciiCount
+    }
+    return text.count
+}
+
 func estimateTokens(_ text: String) -> Int {
     guard !text.isEmpty else { return 0 }
-    let characterCount = text.count
+    let characterCount = fastCharacterCount(text)
     let tokensPerChar = 1.0 / 4.5
     return max(1, Int(ceil(Double(characterCount) * tokensPerChar)))
 }
 
 func estimateTokensForStructured(_ content: GeneratedContent) -> Int {
     let jsonString = content.jsonString
-    let characterCount = jsonString.count
+    let characterCount = fastCharacterCount(jsonString)
     let tokensPerChar = 1.0 / 4.5
     return max(1, Int(ceil(Double(characterCount) * tokensPerChar)))
 }

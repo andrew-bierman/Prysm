@@ -133,4 +133,19 @@ struct TokenCountingTests {
         let kept = transcript.entriesWithinTokenBudget(65)
         #expect(kept.map(\.id) == ["inst", "e-115", "e-116", "e-117", "e-118", "e-119"])
     }
+
+    @Test("estimateTokens fast ASCII path matches exact grapheme counts for ASCII, CRLF, and Unicode")
+    func testEstimateTokensFastPathParity() {
+        let samples = [
+            "Hello world from Prysm streaming!",
+            String(repeating: "abcdefghi", count: 25),
+            String(repeating: "\r\n", count: 9), // 9 grapheme clusters -> ceil(9 / 4.5) == 2
+            "👨‍👩‍👧‍👦👩‍👩‍👧‍👦 café 日本語テスト",
+            "Mixed ASCII and é accent with \r\n newline"
+        ]
+        for sample in samples {
+            let expected = max(1, Int(ceil(Double(sample.count) / 4.5)))
+            #expect(estimateTokens(sample) == expected)
+        }
+    }
 }
