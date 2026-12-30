@@ -48,7 +48,7 @@ nonisolated enum CacheStorageCalculator {
     }
 
     static func formattedByteCount(_ byteCount: Int64) -> String {
-        max(0, byteCount).formatted(.byteCount(style: .file))
+        ByteCountFormatter.string(fromByteCount: max(0, byteCount), countStyle: .file)
     }
 }
 
