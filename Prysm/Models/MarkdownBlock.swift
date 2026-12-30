@@ -453,18 +453,50 @@ nonisolated enum MarkdownRenderer {
 
         // Fast path: plain streaming text without any inline opener byte cannot have an unclosed delimiter.
         var hasDelimiterTrigger = false
+        var isPureSingleByteASCII = true
         for byte in lastLineSlice.utf8 {
+            if byte >= 0x80 || byte == 0x0D {
+                isPureSingleByteASCII = false
+            }
             if byte == UInt8(ascii: "`") ||
                byte == UInt8(ascii: "*") ||
                byte == UInt8(ascii: "_") ||
                byte == UInt8(ascii: "~") ||
                byte == UInt8(ascii: "[") {
                 hasDelimiterTrigger = true
-                break
             }
         }
         guard hasDelimiterTrigger else { return text }
 
+        if isPureSingleByteASCII,
+           let suffix = lastLineSlice.utf8.withContiguousStorageIfAvailable({ repairStreamingInlineASCIISuffix($0) }) {
+            guard !suffix.isEmpty else { return text }
+            if hasTrailingCR {
+                return String(text.dropLast()) + suffix + "\r"
+            }
+            return text + suffix
+        }
+
+        return repairStreamingInlineCharacters(text, lastLineSlice: lastLineSlice, hasTrailingCR: hasTrailingCR)
+    }
+
+    static func repairStreamingInlineCharacterFallback(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
+        let scalars = text.unicodeScalars
+        let lastNewline = scalars.lastIndex(of: "\n")
+        let lastLineStart = lastNewline.map { scalars.index(after: $0) } ?? text.startIndex
+        let rawLastLine = text[lastLineStart...]
+        let hasTrailingCR = rawLastLine.utf8.last == UInt8(ascii: "\r")
+        let lastLineSlice = hasTrailingCR ? rawLastLine.dropLast() : rawLastLine
+        guard !lastLineSlice.isEmpty else { return text }
+        return repairStreamingInlineCharacters(text, lastLineSlice: lastLineSlice, hasTrailingCR: hasTrailingCR)
+    }
+
+    private static func repairStreamingInlineCharacters(
+        _ text: String,
+        lastLineSlice: Substring,
+        hasTrailingCR: Bool
+    ) -> String {
         let chars = Array(lastLineSlice)
         var openCodeBackticks: Int?
         var stack: [(token: String, hasNonWhitespaceContent: Bool)] = []
@@ -597,9 +629,41 @@ nonisolated enum MarkdownRenderer {
 
     private static func parseCalloutHeader(_ firstLine: Substring) -> MarkdownCalloutKind? {
         let trimmed = trimmingHorizontalWhitespace(firstLine)
-        guard trimmed.hasPrefix("[!"), trimmed.hasSuffix("]") else { return nil }
-        let raw = String(trimmed.dropFirst(2).dropLast()).uppercased()
-        return MarkdownCalloutKind(rawValue: raw)
+        guard trimmed.utf8.count >= 6, trimmed.hasPrefix("[!"), trimmed.hasSuffix("]") else { return nil }
+        let inner = trimmed.dropFirst(2).dropLast()
+        let utf8 = inner.utf8
+        for byte in utf8 where byte >= 0x80 {
+            return MarkdownCalloutKind(rawValue: String(inner).uppercased())
+        }
+        switch utf8.count {
+        case 3:
+            return asciiEqualsLower(utf8, "tip") ? .tip : nil
+        case 4:
+            return asciiEqualsLower(utf8, "note") ? .note : nil
+        case 7:
+            if asciiEqualsLower(utf8, "warning") { return .warning }
+            if asciiEqualsLower(utf8, "caution") { return .caution }
+            return nil
+        case 9:
+            return asciiEqualsLower(utf8, "important") ? .important : nil
+        default:
+            return nil
+        }
+    }
+
+    private static func asciiEqualsLower(_ slice: Substring.UTF8View, _ lowerLiteral: StaticString) -> Bool {
+        var idx = slice.startIndex
+        var offset = 0
+        let ptr = lowerLiteral.utf8Start
+        let len = lowerLiteral.utf8CodeUnitCount
+        while idx < slice.endIndex && offset < len {
+            let b = slice[idx]
+            let lower = (b >= UInt8(ascii: "A") && b <= UInt8(ascii: "Z")) ? (b | 0x20) : b
+            if lower != ptr[offset] { return false }
+            idx = slice.index(after: idx)
+            offset += 1
+        }
+        return idx == slice.endIndex && offset == len
     }
 
     private static func parsePipeRow(_ line: Substring) -> [String]? {
@@ -612,6 +676,24 @@ nonisolated enum MarkdownRenderer {
         }
         if slice.last == "|", !isEscapedPipe(atEndOf: slice) {
             slice = slice.dropLast()
+        }
+
+        if !slice.utf8.contains(UInt8(ascii: "\\")) {
+            var cells: [String] = []
+            let utf8 = slice.utf8
+            var cellStart = utf8.startIndex
+            var cursor = cellStart
+            while cursor < utf8.endIndex {
+                if utf8[cursor] == UInt8(ascii: "|") {
+                    cells.append(String(trimmingHorizontalWhitespace(slice[cellStart..<cursor])))
+                    cursor = utf8.index(after: cursor)
+                    cellStart = cursor
+                } else {
+                    cursor = utf8.index(after: cursor)
+                }
+            }
+            cells.append(String(trimmingHorizontalWhitespace(slice[cellStart..<utf8.endIndex])))
+            return cells.isEmpty ? nil : cells
         }
 
         var cells: [String] = []
@@ -658,30 +740,260 @@ nonisolated enum MarkdownRenderer {
         _ line: Substring,
         expectedColumns: Int
     ) -> [MarkdownTable.ColumnAlignment]? {
-        guard expectedColumns > 0, let cells = parsePipeRow(line), cells.count == expectedColumns else {
+        guard expectedColumns > 0 else { return nil }
+        if !line.utf8.contains(UInt8(ascii: "\\")) {
+            let trimmed = trimmingHorizontalWhitespace(line)
+            guard !trimmed.isEmpty, trimmed.utf8.contains(UInt8(ascii: "|")) else { return nil }
+            var slice = trimmed
+            if slice.utf8.first == UInt8(ascii: "|") { slice = slice.dropFirst() }
+            if slice.utf8.last == UInt8(ascii: "|") { slice = slice.dropLast() }
+
+            var alignments: [MarkdownTable.ColumnAlignment] = []
+            alignments.reserveCapacity(expectedColumns)
+            let utf8 = slice.utf8
+            var cellStart = utf8.startIndex
+            var cursor = cellStart
+            while true {
+                let isEnd = cursor == utf8.endIndex
+                if isEnd || utf8[cursor] == UInt8(ascii: "|") {
+                    if alignments.count >= expectedColumns { return nil }
+                    let cell = trimmingHorizontalWhitespace(slice[cellStart..<cursor])
+                    guard let alignment = parseDelimiterCellAlignment(cell) else { return nil }
+                    alignments.append(alignment)
+                    if isEnd { break }
+                    cursor = utf8.index(after: cursor)
+                    cellStart = cursor
+                } else {
+                    cursor = utf8.index(after: cursor)
+                }
+            }
+            return alignments.count == expectedColumns ? alignments : nil
+        }
+
+        guard let cells = parsePipeRow(line), cells.count == expectedColumns else {
             return nil
         }
         var alignments: [MarkdownTable.ColumnAlignment] = []
         alignments.reserveCapacity(expectedColumns)
         for cell in cells {
-            guard !cell.isEmpty else { return nil }
-            let startsColon = cell.hasPrefix(":")
-            let endsColon = cell.hasSuffix(":")
-            var core = cell[...]
-            if startsColon { core = core.dropFirst() }
-            if endsColon, !core.isEmpty { core = core.dropLast() }
-            guard core.count >= 3, core.allSatisfy({ $0 == "-" }) else {
-                return nil
-            }
-            if startsColon && endsColon {
-                alignments.append(.center)
-            } else if endsColon {
-                alignments.append(.trailing)
-            } else {
-                alignments.append(.leading)
-            }
+            guard let alignment = parseDelimiterCellAlignment(cell[...]) else { return nil }
+            alignments.append(alignment)
         }
         return alignments
+    }
+
+    private static func parseDelimiterCellAlignment(_ cell: Substring) -> MarkdownTable.ColumnAlignment? {
+        guard !cell.isEmpty else { return nil }
+        let startsColon = cell.utf8.first == UInt8(ascii: ":")
+        let endsColon = cell.utf8.last == UInt8(ascii: ":")
+        var core = cell
+        if startsColon { core = core.dropFirst() }
+        if endsColon, !core.isEmpty { core = core.dropLast() }
+        guard core.utf8.count >= 3, core.utf8.allSatisfy({ $0 == UInt8(ascii: "-") }) else {
+            return nil
+        }
+        if startsColon && endsColon {
+            return .center
+        } else if endsColon {
+            return .trailing
+        } else {
+            return .leading
+        }
+    }
+
+    private nonisolated enum InlineASCIIDelimiter: Equatable, Sendable {
+        case star1, star2, star3
+        case tilde2
+        case under1, under2, under3
+
+        var length: Int {
+            switch self {
+            case .star1, .under1: 1
+            case .star2, .tilde2, .under2: 2
+            case .star3, .under3: 3
+            }
+        }
+
+        var isUnderscore: Bool {
+            switch self {
+            case .under1, .under2, .under3: true
+            default: false
+            }
+        }
+
+        var literal: String {
+            switch self {
+            case .star1: "*"
+            case .star2: "**"
+            case .star3: "***"
+            case .tilde2: "~~"
+            case .under1: "_"
+            case .under2: "__"
+            case .under3: "___"
+            }
+        }
+
+        func hasPrefix(_ shorter: InlineASCIIDelimiter) -> Bool {
+            switch (self, shorter) {
+            case (.star2, .star1), (.star3, .star1), (.star3, .star2),
+                 (.under2, .under1), (.under3, .under1), (.under3, .under2):
+                true
+            default:
+                false
+            }
+        }
+    }
+
+    private static func isASCIIWhitespaceByte(_ byte: UInt8) -> Bool {
+        byte == 0x20 || (byte >= 0x09 && byte <= 0x0D)
+    }
+
+    private static func isASCIILetterOrNumberByte(_ byte: UInt8) -> Bool {
+        (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")) ||
+        (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z")) ||
+        (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
+    }
+
+    private static func backtickRunLengthASCII(in bytes: UnsafeBufferPointer<UInt8>, at idx: Int) -> Int {
+        var run = 0
+        while idx + run < bytes.count, bytes[idx + run] == UInt8(ascii: "`") {
+            run += 1
+        }
+        return run
+    }
+
+    private static func matchInlineDelimiterASCII(
+        in bytes: UnsafeBufferPointer<UInt8>,
+        at idx: Int
+    ) -> InlineASCIIDelimiter? {
+        let b = bytes[idx]
+        if b == UInt8(ascii: "*") {
+            if idx + 2 < bytes.count, bytes[idx + 1] == UInt8(ascii: "*"), bytes[idx + 2] == UInt8(ascii: "*") {
+                return .star3
+            }
+            if idx + 1 < bytes.count, bytes[idx + 1] == UInt8(ascii: "*") {
+                return .star2
+            }
+            return .star1
+        }
+        if b == UInt8(ascii: "~"), idx + 1 < bytes.count, bytes[idx + 1] == UInt8(ascii: "~") {
+            return .tilde2
+        }
+        if b == UInt8(ascii: "_") {
+            if idx + 2 < bytes.count, bytes[idx + 1] == UInt8(ascii: "_"), bytes[idx + 2] == UInt8(ascii: "_") {
+                return .under3
+            }
+            if idx + 1 < bytes.count, bytes[idx + 1] == UInt8(ascii: "_") {
+                return .under2
+            }
+            return .under1
+        }
+        return nil
+    }
+
+    /// Zero-`Array<Character>` ASCII streaming delimiter scanner returning only the needed closing suffix.
+    private static func repairStreamingInlineASCIISuffix(_ bytes: UnsafeBufferPointer<UInt8>) -> String {
+        var openCodeBackticks: Int?
+        var stack: [(token: InlineASCIIDelimiter, hasNonWhitespaceContent: Bool)] = []
+        var openLinkParenDepth = 0
+        var sawBracketOpen = false
+
+        var idx = 0
+        let count = bytes.count
+        while idx < count {
+            let b = bytes[idx]
+
+            if let openRun = openCodeBackticks {
+                if b == UInt8(ascii: "`") {
+                    let run = backtickRunLengthASCII(in: bytes, at: idx)
+                    if run == openRun {
+                        openCodeBackticks = nil
+                    }
+                    idx += run
+                } else {
+                    idx += 1
+                }
+                continue
+            }
+
+            if b == UInt8(ascii: "\\") {
+                if let last = stack.indices.last {
+                    stack[last].hasNonWhitespaceContent = true
+                }
+                idx += 2
+                continue
+            }
+
+            if b == UInt8(ascii: "`") {
+                let run = backtickRunLengthASCII(in: bytes, at: idx)
+                openCodeBackticks = run
+                if let last = stack.indices.last {
+                    stack[last].hasNonWhitespaceContent = true
+                }
+                idx += run
+                continue
+            }
+
+            if b == UInt8(ascii: "[") {
+                sawBracketOpen = true
+            } else if b == UInt8(ascii: "]") {
+                if sawBracketOpen, idx + 1 < count, bytes[idx + 1] == UInt8(ascii: "(") {
+                    openLinkParenDepth += 1
+                    sawBracketOpen = false
+                    idx += 2
+                    continue
+                }
+                sawBracketOpen = false
+            } else if b == UInt8(ascii: "("), openLinkParenDepth > 0 {
+                openLinkParenDepth += 1
+            } else if b == UInt8(ascii: ")"), openLinkParenDepth > 0 {
+                openLinkParenDepth -= 1
+            }
+
+            if openLinkParenDepth == 0, let token = matchInlineDelimiterASCII(in: bytes, at: idx) {
+                let prevByte: UInt8? = idx > 0 ? bytes[idx - 1] : nil
+                let nextIdx = idx + token.length
+                let nextByte: UInt8? = nextIdx < count ? bytes[nextIdx] : nil
+
+                if let matchIdx = stack.lastIndex(where: { $0.token == token }) {
+                    stack.removeSubrange(matchIdx...)
+                } else if let last = stack.last, token.length > last.token.length, token.hasPrefix(last.token) {
+                    stack.removeLast()
+                    idx += last.token.length
+                    continue
+                } else if let nextByte,
+                          !isASCIIWhitespaceByte(nextByte),
+                          !(token.isUnderscore && (prevByte.map(isASCIILetterOrNumberByte) ?? false)) {
+                    stack.append((token: token, hasNonWhitespaceContent: false))
+                } else if let last = stack.indices.last {
+                    stack[last].hasNonWhitespaceContent = true
+                }
+                idx += token.length
+                continue
+            }
+
+            if !isASCIIWhitespaceByte(b) {
+                for sIdx in stack.indices {
+                    stack[sIdx].hasNonWhitespaceContent = true
+                }
+            }
+            idx += 1
+        }
+
+        var suffix = ""
+        if let openRun = openCodeBackticks {
+            if count > 0, bytes[count - 1] == UInt8(ascii: "`") {
+                suffix += " "
+            }
+            suffix += String(repeating: "`", count: openRun)
+        }
+        if openLinkParenDepth > 0 {
+            suffix += String(repeating: ")", count: openLinkParenDepth)
+        }
+        for item in stack.reversed() where item.hasNonWhitespaceContent {
+            suffix += item.token.literal
+        }
+        return suffix
     }
 
     private static func backtickRunLength(in chars: [Character], at idx: Int) -> Int {
