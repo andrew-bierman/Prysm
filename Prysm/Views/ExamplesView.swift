@@ -88,6 +88,33 @@ struct ExampleDetailView: View {
                         .labelsHidden()
                         .lineLimit(3...6)
 
+                    if !viewModel.isLoading {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            PrysmGlassContainer(spacing: Spacing.small) {
+                                HStack(spacing: Spacing.small) {
+                                    ForEach(exampleType.samplePrompts, id: \.self) { suggestion in
+                                        Button {
+                                            prompt = suggestion
+                                        } label: {
+                                            Text(suggestion)
+                                                .font(.caption)
+                                                .lineLimit(1)
+                                                .padding(.horizontal, Spacing.medium)
+                                                .padding(.vertical, Spacing.small)
+                                                .contentShape(Capsule())
+                                                .prysmGlassSurface(cornerRadius: CornerRadius.pill, interactive: true)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .disabled(generationTask != nil)
+                                        .accessibilityHint("Fills the prompt with this example")
+                                    }
+                                }
+                                .padding(.vertical, 2)
+                            }
+                        }
+                        .accessibilityLabel("Suggested prompts")
+                    }
+
                     Button {
                         guard generationTask == nil else { return }
                         generationTask = Task { @MainActor in
@@ -99,9 +126,20 @@ struct ExampleDetailView: View {
                     }
                     .disabled(!hasPromptText || viewModel.isLoading || generationTask != nil)
                 } header: {
-                    Text("What would you like?")
-                        .textCase(nil)
-                        .foregroundStyle(.secondaryText)
+                    HStack {
+                        Text("What would you like?")
+                            .textCase(nil)
+                            .foregroundStyle(.secondaryText)
+                        Spacer()
+                        if hasPromptText && !viewModel.isLoading && generationTask == nil {
+                            Button("Clear") {
+                                prompt = ""
+                            }
+                            .font(.caption)
+                            .textCase(nil)
+                            .buttonStyle(.borderless)
+                        }
+                    }
                 }
 
                 if viewModel.isLoading {
@@ -110,6 +148,11 @@ struct ExampleDetailView: View {
                             ProgressView()
                             Text("Generating...")
                                 .foregroundStyle(.secondaryText)
+                            Spacer()
+                            Button("Cancel", role: .cancel) {
+                                generationTask?.cancel()
+                            }
+                            .buttonStyle(.borderless)
                         }
                     }
                 }
@@ -133,6 +176,10 @@ struct ExampleDetailView: View {
                                     didCopyResult ? "Copied" : "Copy Result",
                                     systemImage: didCopyResult ? "checkmark" : "doc.on.doc"
                                 )
+                            }
+
+                            ShareLink(item: markdown, subject: Text(exampleType.title)) {
+                                Label("Share Result", systemImage: "square.and.arrow.up")
                             }
                         }
                     } header: {
@@ -180,28 +227,7 @@ struct ExampleDetailView: View {
 
     /// The system's placeholder color is too faint to read easily.
     private var placeholder: Text {
-        Text(placeholderText).foregroundStyle(.secondaryText)
-    }
-
-    private var placeholderText: String {
-        switch exampleType {
-        case .recipes:
-            return "E.g., A healthy dinner recipe with chicken and vegetables"
-        case .bookRecommendations:
-            return "E.g., Science fiction books similar to Dune"
-        case .travelPlanning:
-            return "E.g., 5-day trip to Tokyo on a moderate budget"
-        case .creativeWriting:
-            return "E.g., A mystery story set in a haunted library"
-        case .businessIdeas:
-            return "E.g., Online business ideas for creative professionals"
-        case .emailDrafts:
-            return "E.g., Follow-up email after job interview"
-        case .productReviews:
-            return "E.g., Review for noise-canceling headphones"
-        case .quickChat:
-            return "Ask me anything..."
-        }
+        Text(exampleType.placeholderText).foregroundStyle(.secondaryText)
     }
 
     @ViewBuilder
@@ -504,6 +530,8 @@ struct ReviewResultView: View {
                             .foregroundStyle(.ratingStar)
                     }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(review.rating) out of 5 stars")
             }
 
             Text(review.reviewText)

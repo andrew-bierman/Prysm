@@ -103,4 +103,71 @@ enum ExampleType: String, CaseIterable, Identifiable {
             return .cyan
         }
     }
+
+    var placeholderText: String {
+        switch self {
+        case .recipes:
+            return "E.g., A healthy dinner recipe with chicken and vegetables"
+        case .bookRecommendations:
+            return "E.g., Science fiction books similar to Dune"
+        case .travelPlanning:
+            return "E.g., 5-day trip to Tokyo on a moderate budget"
+        case .creativeWriting:
+            return "E.g., A mystery story set in a haunted library"
+        case .businessIdeas:
+            return "E.g., Online business ideas for creative professionals"
+        case .emailDrafts:
+            return "E.g., Follow-up email after job interview"
+        case .productReviews:
+            return "E.g., Review for noise-canceling headphones"
+        case .quickChat:
+            return "Ask me anything..."
+        }
+    }
+
+    /// One-tap starter prompts so people can explore each capability without typing from scratch.
+    var samplePrompts: [String] {
+        switch self {
+        case .recipes:
+            return [
+                "A 30-minute Mediterranean salmon bowl with roasted vegetables",
+                "Cozy vegetarian lentil soup for a rainy evening"
+            ]
+        case .bookRecommendations:
+            return [
+                "Thoughtful science fiction novels like Project Hail Mary",
+                "Accessible non-fiction books about architectural design"
+            ]
+        case .travelPlanning:
+            return [
+                "4-day autumn itinerary in Kyoto focused on food and walking",
+                "Long weekend road trip along the Oregon coast"
+            ]
+        case .creativeWriting:
+            return [
+                "A clockmaker discovers a pocket watch that runs backwards",
+                "A lighthouse keeper receives an unexpected radio signal"
+            ]
+        case .businessIdeas:
+            return [
+                "Local subscription services for busy pet owners",
+                "Privacy-first productivity tools for independent designers"
+            ]
+        case .emailDrafts:
+            return [
+                "Polite follow-up after a final-round product design interview",
+                "Concise project update sharing a one-week launch adjustment"
+            ]
+        case .productReviews:
+            return [
+                "Balanced review of lightweight noise-canceling travel headphones",
+                "Honest review of an ergonomic mechanical keyboard for daily writing"
+            ]
+        case .quickChat:
+            return [
+                "Explain how solar eclipses happen in three clear sentences",
+                "Compare cold brew and iced pour-over coffee"
+            ]
+        }
+    }
 }
