@@ -112,7 +112,7 @@ struct AssistantView: View {
             }
 
             Section {
-                ForEach(instructionTemplates, id: \.name) { template in
+                ForEach(InstructionTemplate.presets) { template in
                     templateRow(template)
                 }
             } header: {
@@ -126,86 +126,51 @@ struct AssistantView: View {
     }
 
     private func templateRow(_ template: InstructionTemplate) -> some View {
-        let isSelected = useCustomInstructions && customInstructions == template.instructions
+        let trimmedCustom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isSelected = useCustomInstructions && trimmedCustom == template.instructions
         return Button {
             customInstructions = template.instructions
             useCustomInstructions = true
             handleInstructionsChange()
         } label: {
-            HStack(spacing: Spacing.medium) {
-                Label {
-                    VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                        Text(template.name)
-                        Text(template.description)
-                            .font(.caption)
-                            .foregroundStyle(.secondaryText)
-                    }
-                } icon: {
-                    Image(systemName: template.icon)
-                        .foregroundStyle(.tint)
-                }
-
-                Spacer(minLength: Spacing.small)
-
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
-                        .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            InstructionTemplateRowContent(template: template, isSelected: isSelected)
+                .equatable()
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-struct InstructionTemplate {
-    let name: String
-    let icon: String
-    let description: String
-    let instructions: String
-}
+private struct InstructionTemplateRowContent: View, Equatable {
+    let template: InstructionTemplate
+    let isSelected: Bool
 
-let instructionTemplates = [
-    InstructionTemplate(
-        name: "Professional",
-        icon: "briefcase.fill",
-        description: "Formal and detailed",
-        instructions: "Please provide professional, well-structured responses with clear explanations. Use formal language and be thorough in your answers."
-    ),
-    InstructionTemplate(
-        name: "Concise",
-        icon: "text.line.first.and.arrowtriangle.forward",
-        description: "Brief and to the point",
-        instructions: "Keep responses brief and to the point. Avoid unnecessary elaboration. Focus on key information only."
-    ),
-    InstructionTemplate(
-        name: "Creative",
-        icon: "paintbrush.fill",
-        description: "Imaginative and engaging",
-        instructions: "Be creative and imaginative in your responses. Use metaphors, analogies, and engaging language to make explanations more interesting."
-    ),
-    InstructionTemplate(
-        name: "Teacher",
-        icon: "graduationcap.fill",
-        description: "Educational approach",
-        instructions: "Explain concepts as if teaching. Break down complex ideas into simple parts. Provide examples and ensure understanding."
-    ),
-    InstructionTemplate(
-        name: "Technical",
-        icon: "chevron.left.forwardslash.chevron.right",
-        description: "Detailed technical focus",
-        instructions: "Provide detailed technical explanations with precision. Include code examples where relevant. Focus on accuracy and completeness."
-    ),
-    InstructionTemplate(
-        name: "Friendly",
-        icon: "face.smiling.fill",
-        description: "Warm and conversational",
-        instructions: "Be warm, friendly, and conversational. Use a casual tone while remaining helpful and informative."
-    )
-]
+    var body: some View {
+        HStack(spacing: Spacing.medium) {
+            Label {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    Text(template.name)
+                    Text(template.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondaryText)
+                }
+            } icon: {
+                Image(systemName: template.icon)
+                    .foregroundStyle(.tint)
+            }
+
+            Spacer(minLength: Spacing.small)
+
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
 
 #Preview {
     NavigationStack {
