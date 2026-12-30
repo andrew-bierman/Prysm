@@ -137,6 +137,7 @@ struct ExampleDetailView: View {
                 }
             }
         }
+        .disablesVerticalToolbar()
 #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
 #endif

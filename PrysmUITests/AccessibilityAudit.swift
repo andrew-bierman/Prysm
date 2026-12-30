@@ -183,8 +183,9 @@ extension XCTestCase {
         // the audit then reports those rows. With measuresTextSize, assertTextGrows measures them.
         let textSizeTypes: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]
         let attempts = 4
+        var unfinishedAudits = 0
         var isAfterUnfinishedAudit = false
-        for attempt in 1...attempts {
+        while unfinishedAudits < attempts {
             var issues: [AuditIssue] = []
             do {
                 // Recorded instead of failing here, so that the other screens are audited too
@@ -216,12 +217,12 @@ extension XCTestCase {
                     }
                     return true
                 }
-                if isAfterUnfinishedAudit, attempt < attempts {
+                if isAfterUnfinishedAudit {
                     // An audit that does not finish can leave the text enlarged, which can cause
                     // findings and hide others. This one has put it back, so only the next counts.
                     isAfterUnfinishedAudit = false
                     let found = issues.map(\.text).joined(separator: "\n")
-                    XCTContext.runActivity(named: "Audit \(attempt) of \(screen) is repeated: \(found)") { _ in }
+                    XCTContext.runActivity(named: "The audit of \(screen) is repeated: \(found)") { _ in }
                     continue
                 }
                 guard let screenshot else { return issues }
@@ -234,7 +235,8 @@ extension XCTestCase {
                 }
             } catch let error as NSError where error.code == -56 {
                 // The audit did not finish in time, as happens on a loaded runner
-                XCTContext.runActivity(named: "Audit \(attempt) of \(screen) did not finish") { _ in }
+                unfinishedAudits += 1
+                XCTContext.runActivity(named: "Audit \(unfinishedAudits) of \(screen) did not finish") { _ in }
                 isAfterUnfinishedAudit = true
             }
         }
