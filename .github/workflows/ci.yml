@@ -69,8 +69,10 @@ jobs:
   ios-pr-build:
     name: Build (iOS Simulator PR)
     if: github.event_name == 'pull_request'
-    runs-on: macos-26
-    timeout-minutes: 20
+    # Same-repository runs use the Mac mini; fork pull requests stay on GitHub's Macs.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","macmini"]') || 'macos-26' }}
+    # Includes the wait for the Mac mini's single job slot.
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
