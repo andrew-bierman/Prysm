@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Captures Prysm iOS/iPadOS screenshots on Simulator with seeded demo data and
-# frames them using the shared framer in andrew-bierman/.github.
+# Captures Prysm's App Store screenshots on headless Simulators with sample chats
+# (Prysm/Models/ScreenshotSeed.swift), frames them with frame_screenshots.py and
+# checks them with the shared checker in andrew-bierman/.github. macOS only.
+# Slides, captions and sizes are in screenshots.json.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -14,6 +16,8 @@ DERIVED_DATA="${CACHE_ROOT}/DerivedData"
 TARGETS="${TARGETS:-iphone-6-9,ipad-13}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 export TMPDIR="${CACHE_ROOT}/tmp"
+# Agent sessions queue their builds behind this shim; harmless elsewhere.
+export PATH="${HOME}/.local/share/agent-shims:${PATH}"
 
 shared_screenshot_scripts() {
   if [[ -n "${ASC_SHARED_SCRIPTS:-}" ]]; then
@@ -33,32 +37,16 @@ shared_screenshot_scripts() {
   echo "${dir}/scripts"
 }
 
-pick_simulator() {
-  local family="$1"
-  python3 - "${family}" <<'PY'
-import json, re, subprocess, sys
-family = sys.argv[1]
-raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
-devices = json.loads(raw).get("devices", {})
-candidates = []
-for runtime, items in devices.items():
-    if "iOS" not in runtime:
-        continue
-    for d in items:
-        if not d.get("isAvailable"):
-            continue
-        name = d.get("name", "")
-        if family == "iphone":
-            m = re.match(r"^iPhone (\d+) Pro Max$", name)
-            if m:
-                candidates.append((runtime, int(m.group(1)), d.get("state", "") == "Booted", d["udid"], name))
-        elif family == "ipad" and name.startswith("iPad Pro 13-inch"):
-            candidates.append((runtime, 0, d.get("state", "") == "Booted", d["udid"], name))
-if not candidates:
-    raise SystemExit(f"ERROR: No available iOS Simulator for family '{family}'.")
-candidates.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-print(candidates[0][3])
-PY
+# A simulator of the script's own, so that it never touches one in use.
+own_simulator() {
+  local family="$1" name="Prysm-Shots-$1" type udid
+  udid="$(xcrun simctl list devices available | sed -nE "s/^ *${name} \(([0-9A-F-]{36})\).*/\1/p" | head -1)"
+  if [[ -z "${udid}" ]]; then
+    type="iPhone-18-Pro-Max"
+    [[ "${family}" == ipad ]] && type="iPad-Pro-13-inch-M5-12GB"
+    udid="$(xcrun simctl create "${name}" "com.apple.CoreSimulator.SimDeviceType.${type}")"
+  fi
+  echo "${udid}"
 }
 
 mkdir -p "${TMPDIR}" "${RAW_DIR}" "${DERIVED_DATA}"
@@ -68,21 +56,11 @@ IFS=',' read -r -a TARGET_LIST <<< "${TARGETS}"
 for target in "${TARGET_LIST[@]}"; do
   family="iphone"
   [[ "${target}" == ipad* ]] && family="ipad"
-  UDID="$(pick_simulator "${family}")"
+  UDID="$(own_simulator "${family}")"
   echo "==> Prysm ${target} simulator: ${UDID}"
 
-  WAS_BOOTED=0
-  if xcrun simctl list devices | grep "${UDID}" | grep -q "(Booted)"; then
-    WAS_BOOTED=1
-  fi
-
   cleanup_sim() {
-    xcrun simctl ui "${UDID}" appearance light >/dev/null 2>&1 || true
-    xcrun simctl status_bar "${UDID}" clear >/dev/null 2>&1 || true
-    xcrun simctl terminate "${UDID}" "${BUNDLE_ID}" >/dev/null 2>&1 || true
-    if [[ "${WAS_BOOTED}" -eq 0 ]]; then
-      xcrun simctl shutdown "${UDID}" >/dev/null 2>&1 || true
-    fi
+    xcrun simctl shutdown "${UDID}" >/dev/null 2>&1 || true
   }
   trap cleanup_sim EXIT
 
@@ -101,11 +79,19 @@ for target in "${TARGET_LIST[@]}"; do
     SKIP_BUILD=1
   fi
 
-  if [[ "${WAS_BOOTED}" -eq 0 ]]; then
-    xcrun simctl boot "${UDID}"
-  fi
+  xcrun simctl boot "${UDID}" >/dev/null 2>&1 || true
   xcrun simctl bootstatus "${UDID}" -b >/dev/null
-  xcrun simctl ui "${UDID}" appearance light >/dev/null 2>&1 || true
+  if [[ "${family}" == ipad ]]; then
+    # Full-screen apps: no window handle or window title in the captures.
+    for key in SBChamoisWindowingEnabled SBMedusaMultitaskingEnabled; do
+      xcrun simctl spawn "${UDID}" defaults write com.apple.springboard "${key}" -bool false
+    done
+    xcrun simctl shutdown "${UDID}"
+    xcrun simctl boot "${UDID}"
+    xcrun simctl bootstatus "${UDID}" -b >/dev/null
+    # The iPad's wide columns read small in the store at the default text size.
+    xcrun simctl ui "${UDID}" content_size extra-extra-large
+  fi
   xcrun simctl status_bar "${UDID}" override \
     --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
@@ -117,28 +103,37 @@ for target in "${TARGET_LIST[@]}"; do
   mkdir -p "${OUT_DIR}"
   rm -f "${OUT_DIR}"/*.png
 
-  capture_tab() {
-    local filename="$1" tab="$2" appearance="${3:-light}"
+  # The first launch after an install is slow enough to be captured blank.
+  xcrun simctl launch "${UDID}" "${BUNDLE_ID}" -hasSeenWelcome YES -uiTestModel reply -screenshotScene trip >/dev/null
+  sleep "${SETTLE_SECONDS:-12}"
+
+  while IFS=$'\t' read -r scene filename tab appearance; do
     xcrun simctl terminate "${UDID}" "${BUNDLE_ID}" >/dev/null 2>&1 || true
-    xcrun simctl ui "${UDID}" appearance "${appearance}" >/dev/null 2>&1 || true
-    sleep 0.5
+    xcrun simctl ui "${UDID}" appearance "${appearance}"
+    sleep 1
     xcrun simctl launch "${UDID}" "${BUNDLE_ID}" \
       -hasSeenWelcome YES \
-      -uiTestSeedConversation YES \
-      -uiTestConversationStore memory \
-      -uiTestInitialTab "${tab}" >/dev/null
-    sleep 3
+      -uiTestModel reply \
+      -uiTestInitialTab "${tab}" \
+      -screenshotScene "${scene}" >/dev/null
+    sleep "${SETTLE_SECONDS:-12}"
     xcrun simctl io "${UDID}" screenshot --type=png "${OUT_DIR}/${filename}" >/dev/null
     echo "  Captured ${target}/${filename}"
-  }
-
-  capture_tab "01-chat.png" "chat" "light"
-  capture_tab "02-assistant.png" "assistant" "light"
-  capture_tab "03-settings.png" "settings" "light"
-  capture_tab "04-dark-mode.png" "chat" "dark"
+  done < <(python3 -c '
+import json, sys
+for s in json.load(open(sys.argv[1]))["slides"]:
+    print(s["id"], s["filename"], s["tab"], s.get("appearance", "light"), sep="\t")
+' "${SPEC_PATH}")
 
   cleanup_sim
   trap - EXIT
 done
 
-"${SHARED_SCRIPTS}/frame_screenshots.sh" "${SPEC_PATH}" --input-dir "${RAW_DIR}" --targets "${TARGETS}"
+PYTHON=python3
+if ! "${PYTHON}" -c 'import PIL' 2>/dev/null; then
+  [[ -x "${CACHE_ROOT}/venv/bin/python" ]] || python3 -m venv "${CACHE_ROOT}/venv"
+  PYTHON="${CACHE_ROOT}/venv/bin/python"
+  "${PYTHON}" -m pip install -q pillow
+fi
+"${PYTHON}" "${SCRIPT_DIR}/frame_screenshots.py" "${SPEC_PATH}" --input-dir "${RAW_DIR}" --targets "${TARGETS}"
+"${PYTHON}" "${SHARED_SCRIPTS}/check_screenshot_quality.py" --asc "${SPEC_PATH%/*}/../docs/app-store/screenshots"

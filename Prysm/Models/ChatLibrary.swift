@@ -370,6 +370,9 @@ extension ChatLibrary {
     /// user's chats.
     static func makeForLaunch(arguments: [String] = ProcessInfo.processInfo.arguments) -> ChatLibrary {
 #if DEBUG
+        if let scene = ScreenshotSeed.scene {
+            return ScreenshotSeed.library(for: scene)
+        }
         switch ConversationSeed.storeRequest(in: arguments) {
         case .disk:
             if arguments.contains(ConversationSeed.emptyStoreLaunchArgument) {

@@ -148,6 +148,11 @@ struct ChatView: View {
             Text(viewModel.errorMessage ?? "An unknown error occurred")
         }
         .onAppear {
+#if DEBUG
+            if ScreenshotSeed.scene == .history {
+                showChats = true
+            }
+#endif
             // Rebuilt with the sheet open, for example by a fold: nothing is saved yet.
             if showInstructionsSheet && instructionsSnapshotOnOpen == nil {
                 instructionsSnapshotOnOpen = (useCustomInstructions, customInstructions)

@@ -124,6 +124,11 @@ struct ChatsView: View {
         .disablesVerticalToolbar()
         .task {
             await library.loadAll()
+#if DEBUG
+            if ScreenshotSeed.scene == .history {
+                searchText = "plan"
+            }
+#endif
         }
         .task(id: request) {
             await runSearch(for: request)
