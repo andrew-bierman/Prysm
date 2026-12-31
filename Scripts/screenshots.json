@@ -7,54 +7,76 @@
   },
   "output_dir": "../docs/app-store/screenshots",
   "background": {
-    "gradient": ["#0F1021", "#1B1E3F", "#312E81"]
+    "gradient": ["#0C53B2", "#4A2FB0", "#8611B2"]
   },
   "targets": {
     "iphone-6-9": {
       "label": "iPhone 6.9\" Display",
       "width": 1320,
       "height": 2868,
-      "corner_radius": 88,
-      "bezel_width": 16,
-      "device_family": "iphone"
+      "screen_width": 1100,
+      "screen_top": 420,
+      "corner_radius": 150,
+      "dynamic_island": true,
+      "bezel_width": 22,
+      "title_size": 100,
+      "subtitle_size": 48
     },
     "ipad-13": {
       "label": "iPad 13\" Display",
       "width": 2064,
       "height": 2752,
-      "corner_radius": 64,
-      "bezel_width": 18,
-      "device_family": "ipad"
+      "screen_width": 1740,
+      "screen_top": 340,
+      "corner_radius": 56,
+      "bezel_width": 30,
+      "title_size": 112,
+      "subtitle_size": 54
     }
   },
   "slides": [
     {
-      "id": "chat",
-      "filename": "01-chat.png",
-      "title": "Natural AI Conversations",
-      "subtitle": "Private on-device chat powered by Apple Intelligence with no account required.",
-      "accent": "#818CF8"
+      "id": "trip",
+      "filename": "01-private.png",
+      "title": "Private AI chat",
+      "subtitle": "On-device with Apple Intelligence. No account.",
+      "tab": "chat"
     },
     {
-      "id": "assistant",
-      "filename": "02-assistant.png",
-      "title": "Creative Content Tools",
-      "subtitle": "Explore built-in examples or tailor custom instructions for every conversation.",
-      "accent": "#A78BFA"
+      "id": "recipe",
+      "filename": "02-answers.png",
+      "title": "Answers you can use",
+      "subtitle": "Recipes, plans and drafts, neatly formatted.",
+      "tab": "chat"
     },
     {
-      "id": "settings",
-      "filename": "03-settings.png",
-      "title": "Complete Privacy",
-      "subtitle": "Your conversations stay on your device with zero cloud tracking or API keys.",
-      "accent": "#34D399"
+      "id": "email",
+      "filename": "03-offline.png",
+      "title": "Works offline",
+      "subtitle": "Write and rewrite with no connection.",
+      "tab": "chat",
+      "appearance": "dark"
     },
     {
-      "id": "dark-mode",
-      "filename": "04-dark-mode.png",
-      "title": "Beautiful Dark Mode",
-      "subtitle": "Designed for iPhone, iPad, and Mac with native light and dark appearances.",
-      "accent": "#C084FC"
+      "id": "examples",
+      "filename": "04-examples.png",
+      "title": "Start with one tap",
+      "subtitle": "Ready-made prompts for everyday jobs.",
+      "tab": "assistant"
+    },
+    {
+      "id": "history",
+      "filename": "05-history.png",
+      "title": "Find any chat",
+      "subtitle": "Search everything saved on your device.",
+      "tab": "chat"
+    },
+    {
+      "id": "tone",
+      "filename": "06-tone.png",
+      "title": "Set the tone",
+      "subtitle": "Tell Prysm how you like your answers.",
+      "tab": "assistant"
     }
   ]
 }

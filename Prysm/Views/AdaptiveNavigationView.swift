@@ -34,6 +34,12 @@ struct AdaptiveNavigationView: View {
         self.modelService = modelService
         _chatViewModel = State(initialValue: ChatViewModel.makeForLaunch(service: modelService, library: chatLibrary))
         _examplesViewModel = State(initialValue: ContentViewModel(service: modelService))
+#if DEBUG
+        if let scene = ScreenshotSeed.scene {
+            _assistantSelectedTab = State(initialValue: scene == .tone ? 1 : 0)
+            _columnVisibility = State(initialValue: .all)
+        }
+#endif
     }
 
     var body: some View {
